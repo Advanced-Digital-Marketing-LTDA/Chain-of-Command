@@ -694,12 +694,12 @@ static func days(number: int) -> String:
 	return "%d %s" % [number, "day" if number == 1 else "days"]
 
 
-## What the division was told from above, such as "Hold the main line, because the line can be held."
+## What the division was told from above, such as "Hold the Summa line, because the line can be held."
 static func from_above(order: Dictionary) -> String:
 	return "%s, because %s." % [goal(order), order.reason]
 
 
-## Such as "Hold the main line".
+## Such as "Hold the Summa line".
 static func goal(order: Dictionary) -> String:
 	var told: String = order.goal
 	if "to" in order:
@@ -712,18 +712,23 @@ static func with_its_reason(order: Dictionary) -> String:
 	return "%s, because %s." % [goal(order), order.reason]
 
 
+## Which of the lines one is, such as "The main line".
+static func which_line(line: Dictionary) -> String:
+	return line.kind[0].to_upper() + line.kind.substr(1)
+
+
 static func is_trouble(report: Dictionary) -> bool:
 	return report.word not in ["holds", "obeys", "takes_over"]
 
 
-## What a Division General has written, such as "The line holds. At the main line with 8208 men, ..."
+## What a Division General has written, such as "The line holds. It is at the Summa line with 8208 men, ..."
 static func of_a_division(report: Dictionary) -> String:
-	return WORDS[report.word] + " It is at %s with %d men, lost %d today, and counts %d enemies." % [report.line, report.men, report.losses, report.enemies] + _of_points(report)
+	return WORDS[report.word] + " It is at the %s line with %d men, lost %d today, and counts %d enemies." % [report.line, report.men, report.losses, report.enemies] + _of_points(report)
 
 
 ## What a Corps General has written. It names the line of its division furthest back.
 static func of_a_corps(report: Dictionary) -> String:
-	return corps_word(report.word) + " It holds %s with %d men, lost %d today, and counts %d enemies." % [report.line, report.men, report.losses, report.enemies] + _of_points(report)
+	return corps_word(report.word) + " It holds the %s line with %d men, lost %d today, and counts %d enemies." % [report.line, report.men, report.losses, report.enemies] + _of_points(report)
 
 
 static func corps_word(word: String) -> String:

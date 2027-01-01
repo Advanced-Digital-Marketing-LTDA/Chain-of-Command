@@ -39,6 +39,7 @@
       ],
       "rear": 300,
       "headquarters": [22600, 46000],
+      "line_name": "Kuolemajärvi",
       "main_line": {
         "trenches": [
           {
@@ -281,26 +282,11 @@
         "name": "Group Uusikirkko",
         "companies": 12,
         "lines": [
-          [
-            [80500, 17500],
-            [81500, 22500]
-          ],
-          [
-            [70500, 18000],
-            [70000, 25500]
-          ],
-          [
-            [60500, 16500],
-            [62000, 28500]
-          ],
-          [
-            [51000, 20500],
-            [51500, 32000]
-          ],
-          [
-            [43000, 20500],
-            [43500, 35000]
-          ]
+          { "name": "Kellomäki", "corners": [[80500, 17500], [81500, 22500]] },
+          { "name": "Tyrisevä", "corners": [[70500, 18000], [70000, 25500]] },
+          { "name": "Neuvola", "corners": [[60500, 16500], [62000, 28500]] },
+          { "name": "Uusikirkko", "corners": [[51000, 20500], [51500, 32000]] },
+          { "name": "Halila", "corners": [[43000, 20500], [43500, 35000]] }
         ],
         "home": [
           [28500, 33500],
@@ -310,6 +296,7 @@
       "further_back": [
         {
           "line": "Intermediate",
+          "name": "Sommee",
           "rear": 10,
           "headquarters": [25500, 66500],
           "trenches": [
@@ -324,6 +311,7 @@
         },
         {
           "line": "Rear",
+          "name": "Viipuri",
           "rear": 0,
           "headquarters": [26500, 75500],
           "trenches": [
@@ -341,6 +329,7 @@
           "line": {
             "Behind": 0
           },
+          "name": "Harju",
           "rear": 275,
           "headquarters": [-44728, 59075],
           "corners": [
@@ -358,6 +347,7 @@
           "line": {
             "Behind": 1
           },
+          "name": "Vähä Ahvenkoski",
           "rear": 270,
           "headquarters": [-108837, 57386],
           "corners": [
@@ -376,6 +366,7 @@
           "line": {
             "Behind": 2
           },
+          "name": "Haksi",
           "rear": 270,
           "headquarters": [-157200, 46328],
           "corners": [
@@ -393,6 +384,7 @@
           "line": {
             "Behind": 3
           },
+          "name": "Vartiokylä",
           "rear": 246,
           "headquarters": [-181138, 26775],
           "trenches": [
@@ -457,6 +449,7 @@
       ],
       "rear": 340,
       "headquarters": [38700, 58500],
+      "line_name": "Summa",
       "main_line": {
         "trenches": [
           {
@@ -672,31 +665,11 @@
         "name": "Group Muolaa",
         "companies": 15,
         "lines": [
-          [
-            [82000, 25500],
-            [84500, 30500],
-            [88000, 34500]
-          ],
-          [
-            [75500, 26500],
-            [77500, 33500],
-            [82500, 38500]
-          ],
-          [
-            [66500, 28500],
-            [68500, 34500],
-            [72500, 41500]
-          ],
-          [
-            [59500, 34500],
-            [63000, 40500],
-            [67000, 45000]
-          ],
-          [
-            [53500, 43500],
-            [58000, 46500],
-            [62500, 50500]
-          ]
+          { "name": "Joutselkä", "corners": [[82000, 25500], [84500, 30500], [88000, 34500]] },
+          { "name": "Kivennapa", "corners": [[75500, 26500], [77500, 33500], [82500, 38500]] },
+          { "name": "Kuuterselkä", "corners": [[66500, 28500], [68500, 34500], [72500, 41500]] },
+          { "name": "Kanneljärvi", "corners": [[59500, 34500], [63000, 40500], [67000, 45000]] },
+          { "name": "Perkjärvi", "corners": [[53500, 43500], [58000, 46500], [62500, 50500]] }
         ],
         "home": [
           [44500, 56500],
@@ -706,6 +679,7 @@
       "further_back": [
         {
           "line": "Intermediate",
+          "name": "Näykkijärvi",
           "rear": 350,
           "headquarters": [38000, 66500],
           "trenches": [
@@ -720,6 +694,7 @@
         },
         {
           "line": "Rear",
+          "name": "Tali",
           "rear": 350,
           "headquarters": [34000, 77500],
           "trenches": [
@@ -735,6 +710,7 @@
           "line": {
             "Behind": 0
           },
+          "name": "Suur-Miehikkälä",
           "rear": 275,
           "headquarters": [-45157, 77203],
           "corners": [
@@ -753,6 +729,7 @@
           "line": {
             "Behind": 1
           },
+          "name": "Mäenpää",
           "rear": 270,
           "headquarters": [-97559, 70898],
           "corners": [
@@ -772,6 +749,7 @@
           "line": {
             "Behind": 2
           },
+          "name": "Purola",
           "rear": 270,
           "headquarters": [-162030, 65639],
           "corners": [
@@ -790,6 +768,7 @@
           "line": {
             "Behind": 3
           },
+          "name": "Siltamäki",
           "rear": 197,
           "headquarters": [-186163, 31942],
           "trenches": [
@@ -858,6 +837,7 @@
       "rear": 330,
       "headquarters": [51000, 66800],
       "begins_in": "Intermediate",
+      "line_name": "Muolaa",
       "main_line": {
         "trenches": [
           {
@@ -956,6 +936,7 @@
       "further_back": [
         {
           "line": "Rear",
+          "name": "Kuparsaari",
           "rear": 0,
           "headquarters": [54000, 81000],
           "trenches": [
@@ -974,6 +955,7 @@
           "line": {
             "Behind": 0
           },
+          "name": "Purho",
           "rear": 275,
           "headquarters": [-46958, 83104],
           "corners": [
@@ -991,6 +973,7 @@
           "line": {
             "Behind": 1
           },
+          "name": "Pitkäsilta",
           "rear": 270,
           "headquarters": [-94648, 76482],
           "corners": [
@@ -1008,6 +991,7 @@
           "line": {
             "Behind": 2
           },
+          "name": "Sääksjärvi",
           "rear": 270,
           "headquarters": [-161498, 72439],
           "corners": [
@@ -1025,6 +1009,7 @@
           "line": {
             "Behind": 3
           },
+          "name": "Paloheinä",
           "rear": 180,
           "headquarters": [-188692, 31295],
           "trenches": [
@@ -1079,6 +1064,7 @@
       ],
       "rear": 330,
       "headquarters": [63800, 70900],
+      "line_name": "Oinala",
       "main_line": {
         "trenches": [
           {
@@ -1238,18 +1224,9 @@
         "name": "Group Lipola",
         "companies": 9,
         "lines": [
-          [
-            [91500, 37500],
-            [93500, 45500]
-          ],
-          [
-            [86000, 42500],
-            [88500, 49500]
-          ],
-          [
-            [78500, 47500],
-            [82500, 55500]
-          ]
+          { "name": "Korpikylä", "corners": [[91500, 37500], [93500, 45500]] },
+          { "name": "Siilanmäki", "corners": [[86000, 42500], [88500, 49500]] },
+          { "name": "Valkjärvi", "corners": [[78500, 47500], [82500, 55500]] }
         ],
         "home": [
           [67000, 62000],
@@ -1259,6 +1236,7 @@
       "further_back": [
         {
           "line": "Intermediate",
+          "name": "Salmenkaita",
           "rear": 345,
           "headquarters": [63800, 75000],
           "trenches": [
@@ -1273,6 +1251,7 @@
         },
         {
           "line": "Rear",
+          "name": "Äyräpää",
           "rear": 30,
           "headquarters": [68200, 77000],
           "trenches": [
@@ -1289,6 +1268,7 @@
           "line": {
             "Behind": 0
           },
+          "name": "Pavunkylä",
           "rear": 275,
           "headquarters": [-47699, 89449],
           "corners": [
@@ -1307,6 +1287,7 @@
           "line": {
             "Behind": 1
           },
+          "name": "Sulento",
           "rear": 270,
           "headquarters": [-94474, 83292],
           "corners": [
@@ -1325,6 +1306,7 @@
           "line": {
             "Behind": 2
           },
+          "name": "Kaukalampi",
           "rear": 270,
           "headquarters": [-161546, 79205],
           "corners": [
@@ -1343,6 +1325,7 @@
           "line": {
             "Behind": 3
           },
+          "name": "Kaarela",
           "rear": 162,
           "headquarters": [-190651, 29853],
           "trenches": [
@@ -1420,6 +1403,7 @@
       ],
       "rear": 0,
       "headquarters": [96200, 74400],
+      "line_name": "Vuoksi",
       "main_line": {
         "trenches": [
           {
@@ -1552,18 +1536,9 @@
         "name": "Group Rautu",
         "companies": 9,
         "lines": [
-          [
-            [98500, 51000],
-            [104500, 50500]
-          ],
-          [
-            [96500, 57000],
-            [106500, 57500]
-          ],
-          [
-            [93500, 64500],
-            [102000, 66500]
-          ]
+          { "name": "Raasuli", "corners": [[98500, 51000], [104500, 50500]] },
+          { "name": "Mäkrä", "corners": [[96500, 57000], [106500, 57500]] },
+          { "name": "Petäjärvi", "corners": [[93500, 64500], [102000, 66500]] }
         ],
         "home": [
           [90000, 73500],
@@ -1575,6 +1550,7 @@
           "line": {
             "Behind": 1
           },
+          "name": "Inginmaa",
           "rear": 270,
           "headquarters": [-99998, 92702],
           "corners": [
@@ -1593,6 +1569,7 @@
           "line": {
             "Behind": 2
           },
+          "name": "Keituri",
           "rear": 270,
           "headquarters": [-160921, 92937],
           "corners": [
@@ -1611,6 +1588,7 @@
           "line": {
             "Behind": 3
           },
+          "name": "Leppävaara",
           "rear": 119,
           "headquarters": [-194316, 27161],
           "trenches": [
@@ -1672,6 +1650,7 @@
       ],
       "rear": 345,
       "headquarters": [110200, 68600],
+      "line_name": "Taipale",
       "main_line": {
         "trenches": [
           {
@@ -1804,14 +1783,8 @@
         "name": "Group Metsäpirtti",
         "companies": 3,
         "lines": [
-          [
-            [114000, 47000],
-            [121500, 49500]
-          ],
-          [
-            [114500, 53000],
-            [122000, 55500]
-          ]
+          { "name": "Korlee", "corners": [[114000, 47000], [121500, 49500]] },
+          { "name": "Metsäpirtti", "corners": [[114500, 53000], [122000, 55500]] }
         ],
         "home": [
           [112000, 67500],
@@ -1823,6 +1796,7 @@
           "line": {
             "Behind": 1
           },
+          "name": "Peräsaari",
           "rear": 270,
           "headquarters": [-101170, 98600],
           "corners": [
@@ -1841,6 +1815,7 @@
           "line": {
             "Behind": 2
           },
+          "name": "Nummenkulma",
           "rear": 270,
           "headquarters": [-161549, 99640],
           "corners": [
@@ -1858,6 +1833,7 @@
           "line": {
             "Behind": 3
           },
+          "name": "Pohjois-Tapiola",
           "rear": 98,
           "headquarters": [-194813, 24304],
           "trenches": [
@@ -1932,6 +1908,7 @@
       "rear": 350,
       "headquarters": [37000, 68500],
       "begins_in": "Intermediate",
+      "line_name": "Näykkijärvi",
       "main_line": {
         "trenches": [
           {
@@ -2038,6 +2015,7 @@
       "further_back": [
         {
           "line": "Rear",
+          "name": "Viipuri and Tali",
           "rear": 340,
           "headquarters": [30000, 76000],
           "trenches": [
@@ -2056,6 +2034,7 @@
           "line": {
             "Behind": 0
           },
+          "name": "Korvenmäki",
           "rear": 275,
           "headquarters": [-42342, 70673],
           "corners": [
@@ -2074,6 +2053,7 @@
           "line": {
             "Behind": 1
           },
+          "name": "Koskisto",
           "rear": 270,
           "headquarters": [-103846, 67462],
           "corners": [
@@ -2091,6 +2071,7 @@
           "line": {
             "Behind": 2
           },
+          "name": "Silakanoja",
           "rear": 270,
           "headquarters": [-159913, 59531],
           "corners": [
@@ -2109,6 +2090,7 @@
           "line": {
             "Behind": 3
           },
+          "name": "Tapanila",
           "rear": 213,
           "headquarters": [-183357, 31446],
           "trenches": [
@@ -2168,6 +2150,7 @@
       "rear": 30,
       "headquarters": [68200, 79500],
       "begins_in": "Rear",
+      "line_name": "Äyräpää",
       "main_line": {
         "trenches": [
           {
@@ -2248,6 +2231,7 @@
           "line": {
             "Behind": 0
           },
+          "name": "Uusi-Heimala",
           "rear": 275,
           "headquarters": [-47328, 96119],
           "corners": [
@@ -2265,6 +2249,7 @@
           "line": {
             "Behind": 1
           },
+          "name": "Metsäkulma",
           "rear": 270,
           "headquarters": [-96217, 89765],
           "corners": [
@@ -2283,6 +2268,7 @@
           "line": {
             "Behind": 2
           },
+          "name": "Levanto",
           "rear": 270,
           "headquarters": [-160833, 86190],
           "corners": [
@@ -2301,6 +2287,7 @@
           "line": {
             "Behind": 3
           },
+          "name": "Konala",
           "rear": 141,
           "headquarters": [-192485, 28386],
           "trenches": [
@@ -2360,6 +2347,7 @@
       "rear": 345,
       "headquarters": [34500, 79000],
       "begins_in": "Rear",
+      "line_name": "Tali",
       "main_line": {
         "trenches": [
           {
@@ -2468,6 +2456,7 @@
           "line": {
             "Behind": 0
           },
+          "name": "Haavisto",
           "rear": 275,
           "headquarters": [-43732, 64432],
           "corners": [
@@ -2486,6 +2475,7 @@
           "line": {
             "Behind": 1
           },
+          "name": "Kuninkaankylä",
           "rear": 270,
           "headquarters": [-107568, 64014],
           "corners": [
@@ -2504,6 +2494,7 @@
           "line": {
             "Behind": 2
           },
+          "name": "Pohjakka",
           "rear": 270,
           "headquarters": [-158664, 52953],
           "corners": [
@@ -2522,6 +2513,7 @@
           "line": {
             "Behind": 3
           },
+          "name": "Kontula",
           "rear": 229,
           "headquarters": [-181781, 29519],
           "trenches": [

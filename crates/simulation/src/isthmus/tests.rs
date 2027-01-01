@@ -1,5 +1,6 @@
 use proptest::prelude::*;
 
+use super::between::{Cover, MAPPED, cover};
 use super::map::cover_number;
 use super::way::pace;
 use super::*;
@@ -765,24 +766,56 @@ proptest! {
         prop_assert!(if is_paved { green > red } else { red > green }, "{red} {green}");
     }
 
+    /// Between the grounds of the war the map shows the land, but paler, and beyond that nothing.
     #[test]
-    fn beyond_the_edge_the_map_shows_nothing(
-        at in anywhere(), out in 1i32..19, metres in 2i32..100, edge in 0..4,
+    fn between_the_grounds_the_map_shows_the_land(
+        east in -500_000i32..500_000, north in -220_000i32..1_300_000, metres in 2i32..2_000, kind in 0usize..7,
     ) {
-        let metres = metres as f32;
-        let out = (out as f32 + 1.0) * metres;
-        let region = Extent::around(at);
-        let low = Point::from(region.corner);
-        let at = match edge {
-            0 => Point { east: low.east - out, ..at },
-            1 => Point { east: low.east + region.wide as f32 + out, ..at },
-            2 => Point { north: low.north - out, ..at },
-            _ => Point { north: low.north + region.deep as f32 + out, ..at },
+        let at = Point { east: east as f32, north: north as f32 };
+        prop_assume!(Isthmus::inside(at).distance(at) > 1.0);
+        let is_kind = |number: usize| [if number == kind { 1.0 } else { 0.0 }, 0.0, 0.0];
+        // No line may cover it.
+        let line = [0.0, 1.0, 0.0];
+        let inks = Inks {
+            covers: std::array::from_fn(is_kind),
+            village: line,
+            waters: std::array::from_fn(|water| is_kind(3 + water)),
+            nothing: [0.0, 0.0, 1.0],
+            road: line, paved_road: line, dark: line, light: line, river: line, trench: line, border: line,
         };
-        let sheet = sheet_around(at, metres);
-        let picture = isthmus().map(sheet, &INKS);
+        let sheet = sheet_around(at, metres as f32);
+        let picture = isthmus().map(sheet, &inks);
         let middle = (sheet.height / 2 * sheet.width + sheet.width / 2) * 3;
-        prop_assert_eq!(&picture[middle..middle + 3], &[0, 0, 0]);
+        let [red, green, blue] = picture[middle..middle + 3] else { unreachable!() };
+        prop_assume!(green == 0);
+        let number = cover(at).map(|it| match it {
+            Cover::Land(ground) => cover_number(ground),
+            Cover::Water(water) => 3 + water as usize,
+        });
+        prop_assert_eq!(number.is_some(), MAPPED.has(at));
+        prop_assert_eq!(red > 0, number == Some(kind));
+        prop_assert!(red < 255 && blue > 0);
+        prop_assert_eq!(blue == 255, number.is_none());
+    }
+
+    /// The land between the grounds of the war goes on where they end: seen from afar, it has its lakes and
+    /// coasts where they have theirs.
+    #[test]
+    fn the_land_between_them_fits_the_grounds(region in any_region(), around in any::<prop::sample::Index>()) {
+        const APART: i32 = 2_000;
+        let side = region.wide.min(region.deep) / APART;
+        let aside = around.index(((region.wide.max(region.deep)) / APART - side + 1) as usize) as i32;
+        let (east, north) = if region.wide > region.deep { (aside, 0) } else { (0, aside) };
+        let all = (0..side * side).map(|it| Point {
+            east: (region.corner.east + (east + it % side) * APART + APART / 2) as f32,
+            north: (region.corner.north + (north + it / side) * APART + APART / 2) as f32,
+        });
+        let differ = all.filter(|at| {
+            let is_water = matches!(cover(*at), Some(Cover::Water(_)));
+            is_water != (isthmus().mostly(*at) == Ground::Ice)
+        });
+        let part = differ.count() as f32 / (side * side) as f32;
+        prop_assert!(part < 0.15, "{part} of it differs");
     }
 
     /// Whoever stands at one end of a road needs no longer to its other end than the road takes. Two minutes

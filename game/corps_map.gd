@@ -22,6 +22,8 @@ const TROUBLE := 10.0
 var _signs := MapSigns.button(queue_redraw)
 var _corps := {}
 var _chosen := -1
+## The lines that have been drawn and still need their names: the course on the screen, and the name.
+var _names: Array[Array] = []
 
 
 func _init(walk: IsthmusWalk, number: int) -> void:
@@ -85,9 +87,12 @@ func _draw() -> void:
 	_picture.draw_landmarks_on(self, spot, metres, points)
 	_picture.draw_names_on(self, spot, metres)
 	_draw_points()
+	var signs: Array[Rect2] = []
 	for division: Dictionary in _corps.divisions:
 		if division.reports and division.reports[-1].at:
 			_draw_division(division)
+			signs.append(_sign_of(division))
+	_write_the_names_of_lines(signs)
 	_draw_scale()
 	if _signs.button_pressed:
 		_draw_key()
@@ -97,6 +102,7 @@ func _draw() -> void:
 
 func _key_lines() -> Array[Dictionary]:
 	var lines := MapSigns.lines_of_the_ground(self)
+	lines.append(MapSigns.line("Line to go to", func(at: Vector2) -> void: _draw_line([at - Vector2(17.0, 0.0), at + Vector2(17.0, 0.0)], true, false)))
 	lines.append(MapSigns.line("Line that is held", func(at: Vector2) -> void: draw_line(at - Vector2(17.0, 0.0), at + Vector2(17.0, 0.0), FINNISH, LINE_WIDTH)))
 	for color: Color in [FINNISH, SOVIET]:
 		var whose := "Finnish place" if color == FINNISH else "Soviet place"
@@ -118,7 +124,7 @@ func _draw_key() -> void:
 	MapSigns.draw_key(self, key(), _key_lines())
 
 
-## The line that the division wrote of last is a whole one, and those behind it are thin.
+## The line that the division wrote of last is thick, and the others that it can hold are thin.
 func _draw_lines(division: Dictionary) -> void:
 	for line: Dictionary in division.lines:
 		var course := PackedVector2Array()
@@ -127,16 +133,28 @@ func _draw_lines(division: Dictionary) -> void:
 		if course.size() < 2:
 			continue
 		var is_held: bool = division.reports and division.reports[-1].line == line.name
-		_draw_line(course, division.number == _chosen, is_held)
+		_draw_line(course, division.number == _chosen, is_held, line.name)
 
 
-## A line on the screen, of whoever has been chosen or of someone else. Nobody else's is drawn if it isn't held.
-func _draw_line(course: PackedVector2Array, is_chosen: bool, is_held: bool) -> void:
+## A line on the screen with its name along it, of whoever has been chosen or of someone else. Nobody else's is
+## drawn if it isn't held.
+func _draw_line(course: PackedVector2Array, is_chosen: bool, is_held: bool, title := "") -> void:
 	if is_held:
 		draw_polyline(course, INK if is_chosen else PAPER, LINE_WIDTH + 3.0, true)
 		draw_polyline(course, CHOSEN if is_chosen else FINNISH, LINE_WIDTH, true)
 	elif is_chosen:
-		draw_polyline(course, Color(FINNISH, 0.45), 2.0, true)
+		draw_polyline(course, PAPER, 5.0, true)
+		draw_polyline(course, FINNISH, 2.5, true)
+	# A division that has no line of its own there is drawn at the same one twice.
+	if title and (is_held or is_chosen) and [course, title] not in _names:
+		_names.append([course, title])
+
+
+## The names come on top of everything else on the map.
+func _write_the_names_of_lines(signs: Array[Rect2]) -> void:
+	for its: Array in _names:
+		MapSigns.name_along(self, its[0], its[1], signs)
+	_names.clear()
 
 
 ## Whether the corps holds this Strategic Point, as far as the last Reports say.

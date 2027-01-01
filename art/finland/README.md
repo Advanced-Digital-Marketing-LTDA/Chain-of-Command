@@ -8,3 +8,4 @@ They need Python with `numpy`, `scipy`, `opencv-python-headless`, `rasterio`, `p
 2. `lines.py`, which reads `<extract>-latest.osm.pbf` for the extracts `finland`, `karelia_republic`, `murmansk_oblast` and `leningrad_oblast` of download.openstreetmap.fr.
 3. `make.py <sheet>` for each sheet.
 4. `names.py`, which writes `beyond.json`: names, borders, trenches, roads and straits.
+5. `between.py`, which writes `between.bin`: what the maps show between the grounds.

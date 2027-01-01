@@ -6,14 +6,15 @@ use simulation::{
 };
 
 use crate::corps::{at, describe_what_was_judged, word_name};
-use crate::divisions::{describe, describe_goal};
+use crate::divisions::{describe, describe_goal, describe_line};
 use crate::{WarSession, count, whole};
 
-fn describe_order(order: ArmyOrder) -> VarDictionary {
-    describe_goal(match order {
+fn describe_order(order: ArmyOrder, divisions: &[Land]) -> VarDictionary {
+    let goal = match order {
         ArmyOrder::Hold(line) => Goal::Hold(line),
         ArmyOrder::Attack(place) => Goal::Attack(place),
-    })
+    };
+    describe_goal(goal, divisions)
 }
 
 /// The name of a corps, and none for the army's reserve.
@@ -59,6 +60,7 @@ impl WarSession {
         let Some(general) = all.first().and_then(|(_, roll)| roll.army()) else {
             return VarDictionary::new();
         };
+        let its: Vec<Land> = all.iter().map(|(number, _)| lands[*number]).collect();
         let corps = desk.corps(rolls.iter());
         let described = corps
             .iter()
@@ -82,8 +84,8 @@ impl WarSession {
             "general" => &describe(general),
             "supreme_commander" => &describe(Roll::supreme_commander()),
             "standing" => desk.standing(),
-            "order" => &self.describe_from_above(desk.from_above()),
-            "judged" => &describe_what_was_judged(desk.judged()),
+            "order" => &self.describe_from_above(desk.from_above(), &its),
+            "judged" => &describe_what_was_judged(desk.judged(), &its),
             "main_effort" => desk.main_effort().unwrap_or_default(),
             "corps" => &described.collect::<Array<VarDictionary>>(),
             "divisions" => &divisions.collect::<Array<VarDictionary>>(),
@@ -157,7 +159,7 @@ fn describe_division(
         told.set("goes_to", it.to.as_deref().unwrap_or_default());
     }
     if corps.is_none() {
-        told.set("line", land.line().to_string());
+        told.set("line", land.line_name());
         told.set("course", &course(land));
     }
     told
@@ -181,21 +183,28 @@ impl WarSession {
             .filter(|(roll, _)| roll.corps().is_some_and(|it| it.leads == name))
             .collect();
         let general = its[0].0.corps().expect("it is under this corps");
+        let divisions: Vec<Land> = its.iter().map(|(_, land)| **land).collect();
         let lines = desk.lines(name, its.iter().copied());
         let lines = lines.into_iter().map(|line| {
             let courses = its.iter().map(|(_, land)| course(&land.or_ahead(line)));
-            vdict! {
-                "name" => line.to_string(),
-                "courses" => &courses.collect::<Array<PackedVector2Array>>(),
-            }
+            // Each division holds its own part of it, which has a name of its own.
+            let names = its.iter().map(|(_, land)| land.or_ahead(line).line_name());
+            let mut told = describe_line(&Land::name_of_line(line, &divisions), line);
+            told.set("courses", &courses.collect::<Array<PackedVector2Array>>());
+            told.set(
+                "names",
+                &names.map(GString::from).collect::<PackedStringArray>(),
+            );
+            told
         });
         let it = desk.general(name);
         let told = it.and_then(|it| it.told).map(|it: CorpsTold| {
-            let mut told = describe_order(it.order);
+            let mut told = describe_order(it.order, &divisions);
             told.set("written_at", self.time_at(it.written_at));
             told
         });
-        let reports = desk.reports(name).map(|it| self.describe_corps_report(it));
+        let reports = desk.reports(name);
+        let reports = reports.map(|it| self.describe_corps_report(it, &divisions));
         vdict! {
             "name" => name,
             "general" => &describe(general),
@@ -207,10 +216,10 @@ impl WarSession {
         }
     }
 
-    fn describe_corps_report(&self, it: &CorpsReport) -> VarDictionary {
+    fn describe_corps_report(&self, it: &CorpsReport, divisions: &[Land]) -> VarDictionary {
         vdict! {
             "word" => word_name(it.word),
-            "line" => it.line.to_string(),
+            "line" => Land::name_of_line(it.line, divisions),
             "at" => &it.at.map(at).into_iter().collect::<Array<Vector2i>>(),
             "men" => count(it.men),
             "losses" => count(it.losses_today),

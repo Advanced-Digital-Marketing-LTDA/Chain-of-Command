@@ -382,6 +382,8 @@ func _draw() -> void:
 		_draw_own()
 	for point in _points:
 		_name_point(point)
+	for line in _lines:
+		MapSigns.name_along(self, PackedVector2Array(Array(line.course).map(spot)), line.name, _written)
 	if picks_a_place:
 		_draw_target()
 	if _signs.button_pressed:
@@ -392,7 +394,6 @@ func _draw() -> void:
 func _draw_line_to_hold(line: Dictionary) -> void:
 	var course := PackedVector2Array(Array(line.course).map(spot))
 	MapSigns.trench(self, course, 4.0 if line.is_held else 2.5, line.is_held)
-	_write_below(course[course.size() / 2], line.name.trim_prefix("the ").capitalize(), FINNISH)
 
 
 ## Headquarters doesn't know the trenches of the Soviets, but smoke is seen from afar.
@@ -662,7 +663,7 @@ func _key_lines() -> Array[Dictionary]:
 	for type in _types_shown():
 		lines.append(MapSigns.line(TYPES[type], func(at: Vector2) -> void: _draw_box(type, _around(at, ENEMY), INK)))
 	if _lines:
-		lines.append(MapSigns.line("Line to go back to", func(at: Vector2) -> void: MapSigns.trench(self, [at - ASIDE, at + ASIDE], 2.5, false)))
+		lines.append(MapSigns.line("Line to go to", func(at: Vector2) -> void: MapSigns.trench(self, [at - ASIDE, at + ASIDE], 2.5, false)))
 	if _depots:
 		lines.append(MapSigns.line("Supply depot", func(at: Vector2) -> void: MapSigns.depot(self, at)))
 		lines.append(MapSigns.line("Truck", func(at: Vector2) -> void: MapSigns.truck(self, at)))
@@ -672,7 +673,7 @@ func _key_lines() -> Array[Dictionary]:
 	if _railways:
 		lines.append(MapSigns.line("Train", func(at: Vector2) -> void: MapSigns.train(self, at, false)))
 		lines.append(MapSigns.line("Train that waits", func(at: Vector2) -> void: MapSigns.train(self, at, true)))
-		lines.append(MapSigns.line("Repair crew", _draw_crew))
+		lines.append(MapSigns.line("Repair crew", func(at: Vector2) -> void: MapSigns.repair_crew(self, at)))
 		lines.append(MapSigns.line("Cut", _draw_cut))
 	if _fieldworks:
 		lines.append(MapSigns.line("Houses on fire", func(at: Vector2) -> void: draw_rect(_around(at, Vector2.ONE * ENEMY.y), FIRE)))
@@ -690,21 +691,16 @@ func _draw_key() -> void:
 	MapSigns.draw_key(self, key(), _key_lines())
 
 
-## Crews are rings, and whatever is cut has a cross.
+## Whatever is cut has a cross.
 func _draw_railways() -> void:
 	for train: Vector2i in _railways.trains:
 		MapSigns.train(self, spot(train), false)
 	for train: Vector2i in _railways.waiting:
 		MapSigns.train(self, spot(train), true)
 	for crew: Vector2i in _railways.crews:
-		_draw_crew(spot(crew))
+		MapSigns.repair_crew(self, spot(crew))
 	for cut: Vector2i in _railways.cuts:
 		_draw_cut(spot(cut))
-
-
-func _draw_crew(at: Vector2) -> void:
-	draw_circle(at, 5.5, PAPER)
-	draw_arc(at, 4.0, 0.0, TAU, 16, FINNISH, 2.0, true)
 
 
 func _draw_cut(at: Vector2) -> void:

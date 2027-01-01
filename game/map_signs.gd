@@ -9,6 +9,10 @@ const SMALL := 13
 ## A trench has a tooth every so many pixels, this long, on the side of the enemy.
 const TEETH_APART := 9.0
 const TOOTH := 6.0
+## How finely a line is followed to write along it, in pixels.
+const STEP := 4.0
+## From far away, a line is too short for its name. It gets one from this part of the name's length on.
+const NAMED_FROM := 0.6
 ## In the list, a sign has this much room, and each line is so high.
 const SAMPLE := Vector2(34.0, 24.0)
 ## How much of it a color of the ground fills.
@@ -130,6 +134,29 @@ static func sled(on: Control, at: Vector2) -> void:
 		on.draw_line(at + Vector2(leg, 1.0), at + Vector2(leg, 6.0), FINNISH, 1.6)
 
 
+## Two men at work on a track, one with a pickaxe and one with a shovel.
+static func repair_crew(on: Control, at: Vector2) -> void:
+	if not _is_near(on, at):
+		return
+	on.draw_rect(Rect2(at + Vector2(-15.0, -13.0), Vector2(30.0, 25.0)), PAPER)
+	on.draw_line(at + Vector2(-14.0, 9.0), at + Vector2(14.0, 9.0), INK, 2.0)
+	for tie: float in [-11.0, -5.5, 0.0, 5.5, 11.0]:
+		on.draw_line(at + Vector2(tie, 9.0), at + Vector2(tie, 12.0), INK, 2.0)
+	for man: float in [-8.0, 8.5]:
+		on.draw_circle(at + Vector2(man, -7.5), 2.5, FINNISH)
+		on.draw_line(at + Vector2(man, -3.5), at + Vector2(man, 2.5), FINNISH, 4.0)
+		for foot: float in [-2.5, 2.5]:
+			on.draw_line(at + Vector2(man, 2.0), at + Vector2(man + foot, 8.0), FINNISH, 2.2)
+	# The pickaxe is up in the air.
+	on.draw_line(at + Vector2(-8.0, -2.5), at + Vector2(-3.0, -4.5), FINNISH, 2.2)
+	on.draw_line(at + Vector2(-5.0, -2.0), at + Vector2(0.5, -9.5), INK, 1.8)
+	on.draw_polyline([at + Vector2(-4.5, -11.0), at + Vector2(0.5, -9.5), at + Vector2(3.5, -5.5)], INK, 2.2, true)
+	# The shovel is in the ground.
+	on.draw_line(at + Vector2(8.5, -2.5), at + Vector2(4.0, 1.0), FINNISH, 2.2)
+	on.draw_line(at + Vector2(6.0, -1.5), at + Vector2(2.0, 4.5), INK, 1.8)
+	on.draw_line(at + Vector2(2.3, 4.0), at + Vector2(0.3, 7.0), INK, 4.0)
+
+
 ## The front of an engine on its rails, in a dark box.
 static func station(on: Control, at: Vector2) -> void:
 	if not _is_near(on, at):
@@ -215,6 +242,63 @@ static func trench(on: Control, course: PackedVector2Array, wide := 3.0, is_held
 			on.draw_line(foot, foot + out * (wide / 2.0 + TOOTH), FINNISH, 2.0)
 			next += TEETH_APART
 		next -= long
+
+
+## Writes what a line is called along it, in the middle of the longest stretch that can be seen and has none of
+## these signs on it. The name is one of them from then on.
+static func name_along(on: Control, course: PackedVector2Array, title: String, signs: Array[Rect2]) -> void:
+	var font := on.get_theme_default_font()
+	var text := title + " line"
+	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL).x
+	var room := Rect2(Vector2.ZERO, on.size)
+	var seen := _longest_part_in_sight(course, room, signs)
+	if seen.size() < 2:
+		seen = _longest_part_in_sight(course, room, [])
+	if seen.size() < 2 or seen.size() * STEP < wide * NAMED_FROM:
+		return
+	var middle := seen.size() / 2
+	var reach := ceili(wide / 2.0 / STEP)
+	var along := seen[mini(middle + reach, seen.size() - 1)] - seen[maxi(middle - reach, 0)]
+	# It is read from the left to the right.
+	if along.x < 0.0:
+		along = -along
+	on.draw_set_transform(seen[middle], along.angle())
+	var plate := Rect2(-wide / 2.0 - 3.0, -SMALL - 8.0, wide + 6.0, SMALL + 3.0)
+	signs.append(Transform2D(along.angle(), seen[middle]) * plate)
+	on.draw_rect(plate, Color(PAPER, 0.8))
+	on.draw_string(font, Vector2(-wide / 2.0, -8.5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL, FINNISH)
+	on.draw_set_transform(Vector2.ZERO)
+
+
+## The longest stretch of a line inside this room and outside of these signs, as spots that are `STEP` pixels apart.
+static func _longest_part_in_sight(course: PackedVector2Array, room: Rect2, signs: Array[Rect2]) -> PackedVector2Array:
+	var longest := PackedVector2Array()
+	var part := PackedVector2Array()
+	# How far the next spot is from the start of the leg.
+	var next := 0.0
+	for index in course.size() - 1:
+		var long := course[index].distance_to(course[index + 1])
+		# From close by, most of a line is far outside the room.
+		var nearest := (room.get_center() - course[index]).dot(course[index].direction_to(course[index + 1]))
+		var skipped := ceilf((minf(nearest - room.size.length(), long) - next) / STEP)
+		if skipped > 0.0:
+			part.clear()
+			next += skipped * STEP
+		while next < long:
+			if next > nearest + room.size.length():
+				part.clear()
+				next += floorf((long - next) / STEP) * STEP + STEP
+				break
+			var at := course[index].lerp(course[index + 1], next / long)
+			if room.has_point(at) and not signs.any(func(box: Rect2) -> bool: return box.grow(SMALL).has_point(at)):
+				part.append(at)
+			else:
+				part.clear()
+			if part.size() > longest.size():
+				longest = part.duplicate()
+			next += STEP
+		next -= long
+	return longest
 
 
 ## What a railway or a road looks like on the picture of the Isthmus.
