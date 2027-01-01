@@ -1,14 +1,13 @@
 """Takes roads, railways, rivers and places for every sheet out of extracts of OpenStreetMap.
 
-`lines.py <extract.osm.pbf>` writes `g/<extract>-osm.json`, in metres on each sheet.
+It reads `<extract>-latest.osm.pbf` for each of them and writes `g/<extract>-osm.json`, in metres on each sheet.
 """
 
 import json
-import sys
 from pathlib import Path
 
 import osmium
-from grid import SHEETS
+from grid import EXTRACTS, SHEETS
 
 ROADS = {"trunk", "primary", "secondary", "tertiary", "unclassified"}
 RAILWAYS = {"rail", "disused", "abandoned"}
@@ -31,7 +30,7 @@ def wanted(tags):
 def main(extract):
     out = {name: {"ways": [], "places": []} for name in SHEETS}
     keys = osmium.filter.KeyFilter("highway", "railway", "waterway", "place")
-    for it in osmium.FileProcessor(extract).with_locations().with_filter(keys):
+    for it in osmium.FileProcessor(f"{extract}-latest.osm.pbf").with_locations().with_filter(keys):
         if it.is_node():
             if it.tags.get("place") not in PLACES:
                 continue
@@ -56,8 +55,9 @@ def main(extract):
                 out[name]["ways"].append({"what": what, "kind": kind, "name": it.tags.get("name", ""), "line": line})
     for name, found in out.items():
         print(extract, name, len(found["ways"]), len(found["places"]), flush=True)
-    Path(f"g/{Path(extract).name.split('-')[0]}-osm.json").write_text(json.dumps(out))
+    Path(f"g/{extract}-osm.json").write_text(json.dumps(out))
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    for name in EXTRACTS:
+        main(name)
