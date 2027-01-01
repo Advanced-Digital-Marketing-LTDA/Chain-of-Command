@@ -90,6 +90,7 @@ Andrew hasn't confirmed these.
 - No heavy 76 mm guns, because no source says how many shots they needed
 - The rule for Standing, and that it counts only with a corps of the AI
 - That new aircraft go to whichever division has the fewest for its companies, so that the Isthmus gets about two thirds of them, and that the 1st Division, which is straight under the army, has some of its own until a corps gets it
+- That a division takes its aircraft along when it goes to another corps, except for those in the air, and that those of a division that is wiped out stay with its corps
 - That a request that nobody could fly doesn't count, and that a player's silence means no
 - When the AI's Corps General sends aircraft on its own
 - How close a bomb has to land to cut a railway or destroy supplies

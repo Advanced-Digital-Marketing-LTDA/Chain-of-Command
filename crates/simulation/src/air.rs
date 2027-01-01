@@ -675,10 +675,10 @@ impl AirForce {
     /// The Sectors meet: the air force hears who was shot down, flies what each corps has decided, and tells
     /// everyone what is in the air now.
     pub fn goes_on(&mut self, now: u64, sectors: &mut [&mut Sector], desk: &mut Desk) {
-        self.corps = sectors
+        let corps = sectors
             .iter()
-            .map(|it| corps_of(&it.roll).map(str::to_owned))
-            .collect();
+            .map(|it| corps_of(&it.roll).map(str::to_owned));
+        let before = std::mem::replace(&mut self.corps, corps.collect());
         self.squadrons.resize(sectors.len(), Default::default());
         for sector in sectors.iter_mut() {
             for (flight, aircraft) in std::mem::take(&mut sector.sky.shot_down) {
@@ -688,6 +688,7 @@ impl AirForce {
         if now.is_multiple_of(DAY) {
             self.day_begins();
         }
+        self.aircraft_change_hands(&before, sectors);
         self.aircraft_come(Day::at(now), sectors);
         self.flights_meet(now);
         self.flights.retain(|flight| !flight.is_over(now));
@@ -804,11 +805,68 @@ impl AirForce {
         all.flat_map(Flight::craters).collect()
     }
 
-    /// New aircraft go to the divisions with the fewest for their companies, and so do those of a division that
-    /// is no more.
-    fn aircraft_come(&mut self, today: Day, sectors: &[&mut Sector]) {
+    /// The divisions that fight under a corps.
+    fn open(&self, sectors: &[&mut Sector]) -> Vec<usize> {
         let fights = |it: &usize| sectors[*it].winner().is_none() && self.corps[*it].is_some();
-        let open: Vec<usize> = (0..sectors.len()).filter(fights).collect();
+        (0..sectors.len()).filter(fights).collect()
+    }
+
+    /// What a division that is no more has had stays with its corps, or goes to another one if that is gone too.
+    /// A division that goes to another corps takes along only aircraft that are on the ground. Whoever has those
+    /// in the air gets them back.
+    fn aircraft_change_hands(&mut self, before: &[Option<String>], sectors: &[&mut Sector]) {
+        let open = self.open(sectors);
+        let left = |it: &Self, division: usize| -> usize {
+            it.squadrons[division].iter().map(|it| it.left).sum()
+        };
+        // All that is left of a corps goes to the same division.
+        let Some(another) = open.iter().copied().min_by_key(|it| left(self, *it)) else {
+            return;
+        };
+        for (division, corps) in before.iter().enumerate() {
+            let is_open = open.contains(&division);
+            if corps.is_none() || is_open && self.corps[division] == *corps {
+                continue;
+            }
+            let ally = open.iter().find(|it| self.corps[**it] == *corps);
+            let heir = match ally {
+                Some(ally) => *ally,
+                None if is_open => continue,
+                None => another,
+            };
+            let its = self.flights.iter_mut();
+            for flight in its.filter(|it| it.division == Some(division)) {
+                flight.division = Some(heir);
+            }
+            for mission in AirMission::ALL {
+                let kind = mission as usize;
+                let goes_along = if is_open {
+                    let stay = self.allies(heir).map(|it| self.squadrons[it][kind].left);
+                    let all = stay.sum::<usize>() + self.squadrons[division][kind].left;
+                    all.saturating_sub(self.in_the_air(heir, mission))
+                } else {
+                    0
+                };
+                let had = &mut self.squadrons[division][kind].left;
+                let stays = had.saturating_sub(goes_along);
+                *had -= stays;
+                self.squadrons[heir][kind].left += stays;
+            }
+        }
+    }
+
+    /// How many aircraft of this kind the corps of this division has in the air.
+    fn in_the_air(&self, division: usize, mission: AirMission) -> usize {
+        let is_an_ally = |it: usize| self.corps[it] == self.corps[division];
+        let flights = self.flights.iter().filter(|it| it.mission == mission);
+        let its = flights.filter(|it| it.division.is_some_and(is_an_ally));
+        its.map(|it| it.aircraft).sum()
+    }
+
+    /// New aircraft go to the divisions with the fewest for their companies, and so do those of a division that is
+    /// under no corps.
+    fn aircraft_come(&mut self, today: Day, sectors: &[&mut Sector]) {
+        let open = self.open(sectors);
         if open.is_empty() {
             return;
         }
@@ -1560,17 +1618,22 @@ mod tests {
         fn every_aircraft_is_there_or_was_lost(
             seed: u64, days in prop::collection::btree_set(0..104_u64, 1..6),
             asks in prop::collection::vec((0..Land::on_the_first_day().len(), a_mission(), a_place(), 0..6_usize), 1..12),
-            over in 0..5_usize,
+            (over, over_at) in (0..5_usize, 1..30_usize),
+            (moves, to, moves_at) in (0..Land::on_the_first_day().len(), 0..Land::on_the_first_day().len(), 1..30_usize),
         ) {
             let (mut sectors, mut force) = (front(seed, false), AirForce::new(seed));
-            let mut shot_down = 0;
-            for (number, day) in days.iter().enumerate() {
-                if number == 1 {
-                    for sector in &mut sectors[..over] {
-                        sector.won = Some((Side::Soviets, crate::Victory::WipedOut));
-                    }
-                }
+            let (mut shot_down, mut met) = (0, 0);
+            for day in &days {
                 for (minute, (division, mission, at, falls)) in asks.iter().enumerate() {
+                    if met == over_at {
+                        for sector in &mut sectors[..over] {
+                            sector.won = Some((Side::Soviets, crate::Victory::WipedOut));
+                        }
+                    }
+                    if met == moves_at {
+                        sectors[moves].roll.above = sectors[to].roll.above.clone();
+                    }
+                    met += 1;
                     let now = day * DAY + 11 * HOUR + steps_in(60 * minute as u64);
                     is_asked(&mut sectors[*division], *mission, *at, 100, now);
                     let mut ours = force.flights.iter().filter(|it| it.side == Side::Finns);
@@ -1586,7 +1649,7 @@ mod tests {
                         let come = records().finnish_aircraft.of(mission).come.iter();
                         let come = come.filter(|it| it.from <= Day(*day)).map(|it| it.aircraft);
                         prop_assert_eq!(all, come.sum::<usize>());
-                        prop_assert!(number == 0 || force.squadrons[..over].iter().all(|it| it[mission as usize].left == 0));
+                        prop_assert!(met <= over_at || force.squadrons[..over].iter().all(|it| it[mission as usize].left == 0));
                     }
                     let lost: usize = force.squadrons.iter().flatten().map(|it| it.lost).sum();
                     prop_assert_eq!(lost, force.lost().0);
@@ -1594,6 +1657,10 @@ mod tests {
                         prop_assert!(fleet.in_the_air <= fleet.left, "{fleet:?}");
                         prop_assert!(fleet.can_fly <= fleet.today);
                     }
+                    let flying = force.flights.iter().filter(|it| it.side == Side::Finns);
+                    let flying: usize = flying.map(|it| it.aircraft).sum();
+                    let known: usize = fleets(&force, &sectors, now).values().map(|it| it.in_the_air).sum();
+                    prop_assert_eq!(known, flying);
                 }
             }
         }

@@ -1412,9 +1412,8 @@ mod tests {
     impl Headquarters {
         fn without_a_corps(seed: u64) -> Self {
             let lands = Land::on_the_first_day();
-            let all = lands.iter().zip(0..);
             Self {
-                sectors: all.map(|(land, it)| Sector::at(*land, seed ^ it)).collect(),
+                sectors: Sector::on_the_whole_border(seed),
                 desk: Desk::new(seed),
                 high_command: HighCommand::new(lands.len(), seed),
                 now: 0,

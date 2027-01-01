@@ -2420,10 +2420,14 @@ impl Sector {
                     }
                 }
                 Side::Soviets => {
-                    for group in self.army.groups.iter_mut().filter(|group| near(group.at)) {
-                        group.morale.takes_a_point(point.is_major);
+                    // Whoever has gone home or is further away has nothing to do with it.
+                    for number in 0..self.army.groups.len() {
+                        let group = &mut self.army.groups[number];
+                        if group.is_there() && near(group.at) {
+                            group.morale.takes_a_point(point.is_major);
+                            self.group_fares(number, &[taken]);
+                        }
                     }
-                    self.groups_fare(&[taken]);
                 }
             }
         }
@@ -3204,6 +3208,21 @@ fn is_cut_off(enemies: impl Iterator<Item = (f32, f32)>) -> bool {
 
 #[cfg(test)]
 impl Sector {
+    /// Every division of the first day before the first step. It is one of two such fronts, because to make one takes
+    /// longer than most tests of whoever commands them.
+    pub(crate) fn on_the_whole_border(seed: u64) -> Vec<Self> {
+        static FRONTS: [std::sync::OnceLock<Vec<Sector>>; 2] =
+            [const { std::sync::OnceLock::new() }; 2];
+        let which = seed % FRONTS.len() as u64;
+        let all = || Land::on_the_first_day().iter().zip(0..);
+        let made = || {
+            all()
+                .map(|(land, it)| Self::at(*land, which ^ it))
+                .collect()
+        };
+        FRONTS[which as usize].get_or_init(made).clone()
+    }
+
     /// Leaves the Finns with nobody, which ends the battle in the next step.
     pub(crate) fn everyone_falls(&mut self) {
         for unit in &mut self.units {
@@ -3348,6 +3367,70 @@ mod tests {
             let by_its_own = events.iter().any(|it| matches!(it, What::TakesPoint(side, at) if *side == whose && Point::from(*at) == place));
                let by_others = events.iter().any(|it| matches!(it, What::NeighboursTakePoint(side, at) if *side == whose && Point::from(*at) == place));
                prop_assert_eq!((by_its_own, by_others), (is_there(own), is_there(others) && !is_there(own)));
+           }
+
+           #[test]
+           fn only_soviets_who_are_there_are_glad_of_a_point(
+               seed: u64, point: prop::sample::Index, away in 0.0..2.0 * TAKEN_WITHIN, has_gone: bool,
+               (men, fallen) in (2..100_usize).prop_flat_map(|men| (Just(men), 1..men)),
+           ) {
+               let mut sector = Sector::new(seed);
+               let place = Point::from(point.get(&sector.land.points).place);
+               let mut other = sector.army.groups[0].clone();
+               (other.men, other.at) = (men, place);
+               let mut group = other.clone();
+               group.at.east += away;
+               group.has_left(men - fallen, 0);
+               if has_gone {
+                   group.doing = Doing::Gone;
+               }
+               let felt = group.morale.left();
+               let is_there = !has_gone && group.at.distance(place) <= TAKEN_WITHIN;
+               sector.army.groups = vec![group];
+               sector.beyond.soviets = vec![other];
+               for platoon in sector.units.iter_mut().flat_map(|unit| &mut unit.platoons) {
+                   platoon.men = 0;
+               }
+               sector.holders.are_known_from(|_| Side::Finns);
+               sector.take_points();
+               prop_assert_eq!(sector.holders.holder_at(place), Side::Soviets);
+               prop_assert_eq!(sector.army.groups[0].morale.left() > felt, is_there);
+           }
+
+           /// A train can be hit where the division knows of no cut. The loss has a cause all the same, and so has the
+           /// loss of the next one.
+           #[test]
+           fn every_lost_train_has_a_cause(
+               seed: u64, whose in prop::sample::select(vec![Side::Finns, Side::Soviets]), trains in 1..4_usize,
+               (east, north) in (0.0..200_000.0_f32, 0.0..200_000.0_f32), cut in prop::option::of(Just(crate::Cut::Shells)),
+           ) {
+               let mut sector = Sector::new(seed);
+               let at = Point { east, north };
+               if let Some(by) = cut {
+                   sector.line_is_cut(whose, crate::LineCut { at: at.into(), by, since: 0, mended_at: None });
+               }
+               for _ in 0..trains {
+                   sector.train_is_lost(whose, at, Goods::default(), 0);
+               }
+               let lost = |it: &What| matches!(it, What::TrainIsLost(..));
+               let all: Vec<_> = sector.trace.all().filter(|(_, it)| lost(&it.what)).collect();
+               prop_assert_eq!(all.len(), trains);
+               prop_assert!(all.iter().all(|(_, it)| !it.causes.is_empty()));
+               prop_assert!(!crate::expected::unexpected(&sector.trace).any(|(_, it)| lost(&it.what)));
+           }
+
+           #[test]
+           fn the_lost_depot_of_another_division_has_a_cause(
+               seed: u64, whose in prop::sample::select(vec![Side::Finns, Side::Soviets]),
+               (east, north) in (0.0..200_000.0_f32, 0.0..200_000.0_f32),
+           ) {
+               let mut sector = Sector::new(seed);
+               let place = Point { east, north };
+               prop_assume!(sector.land.points.iter().all(|it| Point::from(it.place) != place));
+               sector.depot_is_lost(whose, place, vec![]);
+               let is_lost = |it: &What| matches!(it, What::DepotIsLost(..));
+               prop_assert!(sector.trace.all().any(|(_, it)| is_lost(&it.what) && !it.causes.is_empty()));
+               prop_assert!(!crate::expected::unexpected(&sector.trace).any(|(_, it)| is_lost(&it.what)));
            }
 
            #[test]
@@ -4172,6 +4255,22 @@ mod tests {
         sector.army.groups[0].at = from_the_line(0.0, -300.0);
         sector.units[1].platoons[2].men = 0;
         assert_eq!(look(&mut sector, 1), []);
+    }
+
+    proptest! {
+        /// A company that sees Soviets before another division writes about them for a reason that is known.
+        #[test]
+        fn a_company_has_a_reason_to_write_about_soviets_before_another_division(
+            away in 50.0..300.0_f32, men in 60..500_usize,
+        ) {
+            let mut sector = alone(LINE, from_the_line(0.0, -away), 0);
+            sector.army.groups[0].men = men;
+            sector.beyond.soviets = std::mem::take(&mut sector.army.groups);
+            sector.look_around();
+            let is_about_them = |it: &crate::Happening| matches!(it.what, What::Writes { claim: Claim::Spotted(_), .. });
+            prop_assert!(sector.trace.all().any(|(_, it)| is_about_them(it)));
+            prop_assert!(!crate::unexpected(&sector.trace).any(|(_, it)| is_about_them(it)));
+        }
     }
 
     #[test]

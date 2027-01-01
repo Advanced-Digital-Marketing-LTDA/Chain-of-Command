@@ -891,11 +891,11 @@ impl Sector {
         there.min_by(|a, b| away(a).total_cmp(&away(b)))
     }
 
-    /// Why the nearest Soviets are where they are.
+    /// Why the nearest Soviets are where they are. Nobody here knows why those before another division are.
     pub(crate) fn soviets_there(&self, place: Point) -> Vec<EventId> {
         let nearest = self.nearest_group(place);
-        let post = nearest.map(|group| Thing::Post(Who::Soviets(group)));
-        self.trace.why_all(post)
+        let post = nearest.map_or(Thing::Day, |group| Thing::Post(Who::Soviets(group)));
+        self.trace.why(post)
     }
 
     pub(crate) fn finns_there(&self, place: Point) -> Vec<EventId> {
@@ -1101,7 +1101,14 @@ impl Sector {
 
     pub(crate) fn a_train_is_missed(&mut self, side: Side, at: Point) {
         let staff = Self::staff_of(side);
-        let because = self.trace.why(Thing::Railway(staff));
+        let railway = Thing::Railway(staff);
+        // While the railway works here, it was lost far away, on a day like this one.
+        let thing = if self.trace.has(railway) {
+            railway
+        } else {
+            Thing::Day
+        };
+        let because = self.trace.why(thing);
         let id = self.happens(staff, What::TrainIsLost(side, at.into()), because);
         self.trace.is_also_because(Thing::Railway(staff), id);
     }
@@ -1120,10 +1127,11 @@ impl Sector {
     pub(crate) fn depot_is_lost(&mut self, side: Side, place: Point, trucks: Vec<LostTruck>) {
         let points = self.land.setting().points.iter();
         let mut points = points.filter(|point| Point::from(point.place) == place);
-        // Nobody here knows why the station of another division was lost.
-        let because = points.next().map_or_else(Vec::new, |point| {
-            self.trace.why(Thing::Point(self.land.number_of(point)))
-        });
+        // The station of another division was lost on a day like this one, and nobody here knows more.
+        let thing = points
+            .next()
+            .map_or(Thing::Day, |point| Thing::Point(self.land.number_of(point)));
+        let because = self.trace.why(thing);
         let what = What::DepotIsLost(side, place.into());
         let id = self.happens(Self::staff_of(side), what, because);
         self.trucks_are_lost(trucks, &[id]);
