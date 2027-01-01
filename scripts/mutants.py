@@ -370,6 +370,8 @@ def main():
     if step == "score":
         return score(PLAN, RESULTS, JUDGE, identity(load(PLAN / SHARES)["kind"]))
     if step == "run":
+        # Nobody reads the example with which a mutant was caught, so no test looks for a smaller one.
+        os.environ["PROPTEST_MAX_SHRINK_ITERS"] = "0"
         return run(PLAN, int(os.environ["PART"]), RESULTS)
     kind = os.environ["MUTANTS"]
     PLAN.mkdir()

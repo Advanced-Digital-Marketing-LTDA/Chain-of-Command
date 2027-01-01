@@ -142,8 +142,6 @@ jobs:
       - name: Test the mutants
         env:
           PART: ${{ matrix.part }}
-          # Nobody reads the example with which a mutant was caught, so no test looks for a smaller one.
-          PROPTEST_MAX_SHRINK_ITERS: 0
         run: ./scripts/mutants.py run
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
