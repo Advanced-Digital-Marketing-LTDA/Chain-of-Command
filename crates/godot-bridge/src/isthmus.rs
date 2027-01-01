@@ -7,11 +7,13 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 
 use godot::prelude::*;
-use simulation::{Far, Inks, Isthmus, Kind, Paint, Piece, Place, Point, Sheet, Strongpoint, Walk};
+use simulation::{
+    Far, Inks, Isthmus, Kind, Paint, Piece, Place, Point, Railways, Sheet, Strongpoint, Walk,
+};
 
 use crate::land::facing;
 use crate::map::place;
-use crate::{count, own_number, rows};
+use crate::{count, own_number, rows, side_name};
 
 /// The point that everything is measured from is always a multiple of this many metres, so that the pattern
 /// of the snow goes on where it was. It moves once the player is so far from it.
@@ -557,8 +559,10 @@ impl IsthmusWalk {
             village,
             nothing,
             road,
+            paved_road,
+            dark,
+            light,
             river,
-            railway,
             trench,
             border,
         ] = paints(&inks);
@@ -574,8 +578,10 @@ impl IsthmusWalk {
             waters: paints(&waters),
             nothing,
             road,
+            paved_road,
+            dark,
+            light,
             river,
-            railway,
             trench,
             border,
         };
@@ -622,6 +628,26 @@ impl IsthmusWalk {
             made
         });
         names.collect()
+    }
+
+    /// The railway stations on the map and the airfields: what they are called, where they are and their `kind`,
+    /// which is `station` or `airfield`. An airfield has a `side` as well.
+    #[func]
+    fn landmarks() -> Array<VarDictionary> {
+        let on_it = |at: &Point| Isthmus::inside(*at).distance(*at) < 1.0;
+        let stations = Railways::stations().filter(|(_, at)| on_it(at));
+        let stations = stations.map(|(name, at)| {
+            vdict! { "name" => name, "at" => on_the_map(at), "kind" => "station" }
+        });
+        let airfields = Isthmus::get().airfields().iter().map(|field| {
+            vdict! {
+                "name" => field.name.as_str(),
+                "at" => on_the_map(field.at.into()),
+                "kind" => "airfield",
+                "side" => side_name(field.side),
+            }
+        });
+        stations.chain(airfields).collect()
     }
 }
 

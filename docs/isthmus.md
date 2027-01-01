@@ -11,10 +11,12 @@ The [war](sectors.md) is fought on it. "Walk the Isthmus" on the first screen le
 | Heights | One every 40 m | Copernicus, measured from 2010 on. Where woods stand, the height of the trees is taken off. |
 | Woods, fields, swamps and water | One square every 10 m | The Finnish economic maps, and at Taipale the army's. Where those don't reach, today's land cover. |
 | Roads | 2,677 km | The army's maps |
+| Paved roads | 914 km of these roads | The widest kind of road on the army's maps, "viertotie". A program measures how wide each road is printed |
 | Railways | 321 km | The army's maps |
 | Houses | 17,401 | The army's maps |
 | Trenches | 223 km, besides Summa's | Points put in by hand along the Mannerheim Line. Between them a program looks for dry ground. |
 | Bunkers | 81 on their real spots and 19 more, besides Summa's | The spots are from OpenStreetMap. The 19 are known to have stood in a part of the line and are spread along its trenches |
+| Airfields | [Suur-Merijoki](https://forgottenairfields.com/airfield-seleznyovo-750.html), and the one from which the Soviet aircraft [of the game](air.md) start | Put in by hand |
 | Names | 183 | The army's maps |
 
 - **Summa keeps the ground it has**, trees and houses included. Its roads lead on into those around it, and its height goes over into the real height within 500 m.

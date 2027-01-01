@@ -15,7 +15,6 @@ const REED := Color(0.5, 0.56, 0.42)
 const ROAD := Color(0.55, 0.4, 0.27)
 const RIVER := Color(0.42, 0.63, 0.8)
 const CONTOUR := Color(0.62, 0.45, 0.3)
-const TRENCH := Color(0.08, 0.22, 0.5)
 const INK := Color(0.12, 0.15, 0.2)
 const HOUSE := Color(0.35, 0.25, 0.2)
 ## Metres between the marks for trees and reeds on the whole map, and the pixels they need at least.
@@ -43,6 +42,13 @@ var shown: Rect2:
 	set(part):
 		shown = part
 		queue_redraw()
+
+## The Strategic Points, which have signs of their own.
+var points: Array[Vector2] = []:
+	set(places):
+		if places != points:
+			points = places
+			queue_redraw()
 
 ## Every map of a walk asks for pictures with a number of its own.
 static var _maps := 0
@@ -83,6 +89,7 @@ func _process(_delta: float) -> void:
 func _draw() -> void:
 	if _picture != null:
 		_picture.draw_on(self, spot)
+		_picture.draw_landmarks_on(self, spot, 1.0 / _scale(), points)
 		_picture.draw_names_on(self, spot, 1.0 / _scale())
 		_draw_scale()
 		return
@@ -109,7 +116,7 @@ func _draw() -> void:
 	else:
 		_draw_trees()
 	for trench: PackedVector2Array in _terrain.trenches:
-		_draw_trench(_spots(trench))
+		MapSigns.trench(self, _spots(trench), maxf(2.5, pixels(TRENCH_WIDTH)))
 	for named: Dictionary in _terrain.names:
 		if is_on_the_map(spot(named.at)):
 			_draw_name(named.name, spot(named.at))
@@ -154,6 +161,15 @@ func is_on_the_map(at: Vector2) -> bool:
 func _in_view() -> Rect2:
 	var view := Rect2(shown.position - Vector2(_corner().x, _corner().y) / _scale(), size / _scale())
 	return view.intersection(Rect2(Vector2.ZERO, metres()))
+
+
+## The stations and airfields on the map, each with the `spot` of its sign.
+func landmarks() -> Array[Dictionary]:
+	return [] if _picture == null else _picture.landmarks_on(self, spot, points)
+
+
+func is_the_isthmus() -> bool:
+	return _picture != null
 
 
 ## Where the names of places are written.
@@ -245,18 +261,6 @@ func _draw_houses() -> void:
 	for house in _houses:
 		var its_size := (HOUSE_SIZE * _scale()).max(Vector2(5.0, 4.0))
 		draw_rect(Rect2(spot(house) - its_size / 2.0, its_size), HOUSE)
-
-
-## A line with teeth on the side that the Soviets come from.
-func _draw_trench(spots: PackedVector2Array) -> void:
-	var wide := maxf(2.5, pixels(TRENCH_WIDTH))
-	draw_polyline(spots, TRENCH, wide, true)
-	for index in spots.size() - 1:
-		var from := spots[index]
-		var along := from.direction_to(spots[index + 1])
-		var out := along.orthogonal() if along.orthogonal().y > 0.0 else -along.orthogonal()
-		for far in range(6, int(from.distance_to(spots[index + 1])), 12):
-			draw_line(from + along * far, from + along * far + out * (wide / 2.0 + 4.0), TRENCH, 2.0)
 
 
 func _draw_name(text: String, at: Vector2) -> void:

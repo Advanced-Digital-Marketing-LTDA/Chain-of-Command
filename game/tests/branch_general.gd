@@ -30,6 +30,7 @@ func play() -> void:
 	await click_map(QUIET)
 	check(_has_chosen(WarText.units[5]) and war.unit_orders(5).size() == 1, "a click elsewhere on the map sends nobody")
 	await _check_levels(war)
+	_check_the_signs()
 	await _check_zoom()
 	await _check_priorities(war)
 	await press_key(KEY_6)
@@ -225,6 +226,23 @@ func _check_priorities(war: WarSession) -> void:
 	await press_button("As usual")
 	check(priorities.call().all(func(priority: String) -> bool: return priority == "normal"), "the regiment goes back to normal")
 	await press_button("Companies")
+
+
+## However large the map is, the list of signs fits on it, and no line is left out.
+func _check_the_signs() -> void:
+	var map: SituationMap = root.find_children("*", "SituationMap", true, false)[0]
+	for _turn in 20:
+		var lines := randi_range(1, 60)
+		var high := randf_range(60.0, 900.0)
+		var room := MapSigns.key_size(lines, high)
+		var rows := roundi((room.y - MapSigns.GAP * 2.0) / MapSigns.SAMPLE.y)
+		var columns := roundi((room.x - MapSigns.GAP) / MapSigns.COLUMN)
+		check(room.y <= high and rows * columns >= lines and rows * (columns - 1) < lines, "%d signs fit within %.0f" % [lines, high])
+	check(Rect2(Vector2.ZERO, map.size).encloses(map._key()), "the list of signs is on the map")
+	for _turn in 2:
+		var was := map._signs.button_pressed
+		await press_key(KEY_F8)
+		check(map._signs.button_pressed != was, "its key opens and closes it")
 
 
 func _check_zoom() -> void:
