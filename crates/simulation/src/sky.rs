@@ -40,6 +40,9 @@ pub(crate) struct Sky {
     pub flak: Vec<Flak>,
     /// Where the Soviets have bombed last, and when.
     pub bombed: Option<(Place, u64)>,
+    /// For each side, when an aircraft with its Supply was last shot down here, and when any came last.
+    pub supply_shot_down: [Option<u64>; 2],
+    pub supply_came: [Option<u64>; 2],
 }
 
 impl Sky {
@@ -54,6 +57,8 @@ impl Sky {
             seen: Vec::new(),
             flak,
             bombed: None,
+            supply_shot_down: [None; 2],
+            supply_came: [None; 2],
         }
     }
 
@@ -248,6 +253,9 @@ impl Sector {
                 Side::Soviets => self.soviets_look_down(flight, at),
             }
             self.guns_fire_at(index, at);
+            if flight.mission == AirMission::SupplyDrop {
+                self.supplies_go_on(index, at);
+            }
         }
     }
 
@@ -257,6 +265,9 @@ impl Sector {
             Side::Finns => self
                 .trace
                 .why(Thing::Aircraft(flight.mission, flight.target)),
+            Side::Soviets if flight.mission == AirMission::SupplyDrop => {
+                self.trace.why(Thing::Pocket)
+            }
             Side::Soviets => self.trace.why(Thing::Plan),
         };
         // Another general has sent for it.
@@ -390,17 +401,26 @@ impl Sector {
             if shots == 0 || !self.random.chance(guns.hits(shots) * flight.sees()) {
                 continue;
             }
-            self.sky.flights[index].aircraft -= 1;
-            self.sky.shot_down.push((flight.id, 1));
-            let because = self.why_it_flies(flight);
-            let what = What::ShootsDownAircraft(flight.side);
-            self.happens(Self::staff_of(guns.side()), what, because);
+            self.shoots_one_down(index);
         }
+    }
+
+    /// One aircraft of this flight falls to the enemy on the ground.
+    pub(crate) fn shoots_one_down(&mut self, index: usize) {
+        let flight = self.sky.flights[index];
+        self.sky.flights[index].aircraft -= 1;
+        self.sky.shot_down.push((flight.id, 1));
+        if flight.mission == AirMission::SupplyDrop {
+            self.sky.supply_shot_down[flight.side as usize] = Some(self.steps);
+        }
+        let because = self.why_it_flies(flight);
+        let what = What::ShootsDownAircraft(flight.side);
+        self.happens(Self::staff_of(flight.side.other()), what, because);
     }
 }
 
 /// The piece in which a flight gets to its target.
-fn first_piece(flight: Flight) -> u64 {
+pub(crate) fn first_piece(flight: Flight) -> u64 {
     flight.arrives_at().next_multiple_of(UnitBattle::PIECE)
 }
 

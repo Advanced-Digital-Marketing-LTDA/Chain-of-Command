@@ -73,10 +73,22 @@ pub enum Aircraft {
     Bombers,
     Fighters,
     Scouts,
+    /// They carry Supply.
+    Transports,
 }
 
 impl Aircraft {
-    pub const ALL: [Self; 3] = [Self::Bombers, Self::Fighters, Self::Scouts];
+    pub const ALL: [Self; 4] = [
+        Self::Bombers,
+        Self::Fighters,
+        Self::Scouts,
+        Self::Transports,
+    ];
+
+    /// Whether the Finns have any in this War.
+    pub fn is_there(self) -> bool {
+        !records().finnish_aircraft.of(self).come.is_empty()
+    }
 }
 
 /// What aircraft are sent for.
@@ -95,19 +107,27 @@ pub enum AirMission {
     Interception,
     /// Someone who looks at the ground around a place.
     Reconnaissance,
+    /// Supply for those around a place whom nothing else can reach.
+    SupplyDrop,
 }
 
 impl AirMission {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::CloseSupport,
         Self::Interdiction,
         Self::AirfieldAttack,
         Self::Patrol,
         Self::Interception,
         Self::Reconnaissance,
+        Self::SupplyDrop,
     ];
-    /// What a division can ask its corps for.
-    pub const FOR_DIVISIONS: [Self; 3] = [Self::CloseSupport, Self::Patrol, Self::Reconnaissance];
+    /// What a division can ask its corps for, if there are aircraft for it in this War.
+    pub const FOR_DIVISIONS: [Self; 4] = [
+        Self::CloseSupport,
+        Self::Patrol,
+        Self::Reconnaissance,
+        Self::SupplyDrop,
+    ];
 
     /// Who flies it.
     pub fn aircraft(self) -> Aircraft {
@@ -115,6 +135,7 @@ impl AirMission {
             Self::CloseSupport | Self::Interdiction | Self::AirfieldAttack => Aircraft::Bombers,
             Self::Patrol | Self::Interception => Aircraft::Fighters,
             Self::Reconnaissance => Aircraft::Scouts,
+            Self::SupplyDrop => Aircraft::Transports,
         }
     }
 
@@ -196,6 +217,23 @@ pub struct Toll {
     pub craters: usize,
 }
 
+/// What became of the Supply that aircraft have dropped, in kilograms.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Dropped {
+    /// With those whom it was for.
+    pub reached: f32,
+    /// With the enemy.
+    pub taken: f32,
+    /// Where nobody finds it.
+    pub lost: f32,
+}
+
+impl Dropped {
+    pub fn all(&self) -> f32 {
+        self.reached + self.taken + self.lost
+    }
+}
+
 impl Toll {
     /// Whether nothing was hit.
     pub fn is_nothing(&self) -> bool {
@@ -221,6 +259,7 @@ pub struct Deeds {
     pub burns: bool,
     /// Which part of the depot or the village that they went for is destroyed, from 0 to 1, if it was one.
     pub destroyed: Option<f32>,
+    pub dropped: Dropped,
     /// Each of them once, as strong as they ever looked.
     pub seen: Vec<Sighting>,
 }
@@ -247,6 +286,9 @@ impl Deeds {
         self.burns |= other.burns;
         let parts = self.destroyed.into_iter().chain(other.destroyed);
         self.destroyed = parts.reduce(f32::max);
+        self.dropped.reached += other.dropped.reached;
+        self.dropped.taken += other.dropped.taken;
+        self.dropped.lost += other.dropped.lost;
         for seen in other.seen {
             self.sees(seen);
         }
@@ -330,6 +372,8 @@ struct Kind {
     /// For each of them.
     bombs: usize,
     bomb_kg: f32,
+    #[serde(default)]
+    load_kg: f32,
     /// In metres a second.
     speed: f32,
     height: f32,
@@ -360,6 +404,7 @@ struct FinnishAircraft {
     strike: OfAKind,
     fighters: OfAKind,
     reconnaissance: OfAKind,
+    supply: OfAKind,
 }
 
 impl FinnishAircraft {
@@ -368,6 +413,7 @@ impl FinnishAircraft {
             Aircraft::Bombers => &self.strike,
             Aircraft::Fighters => &self.fighters,
             Aircraft::Scouts => &self.reconnaissance,
+            Aircraft::Transports => &self.supply,
         }
     }
 }
@@ -419,6 +465,7 @@ struct Kinds {
     interceptors: Kind,
     reconnaissance: Kind,
     bombers: Kind,
+    transports: Kind,
 }
 
 #[derive(Debug, Deserialize)]
@@ -427,6 +474,8 @@ pub(crate) struct Records {
     pub airfields: Vec<Record>,
     finnish_aircraft: FinnishAircraft,
     soviet_days: Vec<SovietDays>,
+    /// Bombers that carry Supply, and drop no bombs on the same day.
+    soviet_supply_aircraft: OfAKind,
     soviets_lost_in_the_war: usize,
     fighters_for_each_kill: f32,
     finns_for_each_loss: f32,
@@ -578,6 +627,10 @@ pub struct Flight {
     pub(crate) craters: usize,
     /// The division that it flies for, whose corps has sent it. The Soviets don't say.
     pub division: Option<usize>,
+    /// The division on whose ground the Supply that it carries is needed.
+    pub(crate) supplies: Option<usize>,
+    /// In metres.
+    pub(crate) height: u32,
 }
 
 impl Flight {
@@ -619,6 +672,8 @@ impl Flight {
             burnt: 0,
             craters: 0,
             division: None,
+            supplies: None,
+            height: kind(side, mission).height as u32,
         }
     }
 
@@ -663,7 +718,12 @@ impl Flight {
 
     /// In metres.
     pub fn height(&self) -> f32 {
-        self.kind().height
+        self.height as f32
+    }
+
+    /// How much Supply those who are left can carry, in kilograms.
+    pub(crate) fn carries(&self) -> f32 {
+        self.aircraft as f32 * self.kind().load_kg
     }
 
     /// How many metres it flies in one step.
@@ -873,6 +933,7 @@ fn kind(side: Side, mission: AirMission) -> &'static Kind {
         (_, Aircraft::Fighters) if mission == AirMission::Interception => &kinds.interceptors,
         (_, Aircraft::Fighters) => &kinds.fighters,
         (_, Aircraft::Scouts) => &kinds.reconnaissance,
+        (_, Aircraft::Transports) => &kinds.transports,
     }
 }
 
@@ -927,7 +988,7 @@ pub(crate) struct AirForce {
     next_id: u32,
     airfields: Vec<Airfield>,
     /// Of each division, and each kind.
-    squadrons: Vec<[Squadron; 3]>,
+    squadrons: Vec<[Squadron; Aircraft::ALL.len()]>,
     /// The corps of each division when the Sectors last met.
     corps: Vec<Option<String>>,
     /// The last day whose new aircraft have come.
@@ -946,6 +1007,9 @@ pub(crate) struct AirForce {
     /// Of the Air Missions that ended lately, the last one at the end.
     reports: Vec<AirReport>,
     bombers_flown: usize,
+    /// Of the Soviet aircraft that carry Supply: how many have flown today, and were lost since the War began.
+    supply_flown: usize,
+    supply_lost: usize,
     /// Since the War began, in the air and on the ground.
     finns_lost: usize,
     soviets_lost: usize,
@@ -969,6 +1033,8 @@ impl AirForce {
             orders: Vec::new(),
             reports: Vec::new(),
             bombers_flown: 0,
+            supply_flown: 0,
+            supply_lost: 0,
             finns_lost: 0,
             soviets_lost: 0,
         }
@@ -1018,12 +1084,16 @@ impl AirForce {
             self.corps_think(sectors, now);
         }
         self.says_when_it_is_good(now, sectors, desk);
+        if now.is_multiple_of(THINKS_EVERY) {
+            self.soviets_drop_supplies(now, sectors);
+        }
         self.soviets_set_out(now, sectors);
         if now.is_multiple_of(SOVIETS_PATROL_EVERY) {
             self.soviets_patrol(now, sectors);
         }
-        for sector in sectors.iter_mut() {
+        for (division, sector) in sectors.iter_mut().enumerate() {
             sector.sky.knows_of(&self.flights);
+            sector.aircraft_are_loaded(division);
         }
     }
 
@@ -1095,6 +1165,7 @@ impl AirForce {
         self.is_rested(ended);
         self.orders.clear();
         self.bombers_flown = 0;
+        self.supply_flown = 0;
     }
 
     /// How many Finnish and how many Soviet aircraft have been shot down.
@@ -1119,6 +1190,9 @@ impl AirForce {
         match flight.side {
             Side::Finns => self.finns_lost += lost,
             Side::Soviets => self.soviets_lost += lost,
+        }
+        if flight.side == Side::Soviets && kind == Aircraft::Transports {
+            self.supply_lost += lost;
         }
         let Some(division) = division else {
             return lost;
@@ -1702,6 +1776,51 @@ impl AirForce {
                 let chance = (100.0 * chance_in(weather, false)) as u32;
                 self.departs(Flight { chance, ..flight });
             }
+        }
+    }
+
+    /// Soviet bombers bring Supply to those who are surrounded, first to those who lack the most, as long as some
+    /// haven't flown today.
+    fn soviets_drop_supplies(&mut self, now: u64, sectors: &[&mut Sector]) {
+        let all = &records().soviet_supply_aircraft;
+        let come = all.come.iter().filter(|it| it.from <= Day::at(now));
+        let left = come.map(|it| it.aircraft).sum::<usize>();
+        let left = left.saturating_sub(self.supply_lost);
+        let today = on_day(Day::at(now), all.sorties_a_day * left as f64);
+        let is_served = |division: usize| {
+            let mut flights = self.flights.iter();
+            flights.any(|it| it.side == Side::Soviets && it.supplies == Some(division))
+        };
+        let wanted = sectors.iter().enumerate();
+        let wanted = wanted.filter(|(division, _)| !is_served(*division));
+        let mut wanted: Vec<_> = wanted
+            .filter_map(|(division, it)| Some((division, it.wants_from_the_air(Side::Soviets)?)))
+            .collect();
+        wanted.sort_by(|(_, a), (_, b)| b.1.total_cmp(&a.1));
+        for (division, (at, kg)) in wanted {
+            let each = records().kinds.transports.load_kg;
+            let aircraft =
+                ((kg / each).ceil() as usize).min(today.saturating_sub(self.supply_flown));
+            if aircraft == 0 {
+                continue;
+            }
+            let what = (Side::Soviets, AirMission::SupplyDrop, at);
+            let Some(flight) = self.route(what, now, aircraft) else {
+                return;
+            };
+            let sector = &sectors[division];
+            if !is_flown_in(sector.land, at, flight.arrives_at()) {
+                continue;
+            }
+            self.supply_flown += flight.aircraft;
+            self.bombers_flown += flight.aircraft;
+            let weather = sector.land.weather(at.into(), flight.arrives_at());
+            self.departs(Flight {
+                supplies: Some(division),
+                height: sector.height_for_a_drop(Side::Soviets),
+                chance: (100.0 * chance_in(weather, false)) as u32,
+                ..flight
+            });
         }
     }
 

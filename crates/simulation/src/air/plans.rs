@@ -394,6 +394,12 @@ impl AirForce {
             sent: aircraft,
             escort,
             escort_sent: escort,
+            supplies: (plan.mission == AirMission::SupplyDrop).then_some(division),
+            height: if plan.mission == AirMission::SupplyDrop {
+                sector.height_for_a_drop(Side::Finns)
+            } else {
+                route.height
+            },
             ..route
         };
         self.leaves(flight);
@@ -620,6 +626,21 @@ mod tests {
             prop_assert_eq!((flight.escort, flight.escort_sent), (escort, escort));
             let (larger, ..) = sent(plan.aircraft + more);
             prop_assert!(larger[0].aircraft > flight.aircraft || flight.aircraft == can_go);
+        }
+
+        /// Nobody brings Supply for a side that has no aircraft for it. With some, as many go as were ordered or are
+        /// there, and for the division that it is for.
+        #[test]
+        fn supply_comes_from_the_air_only_with_aircraft_for_it(
+            seed: u64, at in a_place(), aircraft in 1..12_usize, there in 0..12_usize,
+        ) {
+            let mut corps = Corps::on_the_isthmus(seed, false, 11 * HOUR);
+            corps.force.squadrons[0][Aircraft::Transports as usize].left = there;
+            let plan = AirPlan { aircraft, in_bad_weather: InBadWeather::Flies, ..AirPlan::usual(AirMission::SupplyDrop, at) };
+            corps.orders(CorpsCommand::SendAircraft(plan));
+            let flights = corps.own_flights();
+            prop_assert_eq!(flights.iter().map(|it| it.aircraft).sum::<usize>(), aircraft.min(there));
+            prop_assert!(flights.iter().all(|it| it.supplies == it.division));
         }
 
         /// All can go at once, whatever a day usually has. Over the days nobody flies more often for it.

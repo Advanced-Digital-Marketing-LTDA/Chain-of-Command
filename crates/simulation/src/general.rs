@@ -697,6 +697,7 @@ fn distance(a: Place, b: Place) -> f32 {
 /// Whether it makes sense to ask for more aircraft of this kind today.
 fn can_ask_for(sector: &Sector, mission: AirMission) -> bool {
     sector.has_generals_above()
+        && mission.aircraft().is_there()
         && crate::air::is_flown_in(sector.land, sector.land.front.parts[0], sector.steps())
         && !sector.has_asked_for_aircraft(mission)
         && !sector.has_just_been_refused(mission)
@@ -716,6 +717,12 @@ fn looks_to_the_sky(sector: &mut Sector) {
         sector.trace.acts_on(sector.trace.why(Thing::Day));
         let command = ask_for(AirMission::Reconnaissance, middle);
         sector.command(command);
+        sector.trace.has_acted();
+    }
+    let wanted = sector.wants_from_the_air(Side::Finns);
+    if let Some((place, _)) = wanted.filter(|_| can_ask_for(sector, AirMission::SupplyDrop)) {
+        sector.trace.acts_on(sector.trace.why(Thing::Day));
+        sector.command(ask_for(AirMission::SupplyDrop, place));
         sector.trace.has_acted();
     }
     let bombed = sector.sky.bombed.filter(|(_, at)| now < at + BOMBED_LATELY);

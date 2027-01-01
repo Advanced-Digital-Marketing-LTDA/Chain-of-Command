@@ -9,7 +9,8 @@
     "fighters": {"aircraft": 4, "bombs": 0, "bomb_kg": 0, "speed": 110, "height": 1200, "turns": 20, "radius": 2000, "aims_within": 300},
     "interceptors": {"aircraft": 4, "bombs": 0, "bomb_kg": 0, "speed": 110, "height": 1200, "turns": 3, "radius": 2000, "aims_within": 300},
     "reconnaissance": {"aircraft": 1, "bombs": 0, "bomb_kg": 0, "speed": 80, "height": 600, "turns": 2, "radius": 1500, "aims_within": 300},
-    "bombers": {"aircraft": 9, "bombs": 6, "bomb_kg": 100, "speed": 90, "height": 800, "turns": 0, "radius": 2000, "aims_within": 300}
+    "bombers": {"aircraft": 9, "bombs": 6, "bomb_kg": 100, "speed": 90, "height": 800, "turns": 0, "radius": 2000, "aims_within": 300},
+    "transports": {"aircraft": 1, "bombs": 0, "bomb_kg": 0, "load_kg": 2000, "speed": 55, "height": 400, "turns": 0, "radius": 1500, "aims_within": 300}
   },
   "airfields": [
     {"name": "Suur-Merijoki", "side": "Finns", "at": [16000, 77200], "guns": [{"mm": 8, "guns": 2, "from": "1939-11-30"}]},
@@ -37,8 +38,13 @@
     ]},
     "reconnaissance": {"sorties_a_day": 0.23, "come": [
       {"from": "1939-11-30", "aircraft": 60}
-    ]}
+    ]},
+    "supply": {"sorties_a_day": 1.0, "come": []}
   },
+  "soviet_supply_aircraft": {"sorties_a_day": 1.0, "come": [
+    {"from": "1940-01-09", "aircraft": 8},
+    {"from": "1940-03-01", "aircraft": 6}
+  ]},
   "soviet_days": [
     {"from": "1939-11-30", "aircraft": 1000, "bombers": 675},
     {"from": "1940-01-01", "aircraft": 1300, "bombers": 875},

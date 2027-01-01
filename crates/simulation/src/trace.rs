@@ -147,6 +147,9 @@ pub enum What {
     /// Aircraft of this side drop their bombs, or see enemies.
     AircraftBomb(Side, Place),
     AircraftSpot(Side, Place),
+    /// Aircraft of this side drop Supply, or the enemy has them drop it at a false mark.
+    AircraftDropSupplies(Side, Place),
+    FallForAFalseMark(Side, Place),
     /// Anti-aircraft guns shoot down an aircraft of this side.
     ShootsDownAircraft(Side),
     /// Bombs on an airfield of this side: craters in the strip, aircraft destroyed on the ground, and for how many

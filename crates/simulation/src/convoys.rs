@@ -1,5 +1,7 @@
 //! The trucks and horse sleds of both sides, which take everything from the depots to whoever needs it.
 
+mod drops;
+
 use serde::{Deserialize, Serialize};
 
 use crate::Land;
@@ -415,6 +417,8 @@ pub(crate) struct Convoys {
     /// divisions.
     closed: [Vec<Point>; 2],
     pub(crate) closed_elsewhere: [Vec<Point>; 2],
+    /// What aircraft carry to those whom nothing else can reach, by the number of their flight.
+    in_the_air: Vec<(u32, Side, Goods)>,
     /// The Staff doesn't look for a way to these again yet.
     no_way: Vec<NoWay>,
     /// What the Soviet guns have beside them, in kg.
@@ -511,6 +515,7 @@ impl Convoys {
             cut_off: vec![None; companies],
             closed: Default::default(),
             closed_elsewhere: Default::default(),
+            in_the_air: Vec::new(),
             no_way: Vec::new(),
             soviet_shells: land.soviets.shells_a_day * A_SHELL_WEIGHS,
             held_up: vec![0; land.ground.roads.len()],
@@ -831,6 +836,9 @@ impl Sector {
         }
         for truck in self.convoys.trucks.iter().filter(|it| it.side == side) {
             books.there += truck.goods;
+        }
+        for (.., goods) in self.convoys.in_the_air.iter().filter(|it| it.1 == side) {
+            books.there += *goods;
         }
         match side {
             Side::Finns => {
