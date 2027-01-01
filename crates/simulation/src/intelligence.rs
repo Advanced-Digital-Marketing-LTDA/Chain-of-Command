@@ -347,3 +347,257 @@ impl Intelligence {
         });
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+    use crate::{Claim, Place, Sighting};
+
+    const MINUTE: u64 = MEETS_EVERY;
+    const NOW: u64 = 600 * MINUTE;
+    /// Further than any unit reaches, in metres.
+    const FAR: i32 = 30_000;
+
+    fn a_sighting() -> impl Strategy<Value = Sighting> {
+        let at = (20_000..90_000, 20_000..90_000);
+        (at, 10..8_000_usize, 0..60_usize).prop_map(|((east, north), men, tanks)| Sighting {
+            at: Place { east, north },
+            men: men / 10 * 10,
+            tanks,
+            seen_at: NOW,
+        })
+    }
+
+    fn found(seen: Sighting) -> Discovery {
+        Discovery {
+            seen,
+            by: Finder::Aircraft,
+            division: 0,
+            told_at: seen.seen_at,
+            off_by: 50,
+        }
+    }
+
+    fn with_men(seen: Sighting, men: usize) -> Sighting {
+        Sighting {
+            men,
+            tanks: 0,
+            ..seen
+        }
+    }
+
+    fn moved(seen: Sighting, times: usize) -> Sighting {
+        let east = seen.at.east + times as i32 * FAR;
+        Sighting {
+            at: Place { east, ..seen.at },
+            ..seen
+        }
+    }
+
+    /// The map of someone who has just been told all this.
+    fn chart(largest: Size, told: &[Sighting], names: &[(Place, Enemy)]) -> Chart {
+        let mut chart = Chart::new(largest);
+        for seen in told {
+            chart.hears(News::Seen(found(*seen)), NOW);
+        }
+        for (at, who) in names {
+            chart.hears(
+                News::Name(Named {
+                    who: who.clone(),
+                    at: *at,
+                    told_at: NOW,
+                }),
+                NOW,
+            );
+        }
+        chart.is_drawn(NOW);
+        chart
+    }
+
+    fn men(signs: &[EnemyUnit]) -> usize {
+        signs.iter().map(|it| it.men).sum()
+    }
+
+    fn is_on(signs: &[EnemyUnit], size: Size) -> bool {
+        signs.iter().any(|it| it.size == size)
+    }
+
+    /// Full divisions far from each other. Each is under the corps with its number here.
+    fn divisions(at: Sighting, corps: &[usize]) -> (Vec<Sighting>, Vec<(Place, Enemy)>) {
+        let all = corps.iter().enumerate().map(|(number, corps)| {
+            let seen = moved(with_men(at, 2 * Size::Division.at_least()), number);
+            let who = Enemy {
+                division: format!("Division {number}"),
+                corps: Some(format!("Corps {corps}")),
+                army: Some("Army".to_owned()),
+            };
+            (seen, (seen.at, who))
+        });
+        all.unzip()
+    }
+
+    proptest! {
+        /// A sign stays longer the larger it is, and then it is gone.
+        #[test]
+        fn larger_signs_last_longer(seen in a_sighting(), more in 0..8_000_usize, later in 0..13 * HOUR) {
+            let of = |men| chart(Size::Division, &[with_men(seen, men)], &[]).shows(NOW).remove(0);
+            let (small, large) = (of(seen.men), of(seen.men + more));
+            prop_assert!(large.size >= small.size);
+            prop_assert_eq!(large.size.lasts() > small.size.lasts(), large.size > small.size);
+            let shown = chart(Size::Division, &[with_men(seen, seen.men)], &[]).shows(NOW + later);
+            prop_assert_eq!(shown.is_empty(), later >= small.size.lasts());
+        }
+
+        /// Whoever is seen again is still the same, only larger if more of them are seen. Someone else has another sign.
+        #[test]
+        fn whoever_is_seen_again_is_the_same(seen in a_sighting(), again in 0..8_000_usize, late: bool, far: bool) {
+            let mut chart = chart(Size::Division, &[seen], &[]);
+            let before = chart.shows(NOW);
+            // By then it is only a sign, and nobody knows any more who made it up.
+            let now = if late { NOW + ON_THE_MAP_FOR } else { NOW + 1 };
+            let new = Sighting { seen_at: now, ..moved(with_men(seen, again), usize::from(far)) };
+            chart.hears(News::Seen(found(new)), now);
+            chart.is_drawn(now);
+            let after = chart.shows(now);
+            let has_gone = now >= NOW + before[0].size.lasts();
+            prop_assert_eq!(after.len(), if far && !has_gone { 2 } else { 1 });
+            if !far && !has_gone {
+                prop_assert!([seen.men, again].contains(&men(&after)));
+                prop_assert!(after[0].size >= before[0].size || !late);
+            }
+            prop_assert!(!far || after.iter().any(|it| it.men == again && it.covers(new.at)));
+        }
+
+        /// A corps is known once two of its divisions are, and an army once two of its corps are. Nobody sees larger
+        /// units than they think in, and no man is counted twice.
+        #[test]
+        fn a_whole_is_known_by_two_of_its_parts(at in a_sighting(), corps in prop::collection::vec(0..3_usize, 1..7), names: bool) {
+            let (seen, who) = divisions(at, &corps);
+            let who = if names { &who[..] } else { &[] };
+            let known = |corps_number| corps.iter().filter(|it| **it == corps_number).count() >= 2;
+            let corps_known = if names { (0..3).filter(|it| known(*it)).count() } else { 0 };
+            for (largest, has_corps, has_army) in [
+                (Size::Division, false, false),
+                (Size::Corps, corps_known > 0, false),
+                (Size::Army, corps_known == 1, corps_known > 1),
+            ] {
+                let shown = chart(largest, &seen, who).shows(NOW);
+                prop_assert_eq!(men(&shown), seen.iter().map(|it| it.men).sum::<usize>());
+                prop_assert_eq!(is_on(&shown, Size::Corps), has_corps);
+                prop_assert_eq!(is_on(&shown, Size::Army), has_army);
+                let of_a_corps = |it: &&EnemyUnit| it.size == Size::Corps;
+                prop_assert!(shown.iter().filter(of_a_corps).all(|it| it.parts.len() >= 2));
+            }
+        }
+
+        /// Divisions straight under an army make it known as well.
+        #[test]
+        fn an_army_is_known_by_divisions_without_a_corps(at in a_sighting(), number in 1..5_usize) {
+            let (seen, mut who) = divisions(at, &vec![0; number]);
+            who.iter_mut().for_each(|(_, who)| who.corps = None);
+            prop_assert_eq!(is_on(&chart(Size::Army, &seen, &who).shows(NOW), Size::Army), number >= 2);
+        }
+
+        /// A general changes only numbers, and lies only out of fear.
+        #[test]
+        fn a_name_is_passed_on_as_it_is(seed: u64, at in a_sighting(), fear in 0..=100) {
+            let mut staff = Intelligence::new(seed);
+            let regard = Regard { standing: 50, trust: 50, fear };
+            let (_, who) = divisions(at, &[0]);
+            let name = News::Name(Named { who: who[0].1.clone(), at: at.at, told_at: NOW });
+            for temperament in [Temperament::Cautious, Temperament::Steady, Temperament::Stubborn] {
+                let of_a_name = staff.passes(&name, Some((temperament, regard)));
+                prop_assert!(!of_a_name.lies && of_a_name.times == 1.0);
+                let tries = 400;
+                let lies = (0..tries).filter(|_| staff.passes(&News::Seen(found(at)), Some((temperament, regard))).lies).count();
+                let expected = regard.lies() * tries as f32;
+                prop_assert!((lies as f32 - expected).abs() <= 120.0 && (expected > 0.0 || lies == 0));
+                prop_assert_eq!(staff.passes(&News::Seen(found(at)), Some((temperament, regard))).times, temperament.counts_enemies());
+            }
+            prop_assert!(!staff.passes(&News::Seen(found(at)), None).lies);
+        }
+
+        /// Most of what a Staff sends arrives as it was sent, some of it is wrong and some of it never comes.
+        #[test]
+        fn messages_get_lost_and_are_read_wrong(seed: u64, seen in a_sighting(), times in 0.5..1.5_f32, lies: bool) {
+            const SENT: usize = 1_000;
+            let mut staff = Intelligence::new(seed);
+            let land = Land::on_the_first_day()[0];
+            let men = with_men(seen, seen.men.max(100));
+            let of = |times: f32| (men.men as f32 * times / 10.0).round() as usize * 10;
+            for _ in 0..SENT {
+                staff.sends(News::Seen(found(men)), (0, land), "II Corps", (Passes { times, lies }, NOW));
+            }
+            let arrived = &staff.on_the_way;
+            prop_assert!(SENT * 8 / 10 < arrived.len() && arrived.len() < SENT);
+            let expected = with_men(men, if lies { of(times * 0.5) } else { of(times) });
+            let wrong = arrived.iter().filter(|it| it.news != News::Seen(found(expected))).count();
+            prop_assert!(0 < wrong && wrong < arrived.len() / 4, "{wrong}");
+            prop_assert!(arrived.iter().all(|it| (it.arrives_at, it.division, &*it.to) == (NOW, 0, "II Corps")));
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(48))]
+
+        /// Nobody knows anything before they are told. Crews tell the corps at once, and everyone else takes time.
+        /// From there it goes up step by step, and nowhere else.
+        #[test]
+        fn news_goes_up_the_chain(
+            seed: u64, which in 0..Land::on_the_first_day().len(), seen in a_sighting(), from_above: bool,
+        ) {
+            // Its neighbour can be under someone else.
+            let lands = Land::on_the_first_day();
+            let (which, all) = (which % 2, lands.chunks(2).nth(which / 2).unwrap());
+            let mut sectors: Vec<Sector> = all.iter().map(|it| Sector::at(*it, seed)).collect();
+            let everyone: BTreeSet<String> = sectors.iter().flat_map(|it| above(&it.roll)).map(|(leads, _)| leads.to_owned()).collect();
+            let chain: Vec<String> = above(&sectors[which].roll).into_iter().map(|(leads, _)| leads.to_owned()).collect();
+            let mut staff = Intelligence::new(seed);
+            let (mut desk, mut army_desk) = (Desk::new(seed), ArmyDesk::new(seed));
+            let mut told_at = NOW;
+            sectors[which].steps = NOW;
+            if from_above {
+                sectors[which].sky.seen = vec![seen];
+            } else {
+                sectors[which].report(0, Claim::Spotted(seen), &[]);
+                let report = sectors[which].units()[0].dispatches().reports().last().unwrap();
+                prop_assume!(!report.is_lost());
+                told_at = report.arrives_at.next_multiple_of(MINUTE);
+            }
+            let mut knew_since: BTreeMap<String, u64> = BTreeMap::new();
+            for now in (NOW - MINUTE..told_at + ON_THE_MAP_FOR).step_by(MINUTE as usize) {
+                if now == NOW - MINUTE && !from_above {
+                    continue;
+                }
+                let is_there = now >= NOW;
+                let hidden = if is_there { Vec::new() } else { std::mem::take(&mut sectors[which].sky.seen) };
+                sectors.iter_mut().for_each(|it| it.steps = now);
+                staff.goes_on(now, &sectors.iter_mut().collect::<Vec<_>>(), &mut desk, &mut army_desk);
+                if !is_there {
+                    sectors[which].sky.seen = hidden;
+                }
+                for leads in &everyone {
+                    if !staff.known_to(leads, now).is_empty() {
+                        knew_since.entry(leads.clone()).or_insert(now);
+                    }
+                }
+            }
+            let order: Vec<&String> = chain.iter().filter(|it| knew_since.contains_key(*it)).collect();
+            prop_assert_eq!(order.len(), knew_since.len(), "only those above the division know of it");
+            prop_assert!(order.iter().zip(&chain).all(|(one, other)| *one == other), "nobody is left out on the way");
+            prop_assert!(knew_since.values().all(|it| *it >= told_at));
+            prop_assert!(order.windows(2).all(|it| knew_since[it[0]] < knew_since[it[1]]));
+            if from_above {
+                prop_assert_eq!(knew_since.get(&chain[0]), Some(&NOW));
+                let signs = staff.known_to(&chain[0], NOW);
+                prop_assert!(signs.iter().any(|it| it.covers(seen.at) && (it.men, it.tanks) == (seen.men, seen.tanks)));
+            } else {
+                prop_assert!(knew_since.get(&chain[0]).is_none_or(|it| *it > told_at));
+            }
+            let saved = serde_json::to_string(&staff).unwrap();
+            prop_assert_eq!(serde_json::from_str::<Intelligence>(&saved).unwrap(), staff);
+        }
+    }
+}

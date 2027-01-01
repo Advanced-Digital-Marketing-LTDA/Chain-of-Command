@@ -264,7 +264,7 @@ fn reaches(from: Place, parts: impl Iterator<Item = (Place, i32)>) -> i32 {
     away.max().unwrap_or(0) + AROUND
 }
 
-/// The signs that these enemies add up to, none of them larger than this. Whoever is left over is a platoon.
+/// The signs that these enemies add up to. Nobody is put together into anything larger than this. Whoever is left over is a platoon.
 pub(crate) fn add_up(found: &[Discovery], largest: Size, grid: i32) -> Vec<EnemyUnit> {
     let mut left = found.to_vec();
     // Whoever is told the same in another order sees the same signs.
@@ -281,11 +281,14 @@ pub(crate) fn add_up(found: &[Discovery], largest: Size, grid: i32) -> Vec<Enemy
             place,
             it.division,
             it.by,
+            it.off_by,
         )
     });
     let mut signs = Vec::new();
-    for size in Size::COUNTED.into_iter().filter(|it| *it <= largest) {
-        while let Some(together) = the_strongest(&left, size) {
+    for size in Size::COUNTED {
+        // Nobody divides those who were seen as one body, however many they are.
+        let spreads = if size <= largest { size.spreads() } else { 0.0 };
+        while let Some(together) = the_strongest(&left, size, spreads) {
             let (its, others): (Vec<_>, Vec<_>) = left
                 .iter()
                 .enumerate()
@@ -304,15 +307,14 @@ pub(crate) fn add_up(found: &[Discovery], largest: Size, grid: i32) -> Vec<Enemy
 
 /// The numbers of those who are close enough together to be one unit of this size, if there are enough of them
 /// anywhere. It takes the closest ones first, and nobody any more once it is full.
-fn the_strongest(found: &[Discovery], size: Size) -> Option<Vec<usize>> {
+fn the_strongest(found: &[Discovery], size: Size, spreads: f32) -> Option<Vec<usize>> {
     let around = |middle: &Discovery| {
         let away = |it: &Discovery| Point::from(it.seen.at).distance(middle.seen.at.into());
         let near = found
             .iter()
             .enumerate()
             .map(|(index, it)| (away(it), index));
-        let mut near: Vec<(f32, usize)> =
-            near.filter(|(away, _)| *away <= size.spreads()).collect();
+        let mut near: Vec<(f32, usize)> = near.filter(|(away, _)| *away <= spreads).collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut men = 0;
         let its = near.into_iter().map(|(_, index)| index);
@@ -409,7 +411,7 @@ impl Sector {
         })
     }
 
-    /// The enemies on the map as the units that they add up to, none of them larger than this.
+    /// The enemies on the map as the units that they add up to, put together up to this size.
     pub fn enemy_units(&self, largest: Size) -> Vec<EnemyUnit> {
         let found = the_newest_of(self.found(), |it| it.seen);
         // Those who are surrounded have a sign of their own.
@@ -473,4 +475,294 @@ impl Sector {
             });
         }
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+    use crate::Land;
+
+    const SIZES: [Size; 5] = [
+        Size::Platoon,
+        Size::Company,
+        Size::Battalion,
+        Size::Regiment,
+        Size::Division,
+    ];
+    /// Further than any unit reaches, in metres.
+    const FAR: i32 = 30_000;
+
+    fn a_place() -> impl Strategy<Value = Place> {
+        (0..20_000, 0..20_000).prop_map(|(east, north)| Place { east, north })
+    }
+
+    fn a_discovery() -> impl Strategy<Value = Discovery> {
+        let enemies = (0..4_000_usize, 0..60_usize).prop_filter("someone", |it| it.0 + it.1 > 0);
+        let finder = prop_oneof![
+            Just(Finder::Aircraft),
+            (0..30_usize).prop_map(Finder::Patrol),
+            (0..30_usize).prop_map(Finder::Company),
+        ];
+        (
+            a_place(),
+            enemies,
+            0..50_000_u64,
+            finder,
+            0..4_usize,
+            0..100_u32,
+        )
+            .prop_map(
+                |(at, (men, tanks), seen_at, by, division, off_by)| Discovery {
+                    seen: Sighting {
+                        at,
+                        men,
+                        tanks,
+                        seen_at,
+                    },
+                    by,
+                    division,
+                    told_at: seen_at,
+                    off_by,
+                },
+            )
+    }
+
+    fn a_size() -> impl Strategy<Value = Size> {
+        prop::sample::select(&SIZES[..])
+    }
+
+    fn strength(signs: &[EnemyUnit]) -> (usize, usize) {
+        (
+            signs.iter().map(|it| it.men).sum(),
+            signs.iter().map(|it| it.tanks).sum(),
+        )
+    }
+
+    fn largest(signs: &[EnemyUnit]) -> Option<Size> {
+        signs.iter().map(|it| it.size).max()
+    }
+
+    fn named(at: Place, division: usize, corps: Option<usize>) -> Named {
+        Named {
+            who: Enemy {
+                division: format!("Division {division}"),
+                corps: corps.map(|it| format!("Corps {it}")),
+                army: Some("Army".to_owned()),
+            },
+            at,
+            told_at: 0,
+        }
+    }
+
+    proptest! {
+        /// Everyone who was seen is in one sign and nobody else is, inside of its area, whoever tells of them first.
+        #[test]
+        fn signs_hold_whoever_was_seen(
+            (found, shuffled) in prop::collection::vec(a_discovery(), 0..12).prop_flat_map(|it| (Just(it.clone()), Just(it).prop_shuffle())),
+            size in a_size(), grid in prop::sample::select(vec![1, 1_000]),
+        ) {
+            let signs = add_up(&found, size, grid);
+            let men = found.iter().map(|it| it.seen.men).sum();
+            let tanks = found.iter().map(|it| it.seen.tanks).sum();
+            prop_assert_eq!(strength(&signs), (men, tanks));
+            for it in &found {
+                let is_in = |sign: &&EnemyUnit| {
+                    sign.covers(it.seen.at) && sign.found_by.contains(&(it.division, it.by))
+                        && sign.seen_at >= it.seen.seen_at
+                };
+                prop_assert!(signs.iter().any(|sign| is_in(&sign)));
+            }
+            let newest = found.iter().map(|it| it.seen.seen_at).max();
+            prop_assert_eq!(signs.iter().map(|it| it.seen_at).max(), newest);
+            let off_by = || found.iter().map(|it| it.off_by);
+            for sign in &signs {
+                prop_assert!(sign.men + A_TANK * sign.tanks >= sign.size.at_least());
+                prop_assert_eq!((sign.at.east % grid, sign.at.north % grid), (0, 0));
+                prop_assert!(off_by().min() <= Some(sign.off_by) && Some(sign.off_by) <= off_by().max());
+            }
+            prop_assert_eq!(add_up(&shuffled, size, grid), signs);
+        }
+
+        /// Two halves of what it takes are a unit together if they are close enough, whether they are men or tanks.
+        #[test]
+        fn only_those_who_are_close_add_up(
+            size in prop::sample::select(&SIZES[1..]), at in a_place(), (one, other) in (a_discovery(), a_discovery()),
+            away in 0..12_000, in_tanks: bool,
+        ) {
+            let half = size.at_least().div_ceil(2).next_multiple_of(A_TANK);
+            let (men, tanks) = if in_tanks { (0, half / A_TANK) } else { (half, 0) };
+            let there = Place { east: at.east + away, north: at.north };
+            let found = [(one, at), (other, there)].map(|(it, at)| Discovery {
+                seen: Sighting { at, men, tanks, seen_at: 0 },
+                ..it
+            });
+            let signs = add_up(&found, size, 1);
+            prop_assert_eq!(signs.iter().any(|it| it.size == size), away as f32 <= size.spreads());
+            let smaller = SIZES[SIZES.iter().position(|it| *it == size).unwrap() - 1];
+            prop_assert!(add_up(&found, smaller, 1).iter().all(|it| it.size < size));
+        }
+
+        /// Whoever was seen as one body is as large as they are, in whatever units the general thinks.
+        #[test]
+        fn one_body_is_as_large_as_it_is(found in a_discovery(), more in a_discovery(), (one, other) in (a_size(), a_size())) {
+            let size = |found, largest| add_up(&[found], largest, 1)[0].size;
+            prop_assert_eq!(size(found, one), size(found, other));
+            let mut larger = found;
+            larger.seen.men += more.seen.men;
+            larger.seen.tanks += more.seen.tanks;
+            prop_assert!(size(larger, one) >= size(found, one));
+        }
+
+        /// Nobody makes the largest unit smaller by being seen too.
+        #[test]
+        fn more_enemies_are_never_less(found in prop::collection::vec(a_discovery(), 0..10), another in a_discovery(), size in a_size()) {
+            let before = largest(&add_up(&found, size, 1));
+            let all: Vec<Discovery> = found.into_iter().chain([another]).collect();
+            prop_assert!(largest(&add_up(&all, size, 1)) >= before);
+        }
+
+        /// A sign has a name only if it was found out inside of its area, and no two divisions share one.
+        #[test]
+        fn names_come_from_the_place(
+            found in prop::collection::vec(a_discovery(), 1..8), size in a_size(),
+            names in prop::collection::vec((a_place(), 0..3_usize), 0..6),
+        ) {
+            let mut signs = add_up(&found, size, 1);
+            let names: Vec<Named> = names.into_iter().map(|(at, division)| named(at, division, None)).collect();
+            EnemyUnit::are_named(&mut signs, &names);
+            let taken: Vec<&Enemy> = signs.iter().filter(|it| it.size == Size::Division).filter_map(|it| it.who.as_ref()).collect();
+            prop_assert_eq!(taken.iter().collect::<BTreeSet<_>>().len(), taken.len());
+            for sign in &signs {
+                let inside: Vec<&Named> = names.iter().filter(|it| sign.covers(it.at)).collect();
+                match &sign.who {
+                    Some(who) => {
+                        let away = |it: &Named| Point::from(sign.at).distance(it.at.into());
+                        let its = inside.iter().filter(|it| it.who == *who).map(|it| away(it));
+                        let its = its.min_by(f32::total_cmp);
+                        prop_assert!(its.is_some());
+                        let is_closer = |it: &&Named| Some(away(it)) < its && (sign.size < Size::Division || !taken.contains(&&it.who));
+                        prop_assert!(!inside.iter().any(is_closer));
+                    }
+                    None if sign.size == Size::Division => prop_assert!(inside.iter().all(|it| taken.contains(&&it.who))),
+                    None => prop_assert!(inside.is_empty()),
+                }
+            }
+        }
+
+        /// The sign of the whole has the name of the whole, and tells whom that is under.
+        #[test]
+        fn each_size_has_its_own_name(found in a_discovery(), corps in prop::option::of(0..3_usize), size in a_size()) {
+            let mut signs = add_up(&[found], size, 1);
+            prop_assert!(signs[0].name().is_none() && signs[0].under().is_none());
+            EnemyUnit::are_named(&mut signs, &[named(found.seen.at, 0, corps)]);
+            let who = signs[0].who.clone().unwrap();
+            prop_assert_eq!(signs[0].name(), Some(&*who.division));
+            prop_assert_eq!(signs[0].under(), who.corps.as_deref().or(who.army.as_deref()));
+            let (its_corps, its_army) = (EnemyUnit::together(Size::Corps, &signs, 1), EnemyUnit::together(Size::Army, &signs, 1));
+            prop_assert_eq!(its_corps.name(), who.corps.as_deref());
+            prop_assert_eq!(its_corps.under(), who.army.as_deref());
+            prop_assert_eq!(its_army.name(), who.army.as_deref());
+            prop_assert_eq!(its_army.under(), None);
+        }
+
+        /// A whole is all of its parts, and reaches around all of them.
+        #[test]
+        fn a_whole_is_its_parts(found in prop::collection::vec(a_discovery(), 1..6), size in a_size()) {
+            let parts = add_up(&found, size, 1);
+            let whole = EnemyUnit::together(Size::Corps, &parts, 1_000);
+            prop_assert_eq!((whole.men, whole.tanks), strength(&parts));
+            prop_assert_eq!(Some(whole.seen_at), parts.iter().map(|it| it.seen_at).max());
+            prop_assert!(found.iter().all(|it| whole.covers(it.seen.at) && whole.found_by.contains(&(it.division, it.by))));
+            let off_by = || parts.iter().filter(|it| it.men > 0).map(|it| it.off_by);
+            prop_assert!(whole.men == 0 || off_by().min() <= Some(whole.off_by) && Some(whole.off_by) <= off_by().max());
+        }
+
+        /// The Soviet divisions stand side by side, and every one of them is somewhere.
+        #[test]
+        fn soviet_divisions_stand_side_by_side(which in 0..Land::on_the_first_day().len(), parts in 12..40_usize) {
+            let sector = Sector::at(Land::on_the_first_day()[which], 0);
+            let all: Vec<Enemy> = (0..parts).filter_map(|it| sector.roll.soviets_at(it, parts)).collect();
+            let has_any = sector.roll.soviet_generals_here().any(|it| !it.leads.ends_with("Corps"));
+            prop_assert_eq!(all.len(), if has_any { parts } else { 0 });
+            let mut each = all.clone();
+            each.dedup();
+            let different: BTreeSet<&Enemy> = each.iter().collect();
+            prop_assert_eq!(different.len(), each.len());
+            let names: Vec<&str> = sector.roll.soviet_generals_here().map(|it| &*it.leads).collect();
+            for it in &each {
+                prop_assert!(names.contains(&&*it.division) && !it.division.ends_with("Corps"));
+                prop_assert!(it.corps.as_ref().is_none_or(|corps| corps.ends_with("Corps") && names.contains(&&**corps)));
+                prop_assert_eq!(it.army.as_deref(), sector.roll.soviet_army());
+            }
+            prop_assert!(names.iter().filter(|it| !it.ends_with("Corps")).all(|name| each.iter().any(|it| it.division == *name)));
+        }
+    }
+
+    proptest! {
+            #![proptest_config(ProptestConfig::with_cases(64))]
+
+            /// Only a Report that was written after a raid, and by whoever was there, tells whom it was against. It is
+            /// forgotten after as long as any Sighting.
+            #[test]
+            fn names_come_with_reports(
+                which in 0..Land::on_the_first_day().len(), seed: u64, (unit, other) in (0..3_usize, 0..3_usize),
+                is_the_patrol: bool, before in 1..1_000_u64, far: bool,
+            ) {
+                let mut sector = Sector::at(Land::on_the_first_day()[which], seed);
+                let at = Point::from(sector.land().course()[0]);
+                let claim = if is_the_patrol { Claim::PatrolRaided } else { Claim::Holding };
+                sector.report(unit, claim, &[]);
+                sector.steps += before;
+                sector.a_patrol_meets(unit, at);
+                // The same fight isn't told twice, and another one is.
+    let away = if far { SAME_FIGHT + 1.0 } else { SAME_FIGHT / 2.0 };
+                sector.a_patrol_meets(unit, Point { east: at.east + away, ..at });
+                prop_assert_eq!(sector.contacts.len(), if far { 2 } else { 1 });
+                sector.report(other, claim, &[]);
+                let wrote = sector.units()[other].dispatches().reports().last().unwrap().clone();
+                sector.steps = wrote.arrives_at - 1;
+                prop_assert!(sector.names_found().is_empty());
+                sector.steps = wrote.arrives_at;
+                let told = sector.names_found();
+                prop_assert_eq!(!told.is_empty(), unit == other && is_the_patrol && !wrote.is_lost());
+                prop_assert!(told.iter().all(|it| it.told_at == wrote.arrives_at));
+                let met_at = sector.contacts[0].met_at;
+                sector.steps = met_at + ON_THE_MAP_FOR - 1;
+                sector.companies_learn_whom_they_fight();
+                prop_assert!(sector.contacts.iter().any(|it| it.met_at == met_at));
+                sector.steps += 1;
+                sector.companies_learn_whom_they_fight();
+                prop_assert!(sector.contacts.iter().all(|it| it.met_at != met_at));
+            }
+
+            /// Aircraft, Patrols and companies all go through the same list, with who it was, and every map is made from it.
+            #[test]
+            fn there_is_one_list(
+                which in 0..Land::on_the_first_day().len(), seed: u64, unit in 0..3_usize, size in a_size(),
+                crews in a_discovery(), company in a_discovery(), patrol in a_discovery(),
+            ) {
+                let mut sector = Sector::at(Land::on_the_first_day()[which], seed);
+                // Far from each other, so that nobody is taken for someone else.
+                let at = |it: Discovery, times| Sighting { at: Place { east: it.seen.at.east + times * FAR, ..it.seen.at }, seen_at: sector.steps, ..it.seen };
+                let (from_above, by_others) = (at(crews, 0), [Claim::Spotted(at(company, 1)), Claim::PatrolSaw(at(patrol, 2))]);
+                sector.sky.seen = vec![from_above];
+                by_others.into_iter().for_each(|claim| sector.report(unit, claim, &[]));
+                let arrived = |sector: &Sector| sector.reports_about_enemies(&sector.units()[unit]).cloned().collect::<Vec<_>>();
+                prop_assert_eq!(sector.found().len(), 1 + arrived(&sector).len());
+                sector.steps += ON_THE_MAP_FOR / 2;
+                let found = sector.found();
+                prop_assert_eq!(found.len(), 1 + arrived(&sector).len());
+                prop_assert!(found.iter().any(|it| it.by == Finder::Aircraft && it.seen == from_above));
+                for report in arrived(&sector) {
+                    let by = if matches!(report.read.claim, Claim::PatrolSaw(_)) { Finder::Patrol(unit) } else { Finder::Company(unit) };
+                    prop_assert!(found.iter().any(|it| it.by == by && Some(it.seen) == report.read.claim.sighting() && it.told_at == report.arrives_at));
+                }
+                let men: usize = sector.known_enemies().iter().map(|it| it.men).sum();
+                let signs = sector.enemy_units(size);
+                let free = sector.known_enemies().iter().all(|it| !sector.is_surrounded_at(it.at));
+                prop_assert!(!free || strength(&signs).0 == men);
+            }
+        }
 }
