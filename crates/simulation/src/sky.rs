@@ -593,9 +593,9 @@ mod tests {
         /// Whoever was refused because of the dark asks again once it is light, unless it was getting dark.
         #[test]
         fn a_refusal_before_dawn_ends_with_the_night(
-            number in 0..6_usize, seed: u64, minutes in prop::collection::btree_set(0..24 * 60_u64, 2),
+            number in 0..Land::on_the_first_day().len(), seed: u64, minutes in prop::collection::btree_set(0..24 * 60_u64, 2),
         ) {
-            let land = Land::isthmus()[number];
+            let land = Land::on_the_first_day()[number];
             let mut sector = Sector::at(land, seed);
             let mut general = General::new(&mut sector);
             let minute = crate::day::HOUR / 60;
