@@ -1822,6 +1822,7 @@ mod tests {
             sector.convoys.trucks.retain(|it| {
                 (it.side, it.by) == (Side::Finns, by) && std::mem::take(&mut first)
             });
+            let stock = in_the_depots(&sector, Side::Finns);
             has_nothing(&mut sector, unit);
             let mut trips = Vec::new();
             for _ in 0..24 * 60 {
@@ -1831,7 +1832,8 @@ mod tests {
                 if waited && truck.doing != Doing::Waiting {
                     trips.push((sector.steps, takes_metres(truck.at, &truck.way)));
                 }
-                // There is always more to bring.
+                // There is always more to bring, and somebody who needs it.
+                sector.convoys.depots.iter_mut().for_each(|it| it.goods = stock);
                 has_nothing(&mut sector, unit);
             }
             prop_assert!(!trips.is_empty());

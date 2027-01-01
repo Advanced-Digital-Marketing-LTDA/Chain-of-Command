@@ -86,6 +86,21 @@ static func truck(on: Control, at: Vector2) -> void:
 		on.draw_circle(at + Vector2(wheel, 3.5), 2.5, INK)
 
 
+## A horse that pulls a sled with a load.
+static func sled(on: Control, at: Vector2) -> void:
+	on.draw_rect(Rect2(at + Vector2(-14.0, -8.5), Vector2(28.0, 16.0)), PAPER)
+	on.draw_rect(Rect2(at + Vector2(-11.0, -3.0), Vector2(9.0, 5.0)), FINNISH)
+	on.draw_polyline([at + Vector2(-12.0, 5.0), at + Vector2(-2.0, 5.0), at + Vector2(0.5, 2.0), at + Vector2(3.0, 0.0)], INK, 1.5, true)
+	for post: float in [-9.5, -4.0]:
+		on.draw_line(at + Vector2(post, 2.0), at + Vector2(post, 5.0), INK, 1.5)
+	on.draw_colored_polygon([
+		at + Vector2(2.5, -2.5), at + Vector2(7.5, -2.5), at + Vector2(9.5, -7.0), at + Vector2(13.0, -4.5), at + Vector2(12.0, -3.0),
+		at + Vector2(10.5, -3.5), at + Vector2(9.5, 1.5), at + Vector2(2.5, 1.5),
+	], FINNISH)
+	for leg: float in [3.3, 8.6]:
+		on.draw_line(at + Vector2(leg, 1.0), at + Vector2(leg, 6.0), FINNISH, 1.6)
+
+
 ## The front of an engine on its rails, in a dark box.
 static func station(on: Control, at: Vector2) -> void:
 	var box := Rect2(at - Vector2(8.0, 8.0), Vector2(16.0, 16.0))

@@ -202,9 +202,13 @@ impl WarSession {
     /// Where the trucks are that bring the division its supplies, without those that wait at the depot.
     #[func]
     fn trucks_on_the_way(&self) -> Array<Vector2i> {
-        let own = self.session.sector().trucks().iter();
-        let own = own.filter(|truck| truck.side() == Side::Finns && truck.goes_to().is_some());
-        own.map(|truck| vector(truck.place())).collect()
+        self.on_the_way(Transport::Truck)
+    }
+
+    /// The same for its columns of sleds.
+    #[func]
+    fn sleds_on_the_way(&self) -> Array<Vector2i> {
+        self.on_the_way(Transport::Sleds)
     }
 
     /// Has the repair crews mend the cut closest to this place first.
@@ -309,6 +313,13 @@ impl WarSession {
 }
 
 impl WarSession {
+    fn on_the_way(&self, by: Transport) -> Array<Vector2i> {
+        let own = self.session.sector().trucks().iter();
+        let own = own.filter(|it| (it.side(), it.by()) == (Side::Finns, by));
+        let own = own.filter(|it| it.goes_to().is_some());
+        own.map(|it| vector(it.place())).collect()
+    }
+
     fn transports(
         &self,
         side: &GString,

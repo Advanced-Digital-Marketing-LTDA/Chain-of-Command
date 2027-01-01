@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 89c4fa3ccff410a448cb05e7b0621dc34b0aac78747c6dccbab438427070e7fd # shrinks to division = 2, left = 0, more = 0, is_finnish = false
+cc 3bbae37642b3ad15567c35e4d4b1c5757ff3f22f4450ffebd2229d2a4403e6a8 # shrinks to unit = 0, by = Truck

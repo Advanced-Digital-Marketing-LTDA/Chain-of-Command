@@ -188,7 +188,7 @@ Both sides send columns of horse sleds from the same depots as their trucks, and
 - **Danger:** enemies and shells stop a column like a truck, and both keep away from the same places. Of the lost ones, a twelfth of what the side began with is replaced each night.
 - **Thaw:** sleds on ice that no longer bears them go ashore and look for another way.
 - **Cut off:** a company is cut off only if neither trucks nor sleds can reach it.
-- **What the player sees:** the Supply Report counts trucks and columns of sleds. Around the player, each sled can be seen with its horse and driver.
+- **What the player sees:** the Supply Report counts trucks and columns of sleds. The general's map shows each that is on its way with a sign of its own. Around the player, each sled can be seen with its horse and driver.
 
 **Sources**
 
