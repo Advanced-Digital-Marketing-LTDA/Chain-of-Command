@@ -3289,9 +3289,14 @@ impl Fighter {
         self.errand.is_some() || self.delivery.is_some()
     }
 
+    /// Whether they are still with the others, also while they are on an errand.
+    pub(crate) fn has_stayed(&self) -> bool {
+        !self.fallen && !self.flees && !self.is_led_away()
+    }
+
     /// Whether they are standing and free to fight.
     pub fn can_fight(&self) -> bool {
-        !self.fallen && !self.flees && !self.is_led_away() && self.is_free_to_fight()
+        self.has_stayed() && self.is_free_to_fight()
     }
 
     /// Whether the others have taken his weapon and lead him to the rear. Nobody does that to the Platoon

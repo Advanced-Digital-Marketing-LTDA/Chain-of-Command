@@ -124,7 +124,7 @@ The cause didn't happen in any of these battles.
 | Soviet group: are fed and warm again | Soviet group: their Morale settles | 0 of 0 |
 | Branch General: a snowstorm begins | Branch General: the snowstorm is over | 0 of 0 |
 
-## Working: 399
+## Working: 400
 
 Something came of it at least once.
 
@@ -350,6 +350,7 @@ Something came of it at least once.
 | Soviet commander: the guns fire | Squad: loses men or Morale | 70 of 221 |
 | Soviet commander: the guns fire | Squad: its leader falls | 7 of 221 |
 | Soviet commander: the guns fire | Platoon: its leader falls | 2 of 221 |
+| Soviet commander: the guns fire | Platoon: its radio is lost | 3 of 221 |
 | Soviet commander: a truck is loaded | Soviet group: get supplies | 1555 of 3014 |
 | Soviet commander: a truck is loaded | Soviet commander: the guns get shells | 493 of 3014 |
 | Soviet commander: a truck is loaded | Soviet commander: the truck is lost | 155 of 3014 |
