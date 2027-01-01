@@ -2,6 +2,7 @@
 """The rules of the mutation run, over generated runs. TEST_LOCK is the path of test-lock's run.py."""
 import contextlib
 import io
+import itertools
 import os
 import re
 import subprocess
@@ -144,6 +145,10 @@ class Plan(unittest.TestCase):
             key = mutants.keys(made["every"])
             slow = [sum(key[name] in made["survivors"] for name in share) for share in shares]
         self.assertLessEqual(max(slow, default=0) - min(slow, default=0), 1)
+        # A machine that has more of them gets less of the others.
+        quick = [len(share) - count for share, count in zip(shares, slow)]
+        for (one, its), (other, others) in itertools.permutations(zip(slow, quick), 2):
+            self.assertTrue(one <= other or its < others or its == 0)
 
     @given(runs(least=1))
     def test_everything_critical_or_once_caught_is_tested_and_has_to_be_caught_unless_it_is_known(self, made):
@@ -165,18 +170,20 @@ class Plan(unittest.TestCase):
         self.assertEqual({name for name in every if not mutants.CRITICAL.search(name)},
                          {name for name, function in zip(every, names) if function in renamed})
 
-    @given(st.integers(0, 2 * MOST), st.integers(0, 2 * MOST), kinds, seeds)
-    def test_a_run_never_leaves_out_what_it_has_no_machines_for_without_saying_so(self, critical, others, kind, seed):
+    @given(st.integers(0, 2 * MOST), st.integers(0, 2 * MOST), st.integers(0, 2 * MOST), kinds, seeds)
+    def test_a_run_never_leaves_out_what_it_has_no_machines_for_without_saying_so(self, critical, others, known, kind, seed):
         every = [f"crates/simulation/src/{file}.rs:{line}:1: delete ! in own"
                  for file, count in (("ranks", critical), ("supply", others)) for line in range(count)]
+        key = mutants.keys(every)
+        survivors = {key[name] for name in every[:critical][:known]}
         if critical > MOST:
             with self.assertRaises(SystemExit):
-                mutants.choose(every, every, kind, set(), set(), seed)
+                mutants.choose(every, every, kind, survivors, set(), seed)
             return
-        names, must = mutants.choose(every, every, kind, set(), set(), seed)
-        self.assertEqual(len(must), critical)
+        names, must = mutants.choose(every, every, kind, survivors, set(), seed)
+        self.assertEqual(len(must), critical - len(survivors))
         sample = mutants.MACHINES_FOR_A_SAMPLE * mutants.SHARE if kind == "changed" else MOST
-        self.assertEqual(len(names) - critical, min(others, MOST - critical, sample))
+        self.assertEqual(len(names) - critical, min(others, max(0, MOST - critical - len(survivors)), sample))
 
     @given(codes(), st.integers(1, 500))
     def test_a_mutant_keeps_its_key_when_its_lines_move(self, every, by):
