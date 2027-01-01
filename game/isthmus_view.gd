@@ -8,6 +8,8 @@ signal left
 signal sounded(sound: String)
 signal told(message: String)
 
+## A few flakes from a sky with some clouds.
+const WEATHER := {"clouds": 0.3, "visibility": INF, "snowfall": 0.2, "wind": 3.0}
 ## Noon on the day that the attack on Summa began.
 const TIME := -948024000
 ## How far the light turns, in degrees, so that the sun stands in the south at noon.
@@ -74,6 +76,8 @@ func _ready() -> void:
 	_eyes.make_current()
 	_daylight.sees_by_day = SEES
 	_daylight.show_haze(true)
+	IsthmusPicture.waters = IsthmusPicture.FROZEN
+	_daylight.show_weather(Daylight.USUAL, WEATHER)
 	_daylight.show_time(TIME)
 	_eyes.far = _daylight.haze().y
 	_ground.reaches_far = _daylight.haze().y
@@ -102,7 +106,7 @@ func _process(delta: float) -> void:
 	var bob := sin(_walked * 3.2) * 0.02 if speed == 1 else 0.0
 	_eyes.position = walk.at() + Vector3.UP * (EYES + bob)
 	_eyes.rotation = Vector3(_pitch, _heading, 0.0)
-	_snow.fall(_eyes.position, _daylight.on_everything(), is_paused)
+	_snow.fall(_eyes.position, _daylight.on_everything(), is_paused, WEATHER)
 	_compass.queue_redraw()
 	_small.look_at(here, _heading)
 	_big.look_at(here, _heading)

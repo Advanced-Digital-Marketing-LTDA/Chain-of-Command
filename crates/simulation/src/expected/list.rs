@@ -332,6 +332,7 @@ pub(super) static LINKS: &[Expected] = links![
     SovietCommander: "the guns fire" (is!(What::SovietGunsFire)) => Squad: "loses men or Morale" (fares);
     SovietCommander: "the guns fire" (is!(What::SovietGunsFire)) => Squad: "its leader falls" (is!(What::LeaderFalls));
     SovietCommander: "the guns fire" (is!(What::SovietGunsFire)) => Platoon: "its leader falls" (is!(What::LeaderFalls));
+    SovietCommander: "the guns fire" (is!(What::SovietGunsFire)) => Platoon: "its radio is lost" (is!(What::RadioIsLost));
     SovietCommander: "a truck is loaded" (is!(What::TruckIsLoaded { .. })) => Soviets: "get supplies" (is!(What::IsSupplied { .. }));
     SovietCommander: "a truck is loaded" (is!(What::TruckIsLoaded { .. })) => SovietCommander: "the guns get shells" (is!(What::GunsAreSupplied(_)));
     SovietCommander: "a truck is loaded" (is!(What::TruckIsLoaded { .. })) => SovietCommander: "the truck is lost" (is!(What::TruckIsLost(_)));
@@ -612,4 +613,9 @@ pub(super) static LINKS: &[Expected] = links![
     Soviets: "move" (is!(What::Moves(..))) => Soviets: "have dug a trench" (is!(What::DigsATrench(_)));
     Platoon: "loses men or Morale" (fares) => Company: "goes no further, because it is thrown back" (is!(What::StopsOnTheWay));
     Soviets: "are fed and warm again" (is!(What::Comfort(before, now) if now > before)) => Soviets: "their Morale settles" (loses_morale);
+    General: "a day begins" (is!(What::Begins | What::DayBegins)) => General: "a snowstorm begins or ends" (is!(What::StormBegins { .. } | What::StormIsOver));
+    General: "a snowstorm begins" (is!(What::StormBegins { .. })) => General: "the snowstorm is over" (is!(What::StormIsOver));
+    General: "a day begins" (is!(What::Begins | What::DayBegins)) => General: "water freezes or thaws" (is!(What::Freezes(..) | What::Thaws(..)));
+    General: "a day begins" (is!(What::Begins | What::DayBegins)) => Soviets: "frost takes men" (is!(What::Frostbite(_)));
+    Soviets: "frost takes men" (is!(What::Frostbite(_))) => Soviets: "lose men" (loses_men);
 ];

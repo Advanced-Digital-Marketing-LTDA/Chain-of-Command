@@ -13,6 +13,7 @@ func play() -> void:
 	for title in POSTS:
 		await _start(divisions, title)
 	await _check_the_divisions(divisions)
+	await _check_the_weather()
 	await _check_a_march()
 	await _check_the_front()
 	await _check_the_defenses(divisions)
@@ -77,6 +78,36 @@ func _check_the_divisions(divisions: Array) -> void:
 		await _check_the_groups(war)
 		game.play_at(60)
 		await frames(20)
+
+
+## The player can read what the weather is and will be, and whom the ice bears. The map shows open water apart.
+func _check_the_weather() -> void:
+	var war: WarSession = game.war
+	await frames(2)
+	var cold := func(celsius: float) -> int: return absi(roundi(celsius))
+	check(shows([cold.call(war.weather().temperature)], game._hud), "the temperature is at the top of the screen")
+	var expected := war.forecast()
+	check(shows([cold.call(expected.lowest), cold.call(expected.highest)], root), "the general has the forecast")
+	for water: Dictionary in war.ice():
+		if water.has("days"):
+			check(reads(WarText.days(water.days)), "and is told when %s freeze" % water.name)
+	_check_the_ice_on_the_map(war.ice())
+	for time in 20:
+		var ice: Array[Dictionary] = []
+		for water in randi_range(2, 6):
+			ice.append({"bears": randi_range(0, 2)})
+		IsthmusPicture.freeze(ice)
+		_check_the_ice_on_the_map(ice)
+	IsthmusPicture.freeze(war.ice())
+
+
+## The more the ice bears, the paler it is. Open water is the darkest.
+func _check_the_ice_on_the_map(ice: Array[Dictionary]) -> void:
+	var waters := IsthmusPicture.waters
+	for one in ice.size():
+		for other in ice.size():
+			var paler := signf(waters[one].get_luminance() - waters[other].get_luminance())
+			check(paler == signf(ice[one].bears - ice[other].bears), "the map shows whom the ice bears")
 
 
 ## Every regiment gets Orders of its own, and so does the group that covers the main line.

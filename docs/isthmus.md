@@ -18,7 +18,7 @@ The [war](sectors.md) is fought on it. "Walk the Isthmus" on the first screen le
 | Names | 183 | The army's maps |
 
 - **Summa keeps the ground it has**, trees and houses included. Its roads lead on into those around it, and its height goes over into the real height within 500 m.
-- **Water freezes on fixed days**, [listed below](#ice), in the war. On the walk it is frozen everywhere.
+- **Water freezes in the cold**, [as the weather has it](#ice), in the war. On the walk it is frozen everywhere.
 - **Thirty-one short roads and one strait** are put in by hand, where the maps leave a gap between a town and its road or draw water as land.
 - **Lakes lie as high as they do today.**
 - In front of every trench, trees and houses are gone for 52 m, as in Summa.
@@ -54,17 +54,9 @@ On 15 February 1940 Mannerheim [allowed II Corps to leave the main line](https:/
 
 ## Ice
 
-Nobody crosses open water. Each kind of water freezes on one day for men, and on a later one for tanks and trucks:
+Nobody crosses open water. The cold of each winter decides [when the lakes, the Vuoksi and the sea bear men, and later tanks and trucks](weather.md#ice).
 
-| Water | Bears men from | Bears tanks and trucks from |
-| --- | --- | --- |
-| Lakes | 15 December 1939 | 1 January 1940 |
-| The Vuoksi, Suvanto and the Taipale, where the current is | 25 December 1939 | 20 January 1940 |
-| The Gulf of Finland, the Bay of Viipuri and Lake Ladoga | 15 January 1940 | 23 February 1940 |
-
-- **What the sources say:** the Soviets [crossed the ice of Suvanto at Kelja](https://en.wikipedia.org/wiki/Battle_of_Kelja) on 25 December. The sea [began to freeze at the end of December](https://en.wikipedia.org/wiki/Naval_warfare_in_the_Winter_War). In late February the ice of the Bay of Viipuri [bore heavy tanks](https://en.wikipedia.org/wiki/Battle_of_Vyborg_Bay_(1940)).
-- **What is set by the game:** the days for the lakes, the day on which the sea bears men, and the day on which the Vuoksi bears tanks.
-- **Bridges:** the Finns blow them up behind them, so only the Finns get over open water. So the Soviets can't attack over the Taipale before 25 December.
+- **Bridges:** the Finns blow them up behind them, so only the Finns get over open water. So the Soviets can't attack over the Taipale before it has frozen.
 
 ## Sources
 

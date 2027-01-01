@@ -6,7 +6,7 @@ use crate::battle::{
     BLINDLY, Battle, EDGE, Event, Fighter, Role, SQUADS_OPEN_FIRE_WITHIN, Shot, Weapon, pace,
 };
 use crate::ground::LINE;
-use crate::heavy_fire::{Blow, FURTHEST_SHELL, Hard, sight, takes_longer};
+use crate::heavy_fire::{Blow, FURTHEST_SHELL, Hard, takes_longer};
 use crate::neighbours::Fight;
 use crate::people::Person;
 use crate::tank_gun::{AGAINST_A_MEDIUM_TANK, THROWS, stops_at};
@@ -536,7 +536,7 @@ impl Battle {
         close: Option<Spot>,
         now: u64,
     ) -> Option<(Spot, CannonTarget)> {
-        let sight = sight(now);
+        let sight = self.sight(now).of(FURTHEST_SHELL);
         let enemy = |what: Hard, spot: Spot| {
             matches!(what, Hard::Tank(_, model) if model.side() != tank.model.side())
                 && spot.distance(tank.spot) <= sight
@@ -653,7 +653,7 @@ impl Battle {
                 !bunker.destroyed
                     && now < bunker.seen_until
                     && bunker.spot.z > tank.spot.z
-                    && bunker.spot.distance(tank.spot) <= sight(now)
+                    && bunker.spot.distance(tank.spot) <= self.sight(now).of(FURTHEST_SHELL)
             })
             .min_by(|(_, a), (_, b)| {
                 let distance = |spot: Spot| spot.distance(tank.spot);
@@ -666,7 +666,9 @@ impl Battle {
     fn sees_the_tank_gun(&self, tank: &Tank, now: u64) -> bool {
         let is_seen = self.works.tank_gun.is_some_and(|gun| gun.is_seen(now));
         let is_ahead = TankGun::SPOT.z > tank.spot.z;
-        is_seen && is_ahead && TankGun::SPOT.distance(tank.spot) <= sight(now)
+        is_seen
+            && is_ahead
+            && TankGun::SPOT.distance(tank.spot) <= self.sight(now).of(FURTHEST_SHELL)
     }
 
     fn shell_the_tank_gun(
@@ -1127,7 +1129,7 @@ mod tests {
             let hard = hard.map(|(which, (model, spot))| (fight, Hard::Tank(which, *model), *spot));
             battle.crossfire.hard.extend(hard);
             let enemies = tanks.iter().filter(|(model, spot)| {
-                model.side() != ours.side() && spot.distance(tank.spot) <= sight(now)
+                model.side() != ours.side() && spot.distance(tank.spot) <= battle.sight(now).of(FURTHEST_SHELL)
             });
             let away = |spot: &Spot| spot.distance(tank.spot);
             let nearest = enemies.map(|(_, spot)| away(spot)).min_by(f32::total_cmp);

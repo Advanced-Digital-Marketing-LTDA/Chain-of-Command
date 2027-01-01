@@ -431,7 +431,9 @@ const KINDS: [Surface; 8] = [
 ];
 
 const INKS: Inks = Inks {
-    covers: [[0.5, 0.0, 0.0]; 5],
+    covers: [[0.5, 0.0, 0.0]; 3],
+    village: [0.5, 0.0, 0.0],
+    waters: [[0.5, 0.0, 0.0]; 3],
     nothing: [0.0, 0.0, 0.0],
     road: [0.5, 0.0, 0.0],
     river: [0.5, 0.0, 0.0],
@@ -645,6 +647,8 @@ proptest! {
         let lines = [0.0, 1.0, 0.0];
         let inks = Inks {
             covers: std::array::from_fn(|index| [if index == kind { 1.0 } else { 0.0 }, 0.0, 0.0]),
+            village: [if kind == 4 { 1.0 } else { 0.0 }, 0.0, 0.0],
+            waters: [[if kind == 3 { 1.0 } else { 0.0 }, 0.0, 0.0]; 3],
             nothing: lines, road: lines, river: lines, railway: lines, trench: lines, border: lines,
         };
         let sheet = sheet_around(at, metres as f32);

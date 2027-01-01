@@ -212,6 +212,7 @@ mod tests {
 
     use super::*;
     use crate::terrain::Mover;
+    use crate::water::tests::any_frozen;
     use crate::whole_front::MEETS_EVERY;
     use crate::{Alert, Land, Post, SectorCommand, Unit};
 
@@ -334,7 +335,7 @@ mod tests {
         #[test]
         fn soviets_and_finns_can_get_to_every_place_in_the_city(
             land in prop::sample::select(Land::isthmus()), from in any::<prop::sample::Index>(),
-            base in any::<prop::sample::Index>(), now in 0..Day::THE_WAR_ENDED.0 * DAY,
+            base in any::<prop::sample::Index>(), ice in any_frozen(),
         ) {
             let ground = &land.ground;
             let all_points = || Land::isthmus().iter().flat_map(|land| &land.setting().points);
@@ -344,7 +345,7 @@ mod tests {
             for point in all_points().filter(|point| point.is_in_the_city) {
                 let to = Point::from(point.place);
                 for (from, mover) in [(soviets, Mover::Foot), (finns, Mover::Skis)] {
-                    let way = ground.way_for_men(from, to, mover, now);
+                    let way = ground.way_for_men(from, to, mover, ice);
                     let end = way.last().copied().unwrap_or(from);
                     prop_assert!(end.distance(to) <= crate::points::TAKEN_WITHIN, "{} from {from:?}", point.name);
                 }

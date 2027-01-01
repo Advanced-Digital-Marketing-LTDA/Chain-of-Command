@@ -1,11 +1,9 @@
-//! Open water, and the days on which it freezes: first for men, and later for tanks.
+//! Open water, and how much cold it takes to freeze.
 
-use serde::Deserialize;
-
-use crate::day::DAY;
+use serde::{Deserialize, Serialize};
 
 /// The waters of the Isthmus, which don't freeze at the same time.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Water {
     Lake,
     /// The Vuoksi with Suvanto and the river Taipale, where the current keeps it open for longer.
@@ -15,88 +13,120 @@ pub enum Water {
 }
 
 /// Whom the ice bears.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Ice {
     /// Nobody: the water is open.
     None,
     Men,
+    /// Tanks and trucks too.
     Tanks,
 }
 
-/// The first day of the war on the Isthmus, 30 November 1939, is day 0. The sources for these days are in
-/// docs/isthmus.md.
-const fn december(day: u64) -> u64 {
-    day
-}
-
-const fn january(day: u64) -> u64 {
-    december(31) + day
-}
-
-const fn february(day: u64) -> u64 {
-    january(31) + day
-}
+/// Whom the ice of each water bears at one time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Frozen([Ice; Water::ALL.len()]);
 
 impl Water {
     pub const ALL: [Self; 3] = [Self::Lake, Self::Vuoksi, Self::Sea];
 
-    /// The days from which it bears men and tanks.
-    const fn freezes_on(self) -> (u64, u64) {
+    /// How fast its ice grows with the root of the cold, in centimetres, and how many degree-days it gives
+    /// off before there is any. They come from the days on which it froze in the war and the temperatures
+    /// until then, see docs/weather.md.
+    pub(crate) fn freezes(self) -> (f32, f32) {
         match self {
-            Self::Lake => (december(15), january(1)),
-            Self::Vuoksi => (december(25), january(20)),
-            Self::Sea => (january(15), february(23)),
-        }
-    }
-
-    /// How often any water has begun to bear someone new, from 0 up to `CHANGES`.
-    pub(crate) fn changes_before(now: u64) -> usize {
-        let days = Self::ALL
-            .iter()
-            .flat_map(|water| <[u64; 2]>::from(water.freezes_on()));
-        days.filter(|day| now / DAY >= *day).count()
-    }
-
-    pub(crate) const CHANGES: usize = 2 * Self::ALL.len();
-
-    /// Whom it bears so many steps after the first midnight.
-    pub fn bears(self, now: u64) -> Ice {
-        let (men, tanks) = self.freezes_on();
-        match now / DAY {
-            day if day >= tanks => Ice::Tanks,
-            day if day >= men => Ice::Men,
-            _ => Ice::None,
+            Self::Lake => (3.16, 40.0),
+            Self::Vuoksi => (1.94, 81.5),
+            Self::Sea => (1.54, 358.0),
         }
     }
 }
 
+impl Ice {
+    const ALL: [Self; 3] = [Self::None, Self::Men, Self::Tanks];
+
+    /// How thick it is at least, in centimetres.
+    pub const fn from_centimetres(self) -> f32 {
+        match self {
+            Self::None => 0.0,
+            Self::Men => 10.0,
+            Self::Tanks => 40.0,
+        }
+    }
+
+    /// Whom so many centimetres bear.
+    fn of(centimetres: f32) -> Self {
+        let bears = |ice: &Self| centimetres >= ice.from_centimetres();
+        let thickest = Self::ALL.into_iter().rfind(bears);
+        thickest.expect("water needs no ice to be open")
+    }
+}
+
+impl Frozen {
+    /// All water is open.
+    pub const OPEN: Self = Self([Ice::None; Water::ALL.len()]);
+    /// In how many ways the waters can be frozen.
+    pub(crate) const WAYS: usize = Ice::ALL.len().pow(Water::ALL.len() as u32);
+
+    /// Whom this much ice bears, in centimetres.
+    pub(crate) fn of(centimetres: [f32; Water::ALL.len()]) -> Self {
+        Self(centimetres.map(Ice::of))
+    }
+
+    pub fn bears(self, water: Water) -> Ice {
+        self.0[water as usize]
+    }
+
+    /// The same for men who have tanks with them: ice that bears only the men is no way for them.
+    pub(crate) fn for_tanks(self) -> Self {
+        Self(
+            self.0
+                .map(|ice| if ice == Ice::Tanks { ice } else { Ice::None }),
+        )
+    }
+
+    /// Below `WAYS`, and different for each way.
+    pub(crate) fn number(self) -> usize {
+        let each = self.0.into_iter();
+        each.fold(0, |number, ice| number * Ice::ALL.len() + ice as usize)
+    }
+}
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use proptest::prelude::*;
 
     use super::*;
 
+    fn any_ice() -> impl Strategy<Value = Ice> {
+        prop::sample::select(Ice::ALL.to_vec())
+    }
+
+    pub(crate) fn any_frozen() -> impl Strategy<Value = Frozen> {
+        [any_ice(), any_ice(), any_ice()].prop_map(Frozen)
+    }
+
+    /// Two states, of which the second one bears everyone that the first one does.
+    pub(crate) fn ever_more_frozen() -> impl Strategy<Value = (Frozen, Frozen)> {
+        (any_frozen(), any_frozen()).prop_map(|(one, other)| {
+            let more = |which: usize| one.0[which].max(other.0[which]);
+            (one, Frozen(std::array::from_fn(more)))
+        })
+    }
+
     proptest! {
         #[test]
-        fn ice_only_gets_thicker_and_bears_men_before_tanks(
-            which in 0..3_usize, day in 0..150_u64, later in 0..150_u64,
+        fn each_way_in_which_the_waters_are_frozen_has_a_number(
+            one in any_frozen(), other in any_frozen(),
         ) {
-            let water = Water::ALL[which];
-            prop_assert!(water.bears(day * DAY) <= water.bears((day + later) * DAY));
-            prop_assert_eq!(water.bears(day * DAY), water.bears((day + 1) * DAY - 1));
-            // The first day is open water, and by the end everything bears tanks.
-            prop_assert_eq!(water.bears(0), Ice::None);
-            prop_assert_eq!(water.bears(150 * DAY), Ice::Tanks);
-            // No water goes from open to bearing tanks overnight.
-            let (today, tomorrow) = (water.bears(day * DAY), water.bears((day + 1) * DAY));
-            prop_assert!(today != Ice::None || tomorrow != Ice::Tanks);
+            prop_assert!(one.number() < Frozen::WAYS);
+            prop_assert_eq!(one == other, one.number() == other.number());
         }
 
-        /// The current keeps the Vuoksi open for longer than a lake, and the sea freezes last.
         #[test]
-        fn the_sea_freezes_after_the_vuoksi_and_the_lakes(day in 0..150_u64) {
-            let bears = Water::ALL.map(|water| water.bears(day * DAY));
-            prop_assert!(bears[0] >= bears[1] && bears[1] >= bears[2]);
+        fn thicker_ice_bears_at_least_as_many(thick in 0.0..80.0_f32, more in 0.0..80.0_f32) {
+            prop_assert!(Ice::of(thick) <= Ice::of(thick + more));
+            let bears = Ice::of(thick);
+            prop_assert!(thick >= bears.from_centimetres());
         }
     }
 }

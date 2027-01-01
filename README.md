@@ -17,6 +17,7 @@ The pilot is being built one step at a time. So far you can play the war on the 
 - [The ground of the Isthmus](docs/isthmus.md): what it is made from, and how to walk over it
 - [Sectors side by side](docs/sectors.md): how many battles go on at once
 - [The long war](docs/long-war.md): what changes on the Isthmus from day to day
+- [Weather and daylight](docs/weather.md): what the winter is like, what it does and how the water freezes
 - [Winning the war on the Isthmus](docs/winning.md): how a war ends, and what it costs to surrender
 - [Balance](docs/balance.md): how the war compares with the real one, and how to check that
 - [Causes and effects](docs/causes.md): how to see what led to anything in the War, and what came of it

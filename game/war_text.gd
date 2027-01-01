@@ -197,6 +197,9 @@ const GENERALS: Dictionary[String, Array] = {
 
 ## Who fights in the war that is told about: what each company is called, its regiments, and the group that
 ## covers the main line, if there is one. Its companies come after the others.
+## Beyond this nobody asks how far one sees, in metres.
+const CLEAR := 2000.0
+
 static var units: PackedStringArray = []
 static var regiments: Array[String] = []
 static var covering_group := ""
@@ -518,6 +521,63 @@ static func whole_front(war: WarSession) -> String:
 	if falls_at == null:
 		return stands
 	return "%s. The Soviets hold all of Viipuri and win at %s on %s" % [stands, clock(falls_at), date(falls_at)]
+
+
+## Such as "−12 °C, snow".
+static func weather_in_short(weather: Dictionary) -> String:
+	var sky := "clear"
+	if weather.is_a_storm:
+		sky = "snowstorm"
+	elif weather.snowfall > 0.0:
+		sky = "snow"
+	elif weather.rain > 0.0:
+		sky = "rain"
+	elif weather.is_foggy:
+		sky = "fog"
+	elif weather.clouds > 0.5:
+		sky = "clouds"
+	return "%s, %s" % [degrees(weather.temperature), sky]
+
+
+static func weather(now: Dictionary) -> String:
+	var text := "Wind %d m/s, %d cm of snow on the ground." % [roundi(now.wind), roundi(now.snow)]
+	if now.visibility < CLEAR:
+		text += " You see no further than %d m through the air." % snappedi(now.visibility, 10)
+	if now.is_a_storm:
+		text += " Nobody starts an attack, and trucks wait until the storm is over."
+	return text
+
+
+## With a real minus sign.
+static func degrees(celsius: float) -> String:
+	return ("%d °C" % roundi(celsius)).replace("-", "−")
+
+
+static func forecast(expected: Dictionary) -> String:
+	var text := "Forecast for the next 24 hours: %s to %s" % [degrees(expected.lowest), degrees(expected.highest)]
+	if expected.has("falls_at") and not expected.has("storm_from"):
+		text += ", %s from %s" % ["rain" if expected.lowest > 0.0 else "snow", clock(expected.falls_at)]
+	if expected.fog:
+		text += ", fog"
+	text += "."
+	if expected.has("storm_from"):
+		text += " A snowstorm from %s to %s stops attacks and trucks." % [clock(expected.storm_from), clock(expected.storm_until)]
+	return text
+
+
+## Whom the ice bears, as `WarSession.ice()` describes it, such as "Ice: the lakes 23 cm, tanks in 12 days."
+static func ice(waters: Array[Dictionary]) -> String:
+	var parts: PackedStringArray = []
+	for water in waters:
+		var part := "%s %s" % [water.name, "open" if water.bears == 0 else "%d cm, %s" % [roundi(water.centimetres), water.in_words]]
+		if water.has("days"):
+			part += ", %s in %s" % ["men" if water.bears == 0 else "tanks", days(water.days)]
+		parts.append(part)
+	return "Ice, if it stays as cold: %s." % "; ".join(parts)
+
+
+static func days(number: int) -> String:
+	return "%d %s" % [number, "day" if number == 1 else "days"]
 
 
 ## What the division was told from above, such as "Hold the main line, because the line can be held."

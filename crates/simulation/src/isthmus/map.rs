@@ -1,6 +1,7 @@
 //! The map of the Isthmus as a picture, as close or as far as it is wanted.
 
-use crate::{Ground, Isthmus, Point};
+use crate::country::Country;
+use crate::{Ground, Isthmus, Point, Water};
 
 use super::packed::WIDE_PIXEL;
 use super::piece::{Paint, bytes, shade};
@@ -19,8 +20,11 @@ pub struct Sheet {
 /// What it is drawn with.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Inks {
-    /// Woods, open ground, swamp, ice and villages.
-    pub covers: [Paint; 5],
+    /// Woods, open ground and swamp.
+    pub covers: [Paint; 3],
+    pub village: Paint,
+    /// Each water in the order of `Water::ALL`, open or frozen.
+    pub waters: [Paint; Water::ALL.len()],
     /// Beyond the edge of the map.
     pub nothing: Paint,
     pub road: Paint,
@@ -63,7 +67,11 @@ impl Isthmus {
                 picture.extend(if Self::inside(at).distance(at) > 1.0 {
                     bytes(inks.nothing, 1.0)
                 } else {
-                    let covers = inks.covers[cover_number(self.on_a_map(at, sheet.metres))];
+                    let covers = match self.on_a_map(at, sheet.metres) {
+                        Ground::Ice => inks.waters[Country::get().water_at(at) as usize],
+                        Ground::Village => inks.village,
+                        ground => inks.covers[cover_number(ground)],
+                    };
                     bytes(covers, self.relief(at, sheet.metres))
                 });
             }

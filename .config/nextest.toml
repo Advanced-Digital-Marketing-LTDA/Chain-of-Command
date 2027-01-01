@@ -160,6 +160,7 @@ not (
     test(=supplies_are_followed_from_the_depot_to_the_company) |
     test(=a_cut_wire_is_why_a_runner_goes) |
     test(=covering::tests::a_covering_group_goes_back_line_by_line_and_then_belongs_to_the_division) |
+    test(=terrain::tests::whoever_was_on_ice_that_thaws_gets_off_it_and_goes_around) |
     test(=terrain::tests::a_way_that_is_there_stays_there_when_it_gets_colder) |
     test(=terrain::tests::no_way_leads_over_water_that_does_not_bear_them) |
     test(=covering::tests::the_general_of_the_division_commands_the_covering_groups_too) |

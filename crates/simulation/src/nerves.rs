@@ -236,7 +236,7 @@ impl Battle {
     /// Whether at least half of a squad's men have run.
     pub fn is_running(&self, squad: usize) -> bool {
         let ran = self.men_running(squad);
-        ran > 0 && ran >= self.strength(squad)
+        ran > 0 && ran >= self.count(|man| man.role == Role::Finn(squad) && man.has_stayed())
     }
 
     /// Men of a squad who have left it out of fear.
@@ -247,7 +247,7 @@ impl Battle {
     /// Whether more of the platoon's men have run than are left.
     pub(crate) fn has_run(&self) -> bool {
         let ran = self.count(|man| man.flees && !man.fallen);
-        ran > 0 && ran >= self.count(|man| man.can_fight() && man.role.is_led())
+        ran > 0 && ran >= self.count(|man| man.role.is_led() && man.has_stayed())
     }
 
     /// How a squad looks to its leader, or nothing if none of it is left.
@@ -488,6 +488,22 @@ mod tests {
                battle.nerves = None;
                prop_assert_eq!(battle.player_mood(), Mood::Steady);
            }
+
+        #[test]
+        fn an_errand_makes_no_squad_look_as_if_it_ran(
+            before in a_shaken_platoon(), runners in 1..=PLATOON,
+        ) {
+            let mut battle = before.clone();
+            for _ in 0..runners {
+                if battle.fighters.iter().any(Fighter::can_run) {
+                    battle.send_runners(0, &[false], u64::MAX);
+                }
+            }
+            for squad in 0..before.squads() {
+                prop_assert_eq!(battle.is_running(squad), before.is_running(squad));
+            }
+            prop_assert_eq!(battle.has_run(), before.has_run());
+        }
 
            #[test]
            fn a_victory_gladdens_those_who_stood_and_teaches_everyone_who_is_left(

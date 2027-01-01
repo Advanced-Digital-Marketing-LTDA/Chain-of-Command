@@ -261,10 +261,12 @@ impl Stores {
         }
     }
 
-    /// So many men eat and keep warm for this many minutes, and tanks keep their engines from freezing.
-    pub fn last(&mut self, minutes: f32, men: usize, tanks: usize) {
+    /// So many men eat and keep warm for this many minutes, and tanks keep their engines from freezing. To
+    /// keep warm they need so many times what they usually do.
+    pub fn last(&mut self, minutes: f32, men: usize, tanks: usize, warmth: f32) {
         let days = minutes / DAY_IN_MINUTES;
-        let needs = Goods::for_a_day(men, tanks, 0.0).times(days);
+        let mut needs = Goods::for_a_day(men, tanks, 0.0).times(days);
+        needs[Good::Winter] *= warmth;
         let gets = self.goods.at_most(needs);
         self.goods -= gets;
         self.used += gets;
@@ -482,7 +484,7 @@ mod tests {
         ) {
             let minutes = f32::from(minutes);
             let mut after = before;
-            after.last(minutes, men, tanks);
+            after.last(minutes, men, tanks, 1.0);
             let needs = Goods::for_a_day(men, tanks, 0.0).times(minutes / A_DAY);
             prop_assert!(are_close(after.goods, before.goods.beyond(needs)));
             for good in [Good::Ammunition, Good::Shells] {
@@ -499,18 +501,37 @@ mod tests {
             let mut stores = Stores::full(men, tanks);
             let lasts = DAYS_KEPT * A_DAY;
             for _ in 0..steps {
-                stores.last(part * lasts / f32::from(steps), men, tanks);
+                stores.last(part * lasts / f32::from(steps), men, tanks, 1.0);
             }
             prop_assert_eq!((stores.comfort(), stores.sickens(lasts)), (1.0, 0.0));
-            stores.last((1.0 - part) * lasts + 1.0, men, tanks);
+            stores.last((1.0 - part) * lasts + 1.0, men, tanks, 1.0);
             prop_assert!(stores.comfort() < 1.0 && stores.sickens(1.0) > 0.0);
 
             let mut stores = Stores::full(men, tanks);
             let burns = TANK_HOLDS / TANK_BURNS_A_DAY * A_DAY;
-            stores.last(part * burns, men, tanks);
+            stores.last(part * burns, men, tanks, 1.0);
             prop_assert!(stores.has_fuel());
-            stores.last((1.0 - part) * burns + 1.0, men, tanks);
+            stores.last((1.0 - part) * burns + 1.0, men, tanks, 1.0);
             prop_assert!(!stores.has_fuel());
+        }
+
+        /// In the cold men burn and wear out more, but they eat the same.
+        #[test]
+        fn the_more_warmth_men_need_the_sooner_they_are_cold(
+            men in 1..300_usize, minutes in 1..3_000_u16, warmth in hundredths(0..=200),
+            more in hundredths(1..=100),
+        ) {
+            let minutes = f32::from(minutes);
+            let after = |warmth: f32| {
+                let mut stores = Stores::full(men, 0);
+                stores.last(minutes, men, 0, warmth);
+                stores
+            };
+            let (mild, cold) = (after(warmth), after(warmth + more));
+            prop_assert!(mild.goods[Good::Winter] == 0.0 || cold.goods[Good::Winter] < mild.goods[Good::Winter]);
+            prop_assert!(cold.comfort() <= mild.comfort());
+            prop_assert_eq!(cold.goods[Good::Food], mild.goods[Good::Food]);
+            prop_assert_eq!(after(0.0).goods[Good::Winter], Goods::kept_by(men, 0)[Good::Winter]);
         }
 
         #[test]
@@ -524,7 +545,7 @@ mod tests {
                 for &good in has {
                     stores.goods[good] = plenty[good];
                 }
-                stores.last(days * A_DAY, men, 0);
+                stores.last(days * A_DAY, men, 0, 1.0);
                 stores.comfort()
             };
             prop_assert_eq!(after(&[Good::Food, Good::Winter], part), 1.0);
@@ -542,13 +563,13 @@ mod tests {
         ) {
             let mut stores = Stores::full(men, 0);
             stores.goods = Goods::default();
-            stores.last(suffered * A_DAY, men, 0);
+            stores.last(suffered * A_DAY, men, 0, 1.0);
             let worst = stores.comfort();
             stores.goods = Goods::kept_by(men, 0).times(10.0);
             let recovers = suffered / RECOVERS * A_DAY;
-            stores.last(part * recovers, men, 0);
+            stores.last(part * recovers, men, 0, 1.0);
             prop_assert!((worst..1.0).contains(&stores.comfort()));
-            stores.last((1.0 - part) * recovers + 1.0, men, 0);
+            stores.last((1.0 - part) * recovers + 1.0, men, 0, 1.0);
             prop_assert_eq!(stores.comfort(), 1.0);
             prop_assert!(recovers < suffered * A_DAY);
         }

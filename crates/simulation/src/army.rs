@@ -535,6 +535,10 @@ impl Army {
             Effort::Attack => self.commander.waits(men, &targets, midnight),
             Effort::Hold | Effort::GoBack => true,
         };
+        self.waits |= self
+            .land
+            .forecast(midnight, 24)
+            .spoils_the_day(self.land, midnight);
         if self.effort == Effort::GoBack {
             self.goes_back(&free, holders, midnight, random);
         }
@@ -735,7 +739,7 @@ impl Route {
     fn point(&self, from: Point, beside: usize, before: f32, now: u64) -> Point {
         let aside = (beside as f32 - 1.0) * SIDE_BY_SIDE;
         let there = self.land.beside(from, (aside, -before));
-        self.land.ground.shore(there, now)
+        self.land.ground.shore(there, self.land.ice(now))
     }
 
     fn crossing(&self) -> Point {

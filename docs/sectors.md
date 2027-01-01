@@ -68,7 +68,7 @@ A Finnish general whom the player has made [manual](command-levels.md#automation
 ## On the march
 
 - **By a click on the big map** a Platoon Leader takes the platoon along, a Squad Leader the squad, and a soldier goes alone. The march stops for a fight, or once the player takes a step by hand.
-- **Water** has to [bear whoever goes over it](isthmus.md#ice).
+- **Water** has to [bear whoever goes over it](weather.md#ice).
 - **Tanks** go on roads and over open ground, not through woods. On the way to the main line they stay with their infantry. For each of them, the chance to break down is 0.3% on each kilometre. A Soviet tank is repaired and comes again with a new group. A Finnish one is lost.
 
 ## A Sector is data

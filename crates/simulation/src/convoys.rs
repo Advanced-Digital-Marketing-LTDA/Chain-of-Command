@@ -13,6 +13,7 @@ use crate::terrain::{Mover, Point};
 use crate::trace::{EventId, Who};
 use crate::unit::{PLATOONS, Unit};
 use crate::war::steps_in;
+use crate::water::Frozen;
 use crate::{Feature, Ground, Place, Sector, SeededRandom, Side, StrategicPoint, UnitBattle};
 
 /// What a truck of the time carries, in kg, and what a man weighs with everything he has on him.
@@ -823,7 +824,7 @@ impl Sector {
 
     fn drives(&mut self, truck: &mut Truck, on_the_move: &[Point]) {
         let from = truck.at;
-        if truck.way.is_empty() {
+        if truck.way.is_empty() || self.land.weather(from, self.steps).is_a_storm() {
             return;
         }
         let is_on_a_road = self.land.ground.ground(from) == Ground::Road;
@@ -843,7 +844,36 @@ impl Sector {
             }
         }
         let seconds = UnitBattle::SECONDS as f32 * self.holders.haste(truck.side, from) / slows;
-        truck.at = advance(self.land, from, &mut truck.way, Mover::Trucks, seconds);
+        truck.at = advance(
+            self.land,
+            from,
+            &mut truck.way,
+            Mover::Trucks,
+            self.steps,
+            seconds,
+        );
+    }
+
+    /// How many trucks of both sides stand still in a snowstorm.
+    pub(crate) fn trucks_held_up(&self) -> usize {
+        let trucks = self.convoys.trucks.iter();
+        let waits = |truck: &&Truck| {
+            !truck.way.is_empty() && self.land.weather(truck.at, self.steps).is_a_storm()
+        };
+        trucks.filter(waits).count()
+    }
+
+    /// Trucks whose way leads over ice that doesn't bear them any more stop on firm ground, and look for
+    /// another way from there.
+    pub(crate) fn trucks_plan_again(&mut self, (before, ice): (Frozen, Frozen)) {
+        let ground = &self.land.ground;
+        for truck in &mut self.convoys.trucks {
+            let mover = mover_of(truck.side);
+            let has_thawed = |way: &[Point]| ground.has_thawed(way, mover, before, ice);
+            if has_thawed(&truck.way) || has_thawed(&[truck.at]) {
+                truck.way = ground.way_ashore(truck.at, mover, ice);
+            }
+        }
     }
 
     /// Where they really are, if anyone is left.
@@ -882,7 +912,13 @@ impl Sector {
     fn way_for_a_truck(&self, side: Side, from: Point, to: Point) -> Option<Vec<Point>> {
         let is_avoided = self.trucks_avoid(side, from, to);
         let ground = &self.land.ground;
-        let way = ground.route_around(from, to, mover_of(side), self.steps, is_avoided)?;
+        let way = ground.route_around(
+            from,
+            to,
+            mover_of(side),
+            self.land.ice(self.steps),
+            is_avoided,
+        )?;
         let near = |at: &Point| at.distance(to) <= UNLOADS_WITHIN;
         let stops = way.iter().position(near).expect("it ends there");
         let mut way = way[..=stops].to_vec();
@@ -901,7 +937,13 @@ impl Sector {
     fn is_there_a_way_for_a_truck(&self, side: Side, from: Point, to: Point) -> bool {
         let is_avoided = self.trucks_avoid(side, from, to);
         let ground = &self.land.ground;
-        ground.is_there_a_way_around(from, to, mover_of(side), self.steps, is_avoided)
+        ground.is_there_a_way_around(
+            from,
+            to,
+            mover_of(side),
+            self.land.ice(self.steps),
+            is_avoided,
+        )
     }
 
     /// The places close to enemies, except around both ends of the way.
@@ -956,11 +998,13 @@ impl Sector {
         let (from, to) = (truck.at, self.convoys.depots[depot].at);
         let is_avoided =
             |at: Point| at.distance(from) > AVOIDS_WITHIN && ground.is_in_one_of(at, &enemies);
-        if let Some(mut way) =
-            self.land
-                .ground
-                .route_around(from, to, mover_of(truck.side), self.steps, is_avoided)
-        {
+        if let Some(mut way) = self.land.ground.route_around(
+            from,
+            to,
+            mover_of(truck.side),
+            self.land.ice(self.steps),
+            is_avoided,
+        ) {
             way.reverse();
             truck.way = way;
         }
@@ -1393,7 +1437,10 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::terrain::tests::{bears_them, on_the_water};
     use crate::trace::What;
+    use crate::water::tests::ever_more_frozen;
+    use crate::weather::tests::before_and_in_a_storm;
     use crate::{Claim, Group, SectorCommand, Sighting};
 
     const RIGHT: usize = 7;
@@ -1528,6 +1575,46 @@ mod tests {
 
     proptest! {
         #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+
+        /// From firm ground it looks for another way.
+        #[test]
+        fn a_truck_leaves_ice_that_thaws(
+            at in on_the_water(), which in any::<prop::sample::Index>(), goes: bool,
+            (ice, before) in ever_more_frozen(),
+        ) {
+            let mut sector = Sector::at(Land::isthmus()[0], 1);
+            let truck = which.index(sector.convoys.trucks.len());
+            let truck = &mut sector.convoys.trucks[truck];
+            (truck.at, truck.way) = (at, if goes { vec![at] } else { Vec::new() });
+            let (mover, way) = (mover_of(truck.side), truck.way.clone());
+            let thaws = bears_them(at, mover, before) && !bears_them(at, mover, ice);
+            let number = which.index(sector.convoys.trucks.len());
+            sector.everyone_plans_again((before, ice));
+            let now = &sector.convoys.trucks[number].way;
+            prop_assert_eq!(*now == way, !thaws);
+            prop_assert!(!thaws || now.len() == 1 && bears_them(now[0], mover, ice));
+        }
+
+        #[test]
+        fn a_snowstorm_stops_every_truck(seed: u64, which in any::<prop::sample::Index>(), on_the_move: bool) {
+            let mut sector = Sector::at(Land::summa().in_the_winter_of(seed), seed);
+            let index = which.index(sector.convoys.trucks.len());
+            let truck = &mut sector.convoys.trucks[index];
+            let at = truck.at;
+            if on_the_move {
+                truck.way = vec![Point { north: at.north + 2_000.0, ..at }];
+            }
+            let mut goes = |now: u64| {
+                sector.steps = now;
+                let mut truck = sector.convoys.trucks[index].clone();
+                let held_up = sector.trucks_held_up();
+                sector.drives(&mut truck, &[]);
+                (truck.at != at, held_up)
+            };
+            let [calm, storm] = before_and_in_a_storm(seed, at).map(&mut goes);
+            prop_assert_eq!(calm, (on_the_move, 0));
+            prop_assert_eq!(storm, (false, usize::from(on_the_move)));
+        }
 
         /// What is left at the old one doesn't keep them there, if nobody needs it.
         #[test]

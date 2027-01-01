@@ -7,7 +7,7 @@ use crate::Land;
 use crate::battle::{Battle, Event, Fighter};
 use crate::causes::who;
 use crate::ground::LINE;
-use crate::heavy_fire::{Blow, FURTHEST_SHELL, FarShell, Hard, sight, takes_longer};
+use crate::heavy_fire::{Blow, FURTHEST_SHELL, FarShell, Hard, takes_longer};
 use crate::neighbours::Fight;
 use crate::sector::{PART_OF_A_TRENCH, Sector};
 use crate::tank::{Model, STAYS_ENGAGED};
@@ -121,7 +121,7 @@ impl Battle {
         if self.count(crew) == 0 {
             return;
         }
-        match self.tank_ahead_of_the_gun(sight(now)) {
+        match self.tank_ahead_of_the_gun(self.sight(now).of(FURTHEST_SHELL)) {
             Some(target) if gun.armor_piercing > 0 => self.pierces_armor(target, now, random),
             None if gun.high_explosive > 0 => self.shells_men_with_the_gun(now, random),
             _ => {}
@@ -165,7 +165,7 @@ impl Battle {
     }
 
     fn shells_men_with_the_gun(&mut self, now: u64, random: &mut SeededRandom) {
-        let within = TOO_CLOSE..=sight(now);
+        let within = TOO_CLOSE..=self.sight(now).of(FURTHEST_SHELL);
         let Some(at) = self.nearest_soft_target(TankGun::SPOT, false, within) else {
             return;
         };
@@ -302,7 +302,7 @@ impl Sector {
             if is_busy || !gun.can_fire(now) {
                 continue;
             }
-            match self.tanks_for_a_gun(at, sight(now)) {
+            match self.tanks_for_a_gun(at, self.shells_see()) {
                 Some(target) if gun.armor_piercing > 0 => {
                     self.tank_guns[index].1.armor_piercing -= 1;
                     self.tank_guns[index].1.fires(now);
@@ -550,14 +550,15 @@ mod tests {
                 !man.fallen && !man.by_hand && man.spot.distance(TankGun::SPOT) <= CREWED_WITHIN
             };
             let can_fire = !gun.lost && gun.ready_at <= now && before.fighters.iter().any(works);
+            let sees = before.sight(now).of(FURTHEST_SHELL);
             let is_target = |(model, is_here, away, state): &&(Model, bool, f32, TankState)| {
                 let runs = !is_here || *state != TankState::Destroyed;
-                *model != Model::Vickers && runs && (0.25..=sight(now)).contains(away)
+                *model != Model::Vickers && runs && (0.25..=sees).contains(away)
             };
             let nearest = tanks.iter().filter(is_target).map(|it| it.2).min_by(f32::total_cmp);
             let is_clear = |men: &f32| {
                 let is_close = |man: &Fighter| !man.fallen && man.spot.distance(ahead(*men)) < TOO_CLOSE;
-                (TOO_CLOSE..=sight(now)).contains(men) && !before.fighters.iter().any(is_close)
+                (TOO_CLOSE..=sees).contains(men) && !before.fighters.iter().any(is_close)
             };
             let shelled = men.filter(|men| nearest.is_none() && is_clear(men));
             let after = battle.works.tank_gun.unwrap();
@@ -706,7 +707,8 @@ mod tests {
             let has_a_crew = men > 0 && !flees && crew_away < PART_OF_A_TRENCH;
             let fires = has_a_crew && !gun.lost && gun.ready_at <= now && !((by_hand || is_watched) && fights.is_some());
             let left = |sector: &Sector| sector.army.groups.iter().map(|group| (group.men, group.tanks)).collect::<Vec<_>>();
-            let is_in_sight = |away: f32| away <= sight(now);
+            let sees = sector.shells_see();
+            let is_in_sight = |away: f32| away <= sees;
             let is_met = |group: &usize| (by_hand || is_watched) && fights == Some(*group);
             let nearest = |wanted: &dyn Fn(usize) -> bool| {
                 let all = (0..groups.len()).filter(|group| wanted(*group) && is_in_sight(groups[*group].2) && !is_met(group));

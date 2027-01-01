@@ -9,7 +9,6 @@ use crate::battle::{
     STORMS_WITHIN, Shot, TIRES_FROM, TRENCH_WINS, Weapon, pace,
 };
 use crate::footwork::{FASTEST, March, gets_down, own};
-use crate::heavy_fire::sight;
 use crate::jobs::Craft;
 use crate::morale::Morale;
 use crate::neighbours::{self, Fight, Harm};
@@ -624,7 +623,7 @@ impl Front {
         };
         // Tanks shoot at whoever fights man by man, and only real ones can hit him or be hit by him.
         let shoots_there = matches!(who, Who::Tanks(..))
-            && self.fights_close_to(formation.at, sight(self.sector.steps()));
+            && self.fights_close_to(formation.at, self.sector.shells_see());
         (shoots_there || self.away_from_the_player(&formation) <= within).then_some(formation)
     }
 
