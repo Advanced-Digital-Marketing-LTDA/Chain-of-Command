@@ -3401,18 +3401,22 @@ mod tests {
            /// loss of the next one.
            #[test]
            fn every_lost_train_has_a_cause(
-               seed: u64, whose in prop::sample::select(vec![Side::Finns, Side::Soviets]),
-               places in vec((0.0..200_000.0_f32, 0.0..200_000.0_f32), 1..4),
+               seed: u64, whose in prop::sample::select(vec![Side::Finns, Side::Soviets]), trains in 1..4_usize,
+               (east, north) in (0.0..200_000.0_f32, 0.0..200_000.0_f32), cut in prop::option::of(Just(crate::Cut::Shells)),
            ) {
                let mut sector = Sector::new(seed);
-               for (east, north) in &places {
-                   sector.a_train_is_missed(whose, Point { east: *east, north: *north });
+               let at = Point { east, north };
+               if let Some(by) = cut {
+                   sector.line_is_cut(whose, crate::LineCut { at: at.into(), by, since: 0, mended_at: None });
                }
-               let is_lost = |it: &What| matches!(it, What::TrainIsLost(..));
-               let lost: Vec<_> = sector.trace.all().filter(|(_, it)| is_lost(&it.what)).collect();
-               prop_assert_eq!(lost.len(), places.len());
-               prop_assert!(lost.iter().all(|(_, it)| !it.causes.is_empty()));
-               prop_assert!(!crate::expected::unexpected(&sector.trace).any(|(_, it)| is_lost(&it.what)));
+               for _ in 0..trains {
+                   sector.train_is_lost(whose, at, Goods::default(), 0);
+               }
+               let lost = |it: &What| matches!(it, What::TrainIsLost(..));
+               let all: Vec<_> = sector.trace.all().filter(|(_, it)| lost(&it.what)).collect();
+               prop_assert_eq!(all.len(), trains);
+               prop_assert!(all.iter().all(|(_, it)| !it.causes.is_empty()));
+               prop_assert!(!crate::expected::unexpected(&sector.trace).any(|(_, it)| lost(&it.what)));
            }
 
            #[test]

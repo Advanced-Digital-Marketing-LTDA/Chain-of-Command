@@ -1101,11 +1101,14 @@ impl Sector {
 
     pub(crate) fn a_train_is_missed(&mut self, side: Side, at: Point) {
         let staff = Self::staff_of(side);
-        let mut because = self.trace.why(Thing::Railway(staff));
-        if because.is_empty() {
-            // It was hit or taken on another way than the one that they know of.
-            because = self.trace.why(Thing::Day);
-        }
+        let railway = Thing::Railway(staff);
+        // While the railway works here, it was lost far away, on a day like this one.
+        let thing = if self.trace.has(railway) {
+            railway
+        } else {
+            Thing::Day
+        };
+        let because = self.trace.why(thing);
         let id = self.happens(staff, What::TrainIsLost(side, at.into()), because);
         self.trace.is_also_because(Thing::Railway(staff), id);
     }

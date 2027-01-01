@@ -4,7 +4,7 @@ What should lead to what, and whether it has in 37 battles. The "times" say how 
 
 This file is written by `cargo test --release -p simulation --test expected -- --ignored`.
 
-## Without effect: 125
+## Without effect: 129
 
 The cause happened, but nothing came of it.
 
@@ -16,8 +16,12 @@ The cause happened, but nothing came of it.
 | Branch General: reads a Report | Company: no truck gets through | 0 of 87989 |
 | Branch General: its railway is cut | Branch General: a train is lost | 0 of 1 |
 | Branch General: its railway is cut | Branch General: the supplies come somewhere else | 0 of 1 |
-| Branch General: a day begins | Branch General: a train is lost on another way | 0 of 191 |
-| Branch General: a day begins | Soviet commander: a train is lost on another way | 0 of 191 |
+| Branch General: a day begins | Branch General: a train is lost far away | 0 of 191 |
+| Branch General: a day begins | Soviet commander: a train is lost far away | 0 of 191 |
+| Branch General: the day ends | Branch General: a train is lost far away | 0 of 178 |
+| Branch General: the day ends | Soviet commander: a train is lost far away | 0 of 178 |
+| Branch General: the day ends | Branch General: loses the depot of another division | 0 of 178 |
+| Branch General: the day ends | Soviet commander: loses the depot of another division | 0 of 178 |
 | Branch General: the day ends | Branch General: the supplies come to a closer station | 0 of 178 |
 | Branch General: the day ends | Soviet commander: the supplies come to a closer station | 0 of 178 |
 | Branch General: the day ends | Branch General: the depots are filled at midnight | 0 of 178 |
