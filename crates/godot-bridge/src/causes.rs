@@ -164,6 +164,8 @@ fn matter(what: What) -> &'static str {
         | What::DigsATrench(_)
         | What::HousesBurn(_)
         | What::AircraftBomb(..)
+        | What::AircraftDropSupplies(..)
+        | What::FallForAFalseMark(..)
         | What::ShootsDownAircraft(_)
         | What::TakesPoint(..)
         | What::NeighboursTakePoint(..) => "fights",
@@ -518,6 +520,12 @@ fn words(sector: &Sector, what: What) -> String {
             }
         ),
         What::AircraftBomb(side, _) => format!("{} aircraft drop bombs {{place}}", whose(side)),
+        What::AircraftDropSupplies(side, _) => {
+            format!("{} aircraft drop supplies {{place}}", whose(side))
+        }
+        What::FallForAFalseMark(side, _) => {
+            format!("{} aircraft fall for a false mark {{place}}", whose(side))
+        }
         What::AircraftSpot(side, _) => format!("{} aircraft see enemies {{place}}", whose(side)),
         What::AirfieldIsBombed {
             side: whose,
@@ -769,6 +777,7 @@ fn aircraft(mission: AirMission) -> &'static str {
         AirMission::Patrol => "fighters on patrol",
         AirMission::Interception => "fighters against bombers",
         AirMission::Reconnaissance => "reconnaissance aircraft",
+        AirMission::SupplyDrop => "aircraft with supplies",
     }
 }
 
@@ -798,6 +807,8 @@ fn place(what: What) -> Option<Place> {
         | What::AsksForAircraft(_, place)
         | What::AircraftAreSent(_, place)
         | What::AircraftBomb(_, place)
+        | What::AircraftDropSupplies(_, place)
+        | What::FallForAFalseMark(_, place)
         | What::AirfieldIsBombed { at: place, .. }
         | What::AirfieldIsRepaired(place)
         | What::MovesGuns(_, place)

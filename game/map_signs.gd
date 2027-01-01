@@ -43,7 +43,15 @@ const SCOUT: PackedVector2Array = [
 	Vector2(1, 8), Vector2(5, 8), Vector2(5, 11), Vector2(-5, 11), Vector2(-5, 8), Vector2(-1, 8), Vector2(-1.5, -1),
 	Vector2(-15, -1), Vector2(-15, -5), Vector2(-1.5, -5),
 ]
-const AIRCRAFT: Dictionary[String, PackedVector2Array] = {"bombers": BOMBER, "fighters": FIGHTER, "scouts": SCOUT}
+## The widest of them all, with four engines and a thick body.
+const TRANSPORT: PackedVector2Array = [
+	Vector2(-2.5, -11), Vector2(2.5, -11), Vector2(3, -4), Vector2(6, -4), Vector2(6, -7), Vector2(8, -7), Vector2(8, -4),
+	Vector2(12, -3), Vector2(12, -6), Vector2(14, -6), Vector2(14, -3), Vector2(20, -2), Vector2(20, 2), Vector2(3, 3),
+	Vector2(2, 9), Vector2(8, 10), Vector2(8, 13), Vector2(-8, 13), Vector2(-8, 10), Vector2(-2, 9), Vector2(-3, 3),
+	Vector2(-20, 2), Vector2(-20, -2), Vector2(-14, -3), Vector2(-14, -6), Vector2(-12, -6), Vector2(-12, -3),
+	Vector2(-8, -4), Vector2(-8, -7), Vector2(-6, -7), Vector2(-6, -4), Vector2(-3, -4),
+]
+const AIRCRAFT: Dictionary[String, PackedVector2Array] = {"bombers": BOMBER, "fighters": FIGHTER, "scouts": SCOUT, "transports": TRANSPORT}
 
 
 ## Whether a sign at this spot can be seen. Far outside of a map, its corners are too close together for the
@@ -60,7 +68,7 @@ static func _shape(on: Control, at: Vector2, corners: PackedVector2Array, fill: 
 	on.draw_colored_polygon(its, fill)
 
 
-## The aircraft of an Air Mission, with what they do beside them: bombs, a gunsight or an eye.
+## The aircraft of an Air Mission, with what they do beside them: bombs, a gunsight an eye or a crate on a parachute.
 static func aircraft(on: Control, at: Vector2, mission: String, fill := FINNISH) -> void:
 	if not _is_near(on, at):
 		return
@@ -74,6 +82,11 @@ static func aircraft(on: Control, at: Vector2, mission: String, fill := FINNISH)
 			for aside: float in [-2.8, 2.8]:
 				on.draw_circle(badge + Vector2(aside, 1.5), 2.0, fill)
 				on.draw_rect(Rect2(badge + Vector2(aside - 1.5, -4.5), Vector2(3.0, 5.0)), fill)
+		"transports":
+			on.draw_arc(badge + Vector2(0.0, -0.5), 5.0, PI, TAU, 12, fill, 1.5, true)
+			for aside: float in [-5.0, 5.0]:
+				on.draw_line(badge + Vector2(aside, -0.5), badge + Vector2(0.0, 4.0), fill, 1.0)
+			on.draw_rect(Rect2(badge + Vector2(-2.0, 2.0), Vector2(4.0, 4.0)), fill)
 		"fighters":
 			on.draw_arc(badge, 3.5, 0.0, TAU, 16, fill, 1.5, true)
 			for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:

@@ -139,9 +139,10 @@ const AIR_MISSIONS: Dictionary[String, String] = {
 	"air_patrol": "Fighter patrol",
 	"interception": "Interception",
 	"reconnaissance": "Reconnaissance",
+	"supply_drop": "Supply drop",
 }
 ## What a division can ask its corps for.
-const ASKED_FOR: Array[String] = ["close_support", "air_patrol", "reconnaissance"]
+const ASKED_FOR: Array[String] = ["close_support", "air_patrol", "reconnaissance", "supply_drop"]
 ## Why it sends nobody.
 const NO_AIRCRAFT: Dictionary[String, String] = {
 	"weather": "the weather there is too bad",
@@ -156,6 +157,7 @@ const AIRCRAFT: Dictionary[String, String] = {
 	"bombers": "bomber",
 	"fighters": "fighter",
 	"scouts": "aircraft",
+	"transports": "transport",
 }
 ## The aircraft that fly each Air Mission.
 const FLOWN_BY: Dictionary[String, String] = {
@@ -165,6 +167,7 @@ const FLOWN_BY: Dictionary[String, String] = {
 	"air_patrol": "fighters",
 	"interception": "fighters",
 	"reconnaissance": "scouts",
+	"supply_drop": "transports",
 }
 ## What aircraft do if the weather is bad when they should fly.
 const IN_BAD_WEATHER: Dictionary[String, String] = {
@@ -439,7 +442,8 @@ static func air_outlook(mission: String, outlook: Dictionary) -> String:
 			less.append("the dark takes half")
 		if outlook.clear < 0.995:
 			less.append("clouds and poor sight take %s" % percent(1.0 - outlook.clear))
-		lines.append("Chance to %s: %s of a clear day's%s." % ["hit" if bombs else "find anyone", percent(outlook.chance), ", because " + " and ".join(less) if less else ""])
+		if FLOWN_BY[mission] != "transports":
+			lines.append("Chance to %s: %s of a clear day's%s." % ["hit" if bombs else "find anyone", percent(outlook.chance), ", because " + " and ".join(less) if less else ""])
 	return "\n".join(lines)
 
 
@@ -475,6 +479,10 @@ static func air_report(report: Dictionary) -> String:
 	var lines: Array[String] = []
 	if FLOWN_BY[report.mission] == "bombers":
 		lines.append(_bombs_did(told))
+	if told.dropped >= 1.0:
+		lines.append("They dropped %s of supplies. %s reached our men and %s fell to the enemy." % [_weight(told.dropped), _weight(told.reached), _weight(told.taken)])
+	elif report.mission == "supply_drop":
+		lines.append("They dropped nothing.")
 	if told.has_fought:
 		lines.append("They met Soviet aircraft and shot down %s." % (str(told.shot_down) if told.shot_down else "none"))
 	elif FLOWN_BY[report.mission] == "fighters":
@@ -487,7 +495,7 @@ static func air_report(report: Dictionary) -> String:
 	var lost: int = report.sent - report.came_back
 	if report.escort_sent:
 		var escort: int = report.escort_sent - report.escort_came_back
-		lines.append("%d of %d bombers and %d of %d fighters shot down." % [lost, report.sent, escort, report.escort_sent] if lost + escort else "All came back.")
+		lines.append("%s and %d of %d fighters shot down." % ["%d of %s" % [lost, count_aircraft(FLOWN_BY[report.mission], report.sent)], escort, report.escort_sent] if lost + escort else "All came back.")
 	else:
 		lines.append("%d of %d shot down." % [lost, report.sent] if lost else "All came back.")
 	return " ".join(lines)

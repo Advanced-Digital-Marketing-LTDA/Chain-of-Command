@@ -217,7 +217,11 @@ func _check_the_aircraft() -> void:
 		check("|".join(row) in "|".join(told), "the %s are counted" % fleet.aircraft)
 	await _check_the_flying_weather()
 	for mission: String in AirDesk.KEYS:
-		var its: Dictionary = air.fleets.filter(func(fleet: Dictionary) -> bool: return fleet.aircraft == WarText.FLOWN_BY[mission])[0]
+		var there: Array = air.fleets.filter(func(fleet: Dictionary) -> bool: return fleet.aircraft == WarText.FLOWN_BY[mission])
+		check(_screen._air.buttons[mission].visible == not there.is_empty(), "only aircraft that the side has are offered")
+		if there.is_empty():
+			continue
+		var its: Dictionary = there[0]
 		check(_screen._air.buttons[mission].disabled == (its.left == 0), "only aircraft that are left are sent")
 		if its.left > 0:
 			await _check_a_plan(mission)
@@ -366,7 +370,7 @@ func _any_report() -> Dictionary:
 	var numbers := range(2, 99)
 	numbers.shuffle()
 	var toll := func() -> Dictionary: return {"men": numbers.pop_back(), "trucks": numbers.pop_back(), "goods": float(numbers.pop_back()), "cuts": numbers.pop_back(), "aircraft": numbers.pop_back(), "craters": numbers.pop_back()}
-	var told := {"finns": toll.call(), "soviets": toll.call(), "burns": randf() < 0.5, "places": numbers.pop_back(), "men": numbers.pop_back(), "tanks": numbers.pop_back(), "has_fought": true, "shot_down": numbers.pop_back()}
+	var told := {"finns": toll.call(), "soviets": toll.call(), "burns": randf() < 0.5, "places": numbers.pop_back(), "men": numbers.pop_back(), "tanks": numbers.pop_back(), "has_fought": true, "shot_down": numbers.pop_back(), "dropped": float(numbers.pop_back()), "reached": float(numbers.pop_back()), "taken": float(numbers.pop_back())}
 	var sent: int = randi_range(1, 4)
 	return {"mission": WarText.AIR_MISSIONS.keys().pick_random(), "sent": sent, "came_back": randi_range(0, sent), "escort_sent": 0, "escort_came_back": 0, "told": told}
 
@@ -378,6 +382,7 @@ func _check_a_report(report: Dictionary) -> void:
 	var numbers: Array = [told.men, told.tanks, told.places, told.shot_down]
 	if WarText.FLOWN_BY[report.mission] == "bombers":
 		numbers += told.finns.values() + told.soviets.values()
+	numbers += [told.dropped, told.reached, told.taken]
 	var words := RegEx.create_from_string("\\d+").search_all(text).map(func(found: RegExMatch) -> int: return int(found.get_string()))
 	var reads_all := numbers.all(func(number: float) -> bool: return int(number) in words)
 	check(reads_all if report.came_back else words.is_empty(), "the report of the %s says what is known" % report.mission)

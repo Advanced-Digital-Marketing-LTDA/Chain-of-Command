@@ -4,7 +4,7 @@ extends RefCounted
 ## which Air Mission now.
 
 ## What is counted for each kind, by its title.
-const KINDS: Dictionary[String, String] = {"bombers": "Bombers", "fighters": "Fighters", "scouts": "Recon"}
+const KINDS: Dictionary[String, String] = {"bombers": "Bombers", "fighters": "Fighters", "scouts": "Recon", "transports": "Transports"}
 const COUNTS: Dictionary[String, String] = {"Left": "left", "In the air": "in_the_air", "Planned": "planned", "Flights left": "can_fly", "Lost": "lost"}
 
 var _tab: VBoxContainer

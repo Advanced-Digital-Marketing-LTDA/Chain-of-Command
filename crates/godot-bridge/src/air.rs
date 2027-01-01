@@ -27,6 +27,7 @@ pub(crate) fn mission_name(mission: AirMission) -> &'static str {
         AirMission::Patrol => "air_patrol",
         AirMission::Interception => "interception",
         AirMission::Reconnaissance => "reconnaissance",
+        AirMission::SupplyDrop => "supply_drop",
     }
 }
 
@@ -35,6 +36,7 @@ pub(crate) fn aircraft_name(aircraft: Aircraft) -> &'static str {
         Aircraft::Bombers => "bombers",
         Aircraft::Fighters => "fighters",
         Aircraft::Scouts => "scouts",
+        Aircraft::Transports => "transports",
     }
 }
 
@@ -110,6 +112,7 @@ fn describe_told(told: &CrewsTell) -> VarDictionary {
         burns,
         destroyed,
         seen,
+        dropped,
     } = &told.deeds;
     let mut all = vdict! {
         "finns" => &describe_toll(finns),
@@ -120,6 +123,9 @@ fn describe_told(told: &CrewsTell) -> VarDictionary {
         "tanks" => count(seen.iter().map(|it| it.tanks).sum()),
         "has_fought" => told.has_fought,
         "shot_down" => count(told.shot_down),
+        "dropped" => dropped.all(),
+        "reached" => dropped.reached,
+        "taken" => dropped.taken,
     };
     if let Some(destroyed) = *destroyed {
         all.set("destroyed", destroyed);
@@ -174,6 +180,7 @@ impl WarSession {
         };
         AirMission::FOR_DIVISIONS
             .into_iter()
+            .filter(|it| it.aircraft().is_there())
             .map(describe)
             .collect()
     }
@@ -591,7 +598,7 @@ impl WarSession {
         let Some(others) = self.session.front().other_sectors() else {
             return Array::new();
         };
-        let all = Aircraft::ALL.into_iter();
+        let all = Aircraft::ALL.into_iter().filter(|it| it.is_there());
         all.map(|it| describe_fleet(it, others.fleet(corps, it)))
             .collect()
     }

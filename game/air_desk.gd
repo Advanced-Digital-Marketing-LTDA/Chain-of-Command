@@ -4,7 +4,7 @@ extends RefCounted
 ## for some and where all of them are. The bar below the map sends them.
 
 ## The buttons of each Air Mission, by their key.
-const KEYS: Dictionary[String, String] = {"interdiction": "T", "airfield_attack": "F", "close_support": "G", "air_patrol": "V", "interception": "I", "reconnaissance": "L"}
+const KEYS: Dictionary[String, String] = {"interdiction": "T", "airfield_attack": "F", "close_support": "G", "air_patrol": "V", "interception": "I", "reconnaissance": "L", "supply_drop": "S"}
 const PROMPTS: Dictionary[String, String] = {
 	"interdiction": "Click what the bombers should destroy behind the front: a depot, a station, a railway or a town. Esc cancels.",
 	"airfield_attack": "Click the Soviet airfield that the bombers should attack. Esc cancels.",
@@ -12,6 +12,7 @@ const PROMPTS: Dictionary[String, String] = {
 	"air_patrol": "Click where the fighters should wait in the air for Soviet aircraft. Esc cancels.",
 	"interception": "Click what the fighters should guard. They wait on the ground until Soviet bombers come. Esc cancels.",
 	"reconnaissance": "Click where an aircraft should look for the enemy. Esc cancels.",
+	"supply_drop": "Click the men who are cut off and need supplies. Esc cancels.",
 }
 const AUTOMATE := "Automate air missions"
 
@@ -181,7 +182,13 @@ func _show_the_fleets(fleets: Array) -> void:
 	_clear(_fleets)
 	_fleets.add_child(AirOverview.make_a_table(fleets))
 	for mission in buttons:
-		var its: Dictionary = fleets.filter(func(fleet: Dictionary) -> bool: return fleet.aircraft == WarText.FLOWN_BY[mission])[0]
+		var there := fleets.filter(func(fleet: Dictionary) -> bool: return fleet.aircraft == WarText.FLOWN_BY[mission])
+		# A side that never had such aircraft in this War can't send any.
+		buttons[mission].visible = not there.is_empty()
+		buttons[mission].disabled = there.is_empty()
+		if there.is_empty():
+			continue
+		var its: Dictionary = there[0]
 		buttons[mission].text = WarText.aircraft_left(mission, its)
 		# Whoever has flown today can still be planned for another day.
 		buttons[mission].disabled = its.left == 0

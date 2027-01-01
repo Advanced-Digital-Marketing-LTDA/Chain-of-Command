@@ -27,8 +27,9 @@ const AUTOMATE_REPAIRS := "Automate repairs"
 const STRIKE := "close_support"
 const FIGHTERS := "air_patrol"
 const SCOUTS := "reconnaissance"
+const SUPPLIES := "supply_drop"
 ## What the whole division does at a place, and not a unit of it.
-const FOR_THE_DIVISION: Array[String] = [GUNS, FORT, BURN, BUNKER, MEND, STRIKE, FIGHTERS, SCOUTS]
+const FOR_THE_DIVISION: Array[String] = [GUNS, FORT, BURN, BUNKER, MEND, STRIKE, FIGHTERS, SCOUTS, SUPPLIES]
 ## Squads in a platoon that hasn't been sent any more.
 const SQUADS := 4
 ## The buttons for companies and platoons. No group has more of either.
@@ -52,6 +53,7 @@ const PROMPTS: Dictionary[String, String] = {
 	STRIKE: "Choose the troops that the bombers should hit. Their bombs fall up to 300 m from there and hit anyone. Click, or use the arrow keys and Enter. Esc cancels.",
 	FIGHTERS: "Choose where the fighters should wait for Soviet aircraft. Click, or use the arrow keys and Enter. Esc cancels.",
 	SCOUTS: "Choose where an aircraft should look for the enemy. Click, or use the arrow keys and Enter. Esc cancels.",
+	SUPPLIES: "Choose the men who are cut off and need supplies. Click, or use the arrow keys and Enter. Esc cancels.",
 }
 ## Why nothing can be done at the place that was picked.
 const NOT_THERE: Dictionary[String, String] = {
@@ -207,7 +209,8 @@ func _build_support(bottom: VBoxContainer) -> void:
 	_add_place_button(row, GUNS, "", "G")
 	_add_place_button(row, FORT, "", "F")
 	for mission: String in WarText.ASKED_FOR:
-		_add_place_button(row, mission, WarText.AIR_MISSIONS[mission], {STRIKE: "T", FIGHTERS: "V", SCOUTS: "L"}[mission])
+		_add_place_button(row, mission, WarText.AIR_MISSIONS[mission], {STRIKE: "T", FIGHTERS: "V", SCOUTS: "L", SUPPLIES: "S"}[mission])
+		_place_buttons[mission].hide()
 	_add_place_button(row, BURN, "Burn a village", "B")
 	_add_place_button(row, BUNKER, "Build a bunker", "K")
 	_add_place_button(row, MEND, "Repair", "M")
@@ -664,6 +667,7 @@ func _show_the_defenses() -> void:
 ## Each kind can be asked for once a day.
 func _offer_aircraft(fleet: Dictionary) -> void:
 	var button := _place_buttons[fleet.mission]
+	button.show()
 	button.text = WarText.aircraft_left(fleet.mission, fleet)
 	button.disabled = not fleet.can_be_asked_for or not WarText.can_set_out(fleet)
 	if fleet.is_asked_for:
@@ -941,7 +945,7 @@ func _pick(place: Vector2i) -> void:
 			_war.ask_a_fort(place)
 		BURN:
 			_war.burn(place)
-		STRIKE, FIGHTERS, SCOUTS:
+		STRIKE, FIGHTERS, SCOUTS, SUPPLIES:
 			_war.ask_for_aircraft(_picking, place, _waits.button_pressed)
 		BUNKER:
 			_is_not_there = not _war.can_build_a_bunker_at(place)

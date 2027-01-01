@@ -14,6 +14,7 @@ const SIGNS: Array[Array] = [
 	["Our reconnaissance", "reconnaissance", MapSigns.FINNISH],
 	["Soviet bombers", "interdiction", MapSigns.SOVIET],
 	["Soviet fighters", "air_patrol", MapSigns.SOVIET],
+	["Soviet supply aircraft", "supply_drop", MapSigns.SOVIET],
 ]
 
 var _flights: Array[Dictionary] = []

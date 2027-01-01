@@ -751,6 +751,8 @@ func _press_as_corps_general(key: Key) -> void:
 			_corps.press_for_aircraft("interception")
 		KEY_L:
 			_corps.press_for_aircraft("reconnaissance")
+		KEY_S:
+			_corps.press_for_aircraft("supply_drop")
 		KEY_U:
 			AirDesk.automate(war)
 		KEY_ESCAPE:
@@ -803,6 +805,8 @@ func _press_as_general(key: Key) -> void:
 			_general.press(GeneralScreen.FIGHTERS)
 		KEY_L:
 			_general.press(GeneralScreen.SCOUTS)
+		KEY_S:
+			_general.press(GeneralScreen.SUPPLIES)
 		KEY_R:
 			_general.press_for_relief()
 		KEY_U when WarText.is_the_isthmus:
