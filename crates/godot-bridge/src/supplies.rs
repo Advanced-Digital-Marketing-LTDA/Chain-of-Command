@@ -2,11 +2,12 @@
 
 use godot::prelude::*;
 use simulation::{
-    Good, Goods, Place, Point, Priority, Sector, SectorCommand, Side, Site, UnitBattle,
+    Cut, Good, Goods, Place, Point, Priority, RailNews, Railways, Sector, SectorCommand, Side,
+    Site, UnitBattle, WholeFront,
 };
 
 use crate::land::{drawn, facing, point_under};
-use crate::map::vector;
+use crate::map::{place, vector};
 use crate::{WarSession, buffer, by_name, count, side_name, whole};
 
 /// A truck further than this from where one was a moment ago is another one.
@@ -105,8 +106,93 @@ fn numbers(all: &[usize]) -> PackedInt32Array {
     all.iter().map(|number| count(*number)).collect()
 }
 
+fn cut_name(by: Cut) -> &'static str {
+    match by {
+        Cut::Shells => "shells",
+        Cut::Raiders => "raiders",
+        Cut::Retreat => "retreat",
+        Cut::Taken => "taken",
+    }
+}
+
+impl WarSession {
+    /// Only the whole front has railways.
+    fn railways(&self) -> Option<&Railways> {
+        self.session
+            .front()
+            .other_sectors()
+            .map(WholeFront::railways)
+    }
+
+    /// What a Supply Report says of the trains. `cut` is empty while they get through.
+    fn rail_news(&self, news: &RailNews) -> VarDictionary {
+        let mut cut = VarDictionary::new();
+        if let Some(line) = news.cut {
+            cut = vdict! {
+                "at" => vector(line.at),
+                "by" => cut_name(line.by),
+                "since" => self.time_at(line.since),
+            };
+            if let Some(mended_at) = line.mended_at {
+                cut.set("mended_at", self.time_at(mended_at));
+            }
+        }
+        vdict! {
+            "came" => count(news.came),
+            "lost" => count(news.lost),
+            "goods_lost" => &weights(news.goods_lost),
+            "men_lost" => count(news.men_lost),
+            "on_the_way" => &weights(news.on_the_way),
+            "men_on_the_way" => count(news.men_on_the_way),
+            "waiting" => count(news.waiting),
+            "is_full" => news.is_full,
+            "cut" => &cut,
+        }
+    }
+}
+
 #[godot_api(secondary)]
 impl WarSession {
+    /// What the Finns know of their railways: where `trains` are and where those stand that wait before a cut,
+    /// where repair `crews` are at work or on their way to it, and the `cuts` with what cut each.
+    #[func]
+    fn railway_map(&self) -> VarDictionary {
+        let Some(railways) = self.railways() else {
+            return VarDictionary::new();
+        };
+        let all = |places: &mut dyn Iterator<Item = Point>| -> Array<Vector2i> {
+            places.map(|at| vector(at.into())).collect()
+        };
+        let trains = |waits: bool| {
+            let its = railways.trains(Side::Finns).filter(move |it| it.1 == waits);
+            all(&mut its.map(|(at, _)| at))
+        };
+        let crews = railways.crews(Side::Finns).filter(|(_, works)| *works);
+        let cuts = || railways.cuts(Side::Finns);
+        let by: PackedStringArray = cuts().map(|(_, by)| GString::from(cut_name(by))).collect();
+        vdict! {
+            "trains" => &trains(false),
+            "waiting" => &trains(true),
+            "crews" => &all(&mut crews.map(|(at, _)| at)),
+            "cuts" => &all(&mut cuts().map(|(at, _)| at)),
+            "cut_by" => &by,
+        }
+    }
+
+    /// Has the repair crews mend the cut closest to this place first.
+    #[func]
+    fn mend_first(&mut self, at: Vector2i) {
+        self.session
+            .command_sector(SectorCommand::MendFirst(place(at)));
+    }
+
+    /// Whether anything that the Finns hold is cut close enough to this place.
+    #[func]
+    fn can_mend_at(&self, at: Vector2i) -> bool {
+        self.railways()
+            .is_some_and(|railways| railways.is_cut_near(Side::Finns, place(at)))
+    }
+
     /// The newest Supply Report, or nothing before the first one. Goods are in kg by name, companies are
     /// numbers in `units()`, and roads are numbers from 0 to 3. `short` has the names of what each company runs
     /// short of.
@@ -137,6 +223,7 @@ impl WarSession {
             "cut_off" => &numbers(&report.cut_off),
             "full_roads" => &numbers(&report.full_roads),
             "cut_roads" => &numbers(&report.cut_roads),
+            "rail" => &self.rail_news(&report.rail),
         }
     }
 

@@ -360,9 +360,20 @@ static func supply(points: Dictionary) -> String:
 	]
 
 
+## Who cut a railway, as the Supply Report says it.
+const CUT_BY: Dictionary[String, String] = {
+	"shells": "Shells hit the track.",
+	"raiders": "Soviets blew up the track.",
+	"retreat": "It was blown up when men went back there.",
+	"taken": "The Soviets hold a station on it.",
+}
+
+
 ## The newest Supply Report, one fact a line.
 static func supply_report(report: Dictionary) -> String:
-	var lines: PackedStringArray = ["Arrived: %s." % _load(report.came, report.men_came)]
+	var lines: PackedStringArray = ["Brought by our trucks: %s." % _load(report.came, report.men_came)]
+	if is_the_isthmus:
+		lines.append_array(_railway(report.rail))
 	if report.trucks_lost:
 		lines.append("Lost on the way: %s, with %s." % [_trucks(report.trucks_lost), _load(report.lost, report.men_lost)])
 	lines.append("At the depots: %s. We have %s." % [_load(report.depots, report.men_waiting), _trucks(report.trucks)])
@@ -371,10 +382,30 @@ static func supply_report(report: Dictionary) -> String:
 	for unit: int in report.cut_off:
 		lines.append("No truck can reach the %s." % units[unit])
 	for number: int in report.cut_roads:
-		lines.append("Soviets on %s." % road(number))
+		lines.append("No way through on %s." % road(number))
 	for number: int in report.full_roads:
 		lines.append("Too much traffic on %s." % road(number))
 	return "\n".join(lines)
+
+
+## What the trains of a division have brought, and what keeps the others.
+static func _railway(rail: Dictionary) -> PackedStringArray:
+	var lines: PackedStringArray = ["Trains that came: %d." % rail.came]
+	if rail.lost:
+		lines.append("Trains that were lost: %d, with %s." % [rail.lost, _load(rail.goods_lost, rail.men_lost)])
+	if rail.on_the_way or rail.men_on_the_way:
+		lines.append("On the way by rail: %s." % _load(rail.on_the_way, rail.men_on_the_way))
+	if rail.cut:
+		lines.append("The railway was cut %s at %s. %s" % [where(rail.cut.at), clock(rail.cut.since), CUT_BY[rail.cut.by]])
+		if "mended_at" in rail.cut:
+			lines.append("A repair crew should be done by %s." % clock(rail.cut.mended_at))
+		else:
+			lines.append("No repair crew can get to it yet.")
+	if rail.waiting:
+		lines.append("Trains that wait before the cut: %d." % rail.waiting)
+	if rail.is_full:
+		lines.append("The railway is full, and some of our supplies wait for room on it.")
+	return lines
 
 
 ## Names of goods in a row, such as "food and fuel".

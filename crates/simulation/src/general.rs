@@ -398,6 +398,29 @@ impl General {
                 sector.command(SectorCommand::Order { unit, task });
             }
         }
+        self.goes_for_their_supplies(sector, &sent);
+    }
+
+    /// One more Patrol goes to the closest road or railway behind the enemy, and cuts it if nobody is there.
+    fn goes_for_their_supplies(&self, sector: &mut Sector, sent: &[bool]) {
+        let now = sector.steps();
+        let fit = |unit: usize| {
+            let company = &sector.units()[unit];
+            let can = !sent[unit] && !company.is_covering() && !company.is_manual;
+            (can && company.told_strength(now).0 >= FIT_TO_HELP)
+                .then(|| middle(&company.believed_at(now)))?
+        };
+        let from = (0..sent.len()).filter_map(|unit| Some((unit, fit(unit)?)));
+        let ways = from.filter_map(|(unit, from)| {
+            Some((unit, from, sector.supply_way_near(from.into(), RAIDS_FROM)?))
+        });
+        let closest = ways
+            .min_by(|(_, a, to), (_, b, other)| distance(*a, *to).total_cmp(&distance(*b, *other)));
+        if let Some((unit, _, place)) = closest {
+            let task = Task::Patrol(place);
+            sector.trace.acts_on(sector.trace.why(Thing::Day));
+            sector.command(SectorCommand::Order { unit, task });
+        }
     }
 
     fn shells(&self, sector: &mut Sector, seen: Sighting) {
@@ -563,6 +586,8 @@ fn distance(a: Place, b: Place) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
     use crate::{Land, Reason};
 
@@ -878,6 +903,45 @@ mod tests {
             {
                 assert_eq!(general.posts[unit], Some(*post), "{unit}");
             }
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+
+        /// With nobody else to raid, one Patrol goes for the supplies of the enemy, if a company is close
+        /// enough to their roads or railways. Without other Sectors, nobody does.
+        #[test]
+        fn a_company_goes_for_the_closest_supplies_of_the_enemy(
+            seed: u64, land in any::<prop::sample::Index>(), is_alone: bool,
+        ) {
+            let lands = Land::isthmus();
+            let mut sector = Sector::at(lands[land.index(lands.len())], seed);
+            if is_alone {
+                sector.roll.above.clear();
+            }
+            prop_assert_eq!(sector.has_generals_above(), !is_alone);
+            let mut general = good_general(&mut sector);
+            general.seen.clear();
+            let companies = sector.units().iter().filter(|it| !it.is_covering());
+            let companies = companies.filter_map(|it| middle(&it.believed_at(0)));
+            let ways = companies.filter_map(|at| {
+                let way = sector.supply_way_near(at.into(), RAIDS_FROM)?;
+                Some(distance(at, way))
+            });
+            let nearest = ways.min_by(f32::total_cmp);
+            general.raids(&mut sector);
+            let mut raids = Vec::new();
+            for unit in sector.units() {
+                for order in unit.dispatches().orders() {
+                    if let (Task::Patrol(to), Some(at)) = (order.task, middle(&unit.believed_at(0))) {
+                        prop_assert!(!sector.land().is_behind_the_line(to.into()));
+                        raids.push(distance(at, to));
+                    }
+                }
+            }
+            prop_assert!(!is_alone || raids.is_empty());
+            prop_assert_eq!(raids, Vec::from_iter(nearest));
         }
     }
 }

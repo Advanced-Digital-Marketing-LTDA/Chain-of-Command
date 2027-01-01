@@ -250,6 +250,11 @@ impl Isthmus {
         self.roads.all()
     }
 
+    /// Every railway on the maps.
+    pub(crate) fn railways(&self) -> &[Vec<Point>] {
+        self.railways.all()
+    }
+
     pub(crate) fn straits(&self) -> impl Iterator<Item = Vec<Point>> {
         let straits = self.by_hand.straits.iter();
         straits.map(|line| line.iter().copied().map(Point::from).collect())

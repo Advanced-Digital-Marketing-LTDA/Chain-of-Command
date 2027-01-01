@@ -91,6 +91,10 @@ impl Patrol {
         self.at
     }
 
+    pub(crate) fn is_looking(&self) -> bool {
+        self.men > 0 && matches!(self.doing, Doing::Looking { .. })
+    }
+
     pub(crate) fn seen(&self) -> &[Sighting] {
         &self.seen
     }

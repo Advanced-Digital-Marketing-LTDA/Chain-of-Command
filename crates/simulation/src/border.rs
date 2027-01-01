@@ -100,6 +100,7 @@ impl Army {
         let gone = self.groups[group].clone();
         let its = &mut self.groups[group];
         (its.men, its.tanks, its.doing) = (0, 0, Doing::Gone);
+        its.stores = its.stores.none_left();
         self.men_came -= gone.men;
         self.tanks_came -= gone.tanks;
         gone

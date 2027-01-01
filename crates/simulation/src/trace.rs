@@ -8,6 +8,7 @@ use std::hash::{BuildHasherDefault, Hasher};
 
 use serde::{Deserialize, Serialize};
 
+use crate::railways::Cut;
 use crate::war::steps_in;
 use crate::{
     Answer, Claim, Command, Effort, Ending, Goal, Good, JobKind, Line, Place, Priority, Punishment,
@@ -262,6 +263,13 @@ pub enum What {
     Comfort(u32, u32),
     TakesPoint(Side, Place),
     DepotIsLost(Side, Place),
+    /// The railway or the road that brings the supplies of this side doesn't let any through.
+    LineIsCut(Side, Place, Cut),
+    LineIsOpen(Side),
+    TrainIsLost(Side, Place),
+    /// The Staff has the supplies of this side come somewhere else.
+    SuppliesComeTo(Side, Place),
+    MendsFirst(Place),
 
     /// A company goes no further, because it was thrown back on its way.
     StopsOnTheWay,
@@ -393,6 +401,8 @@ pub(crate) enum Thing {
     /// The last shells from the tanks of a group.
     TanksShell(usize),
     Depots,
+    /// What cut the railway of this Staff, until its trains come again.
+    Railway(Who),
     /// Why no truck gets to a company.
     CutOff(usize),
     /// What the Soviet commander goes by.

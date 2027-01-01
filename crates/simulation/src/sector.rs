@@ -29,7 +29,7 @@ use crate::scene::{Dead, TheDead, Wreck};
 use crate::shelling::{SHELLED_WITHIN, SHELLS_BEFORE_AN_ATTACK};
 use crate::skill::{FINNS_ARE_BETTER_BY, an_attack_teaches, grown};
 use crate::soviets::{Doing, Group};
-use crate::supply::{A_SHELL_WEIGHS, Rations};
+use crate::supply::{A_SHELL_WEIGHS, Good, Goods, Rations};
 use crate::tactics::{Mastery, SovietDrill};
 use crate::tank::SEES_ALONE_WITHIN;
 use crate::terrain::{Around, Point};
@@ -156,6 +156,8 @@ pub enum SectorCommand {
     Burn(Place),
     /// Has a concrete bunker built in a trench, which takes months.
     BuildABunker(Place),
+    /// Has the repair crews mend the cut closest to a place before any other.
+    MendFirst(Place),
     SendEngineers(usize),
     /// Sends a company another radio, radio man or both.
     SendRadio(usize, RadioHelp),
@@ -366,7 +368,7 @@ pub(crate) struct Morning {
     soviet_prisoners: usize,
 }
 
-/// What reached the depots of the Finns at the last midnight.
+/// What has reached the depots of the Finns since the last midnight.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Arrivals {
     pub shells: usize,
@@ -482,6 +484,7 @@ impl Sector {
             quiet_until: 0,
             trace: Trace::default(),
         };
+        sector.begins_its_books();
         sector.begins();
         sector
     }
@@ -539,28 +542,40 @@ impl Sector {
         true
     }
 
-    /// Goods come to the depots every midnight, and men on some. Out of favour, the men go to others.
+    /// On the Isthmus, goods and men come by train during the day. In a Sector that is played alone they are
+    /// at the depots every midnight. Out of favour, the men go to others.
     fn receive_supplies(&mut self) {
-        let sent = if self.has_generals_above() {
-            self.replacements.those_sent()
-        } else {
-            let due = self
-                .replacements
-                .tonight(self.losses_today(), self.supply());
-            if self.relations.has_a_reserve() {
-                due
-            } else {
-                0
+        self.arrived = Some(Arrivals::default());
+        if self.has_generals_above() {
+            for side in [Side::Soviets, Side::Finns] {
+                self.convoys.gets_a_truck(side, &self.holders);
             }
+            return;
+        }
+        let due = self
+            .replacements
+            .tonight(self.losses_today(), self.supply());
+        let sent = if self.relations.has_a_reserve() {
+            due
+        } else {
+            0
         };
         let (men, shells) = self.depots_are_filled(sent);
+        self.depots_get_more(shells, men);
+        self.replacements.wait(sent - men);
+    }
+
+    /// So many shells and men have reached the depots of the Finns.
+    pub(crate) fn depots_get_more(&mut self, shells: usize, men: usize) {
         let supplies = (0..self.land.points.len()).map(Thing::Point);
-        let because = self.trace.why_all(supplies.chain([Thing::Day]));
+        let railway = Thing::Railway(Who::General);
+        let because = self.trace.why_all(supplies.chain([railway, Thing::Day]));
         let what = What::DepotsAreFilled { shells, men };
         let id = self.happens(Who::General, what, because);
         self.trace.is_because(Thing::Depots, [id]);
-        self.replacements.wait(sent - men);
-        self.arrived = Some(Arrivals { shells, men });
+        let arrived = self.arrived.get_or_insert_default();
+        arrived.shells += shells;
+        arrived.men += men;
     }
 
     /// Whether those above the general remove them today.
@@ -696,6 +711,10 @@ impl Sector {
             SectorCommand::AskAFort(at) => self.asks_a_fort(at),
             SectorCommand::Burn(at) => self.orders_to_burn(at),
             SectorCommand::BuildABunker(at) => self.begins_a_bunker(at),
+            SectorCommand::MendFirst(at) => {
+                self.convoys.mend_first = Some(at);
+                self.decides(Who::General, What::MendsFirst(at));
+            }
             _ if !has_an_effect => {}
             SectorCommand::OrderTanks { company, task } => self.orders_tanks(company, task),
             SectorCommand::SendEngineers(unit) => {
@@ -801,6 +820,8 @@ impl Sector {
             return;
         }
         self.guns.shells -= Mission::SHELLS;
+        let fired = Mission::SHELLS as f32 * A_SHELL_WEIGHS;
+        self.convoys.finns_use(Goods::of(Good::Shells, fired));
         let takes = self.random.pick(crate::dispatches::STAFF_TAKES) as f32;
         let ready_at = self.steps + (takes * self.general.slows_the_staff()) as u64;
         let mut own = self.guns.missions.iter();
@@ -937,10 +958,12 @@ impl Sector {
         const MINUTES: f32 = 1.0;
         for unit in &mut self.units {
             unit.lives_on_its_stores(MINUTES, &mut self.random);
+            self.convoys.finns_use(unit.stores.counts());
         }
         for group in self.army.groups.iter_mut().filter(|it| it.is_there()) {
             group.lives_on_its_stores(MINUTES, &mut self.random);
         }
+        self.army.counts_its_goods();
         self.everyone_counts_their_goods();
         self.everyone_suffers();
     }
@@ -2511,7 +2534,7 @@ impl Sector {
         self.army.prisoners - self.morning.soviet_prisoners
     }
 
-    /// What reached the Finns at the last midnight, or nothing on the first day.
+    /// What has reached the Finns since the last midnight, or nothing before the first supplies.
     pub fn arrived(&self) -> Option<Arrivals> {
         self.arrived
     }
