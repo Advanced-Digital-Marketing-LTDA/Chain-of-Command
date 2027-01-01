@@ -28,8 +28,10 @@ def read(sheet, url, step, metres, kind, how):
                     reproject(rasterio.band(tile, 1), part, dst_transform=to, dst_crs=sheet.crs.to_wkt(),
                               resampling=how, dst_nodata=np.nan if kind == np.float32 else 0, num_threads=4)
             except rasterio.errors.RasterioIOError as error:
-                # There is no tile where there is only sea.
-                print("no tile", n, e, str(error)[:80], flush=True)
+                # There is no tile where there is only sea. Any other error must not turn land into sea.
+                if "404" not in str(error):
+                    raise
+                print("no tile", n, e, flush=True)
                 continue
             is_new = np.isnan(out) if kind == np.float32 else out == 0
             out[is_new] = part[is_new]

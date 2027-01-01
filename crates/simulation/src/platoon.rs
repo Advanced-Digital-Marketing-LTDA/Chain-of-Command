@@ -11,7 +11,7 @@ use crate::skill::Seasoning;
 use crate::soviets::advance;
 use crate::tactics::{FinnishDrill, SovietDrill};
 use crate::tank::{GUN_AIM, GUN_RELOAD, SEES_ALONE_WITHIN};
-use crate::terrain::{Mover, Point};
+use crate::terrain::{Mover, Point, SQUARE};
 use crate::unit_battle::{LONE_TANK_DESTROYED, Odds, Scene, hits, metres, rounds, shots};
 use crate::water::Frozen;
 use crate::weather::Sight;
@@ -27,6 +27,11 @@ const AT_ATTACKERS: f32 = 2.7;
 /// How much of the attackers' fire counts at night, because they only see where the others' shots flash.
 const ATTACKS_AT_FLASHES: f32 = 0.93;
 const TANKS_AT_ATTACKERS: f32 = 9.0;
+
+/// The platoons of a company go to a place that is this far away together, in metres.
+const SHARES_A_WAY_FROM: f32 = 50_000.0;
+/// Each of them goes its own way for so many squares at both ends.
+const ALONE_FOR: usize = 30;
 
 /// Finns under a company commander, who move and fight as one.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -284,6 +289,44 @@ impl Platoon {
         let ground = &self.land.ground;
         self.way = ground.way_for_men(self.at, to, Mover::Skis, self.land.ice(now));
         self.way.reverse();
+    }
+
+    /// The way that it has just set out on, if that is long enough for the rest of its company to share it. Looking
+    /// for a way through half the country takes long.
+    pub(crate) fn way_to_share(&self) -> Option<Vec<Point>> {
+        let to = self.way.first()?;
+        (self.at.distance(*to) >= SHARES_A_WAY_FROM).then(|| self.way.clone())
+    }
+
+    /// Sets out for a place close to where another platoon goes. It joins that one's way after a while, and leaves
+    /// it again before the end. Returns whether it can.
+    pub(crate) fn goes_along(&mut self, its_way: &[Point], to: Point, now: u64) -> bool {
+        let Some(shared) = its_way.get(ALONE_FOR..its_way.len().saturating_sub(ALONE_FOR)) else {
+            return false;
+        };
+        let (Some(&joins), Some(&leaves)) = (shared.last(), shared.first()) else {
+            return false;
+        };
+        let is_close =
+            |a: Point, b: Point| a.distance(b) <= 2.0 * (ALONE_FOR as f32 * SQUARE as f32);
+        if !is_close(self.at, joins) || !is_close(leaves, to) {
+            return false;
+        }
+        let (ground, ice) = (&self.land.ground, self.land.ice(now));
+        let goes = |from, to| ground.route(from, to, Mover::Skis, ice);
+        let (Some(there), Some(rest)) = (goes(self.at, joins), goes(leaves, to)) else {
+            return false;
+        };
+        let is_detour = |way: &[Point]| way.len() > 2 * ALONE_FOR;
+        if is_detour(&there) || is_detour(&rest) {
+            return false;
+        }
+        self.got_away = false;
+        self.way = there;
+        self.way.extend(shared.iter().rev().skip(1));
+        self.way.extend(rest);
+        self.way.reverse();
+        true
     }
 
     pub(crate) fn plans_again(&mut self, ice: (Frozen, Frozen)) {
