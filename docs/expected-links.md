@@ -187,7 +187,7 @@ The cause didn't happen in any of these battles.
 | Soviet commander: a new division arrives | Soviet commander: is told what to do | 0 of 0 |
 | Branch General: a snowstorm begins | Branch General: the snowstorm is over | 0 of 0 |
 
-## Working: 456
+## Working: 457
 
 Something came of it at least once.
 
@@ -307,6 +307,7 @@ Something came of it at least once.
 | Company: gets supplies | Platoon: the player's platoon gets new men | 5 of 3726 |
 | Company: gets supplies | Company: has enough again | 640 of 3726 |
 | Company: gets supplies | Company: runs short later | 121 of 3726 |
+| Company: gets supplies | Company: asks for more | 3 of 3726 |
 | Company: gets supplies | Company: is less hungry or cold | 247 of 3726 |
 | Company: runs short | Company: asks for supplies | 553 of 632 |
 | Company: runs short of food or winter equipment | Company: is hungry or cold | 132 of 632 |
