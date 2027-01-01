@@ -266,9 +266,7 @@ def run(folder, machine, out):
                # An earlier job has run the tests without a mutation.
                "--baseline", "skip", "--timeout", "180"]
     started = now()
-    # Nobody reads the example with which a mutant was caught, so no test spends time on finding a smaller one.
-    settings = {"NEXTEST_PROFILE": "mutants", "PROPTEST_MAX_SHRINK_ITERS": "0"}
-    code = subprocess.run(command, env={**os.environ, **settings}).returncode
+    code = subprocess.run(command, env={**os.environ, "NEXTEST_PROFILE": "mutants"}).returncode
     (out / "mutants.out").mkdir(parents=True, exist_ok=True)
     save(out / "mutants.out" / "ran.json", {"machine": machine, "started": started, "ended": now()})
     return 0 if code in JUDGED_LATER else code
