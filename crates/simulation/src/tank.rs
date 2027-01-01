@@ -868,7 +868,6 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::Command;
     use crate::day::NOON;
     use crate::drawn::{is_about, quarters, rarely};
 
@@ -954,61 +953,6 @@ mod tests {
             let goes_right = battle.tanks.iter().filter(|it| it.goal.x > 0.0).count();
             prop_assert!(0 < goes_right && goes_right < 40, "{goes_right}");
         }
-    }
-
-    /// A war of a Squad Leader of the middle squad, with a tank that stands so far in front of them.
-    fn squad_and_a_tank(metres: f32) -> crate::War {
-        let relations = crate::Relations::new(0);
-        let mut war = crate::War::on(1, crate::Post::PlatoonLeader, relations);
-        war.is_followed_by_a_squad(1, relations, None);
-        let middle = war.battle.middle_of(1).unwrap();
-        let spot = Spot::new(middle.x, middle.z - metres);
-        war.battle.tanks = vec![Tank::that_stays(spot, u64::MAX / 2)];
-        war
-    }
-
-    fn hunters(war: &crate::War) -> Vec<Fighter> {
-        let men = war.battle.fighters.iter();
-        men.filter(|man| man.hunts.is_some()).copied().collect()
-    }
-
-    #[test]
-    fn hunters_wait_for_a_tank_until_it_is_close() {
-        for (metres, run) in [(120.0, false), (30.0, true)] {
-            let mut war = squad_and_a_tank(metres);
-            war.battle.keep_down(1, true);
-            war.command(Command::HuntTank(1));
-            war.battle.move_everyone(1);
-            let hunters = hunters(&war);
-            assert_eq!(hunters.len(), 2);
-            for man in hunters {
-                assert_eq!(man.spot.z < man.was.z - 0.1, run, "{metres}");
-                assert_eq!(war.battle.keeps_down(&man), !run);
-            }
-        }
-    }
-
-    #[test]
-    fn the_player_isnt_one_of_the_two_who_go() {
-        let mut war = squad_and_a_tank(30.0);
-        let tank = war.battle.tanks[0].spot;
-        let player = war.battle.fighters.iter_mut().find(|man| man.by_hand);
-        player.unwrap().spot = Spot::new(tank.x, tank.z + 10.0);
-        war.command(Command::HuntTank(1));
-        let hunters = hunters(&war);
-        assert!(hunters.len() == 2 && hunters.iter().all(|man| !man.by_hand));
-    }
-
-    #[test]
-    fn a_squad_needs_a_tank_and_a_charge_to_hunt() {
-        let mut war = squad_and_a_tank(30.0);
-        assert_eq!(war.battle.can_hunt(1), Ok(()));
-        for man in war.battle.fighters.iter_mut().filter(|man| !man.by_hand) {
-            man.charges = 0;
-        }
-        assert_eq!(war.battle.can_hunt(1), Err(CantHunt::NoCharge));
-        war.battle.tanks.clear();
-        assert_eq!(war.battle.can_hunt(1), Err(CantHunt::NoTank));
     }
 
     fn model() -> impl Strategy<Value = Model> {
@@ -1189,6 +1133,52 @@ mod tests {
     }
 
     const VOLLEYS: u64 = 1_000;
+
+    /// A man of the first two squads, or a sergeant.
+    #[derive(Clone, Copy, Debug)]
+    struct Man {
+        role: Role,
+        spot: Spot,
+        charges: u32,
+        /// Fallen, the player, the Radio Man, or hit in the leg.
+        fallen: bool,
+        by_hand: bool,
+        radio_man: bool,
+        limps: bool,
+        hunts: Option<usize>,
+    }
+
+    impl Man {
+        fn joins(&self, tanks: usize) -> Fighter {
+            let mut man = Fighter::new(self.role, self.spot, 0);
+            (man.charges, man.fallen, man.by_hand) = (self.charges, self.fallen, self.by_hand);
+            (man.radio_man, man.wounds.leg) = (self.radio_man, self.limps);
+            man.hunts = self.hunts.filter(|tank| *tank < tanks);
+            man
+        }
+    }
+
+    fn man() -> impl Strategy<Value = Man> {
+        let role = prop_oneof![
+            6 => Just(Role::Finn(0)), 1 => Just(Role::Finn(1)), 1 => Just(Role::Sergeant),
+        ];
+        let hunts = prop::option::weighted(0.2, 0..3_usize);
+        let all = (role, spot(60), prop_oneof![1 => Just(0), 3 => 1..3_u32]);
+        let flaws = (rarely(), rarely(), rarely(), rarely(), hunts);
+        (all, flaws).prop_map(|((role, spot, charges), flaws)| {
+            let (fallen, by_hand, radio_man, limps, hunts) = flaws;
+            Man {
+                role,
+                spot,
+                charges,
+                fallen,
+                by_hand,
+                radio_man,
+                limps,
+                hunts,
+            }
+        })
+    }
 
     /// The gun in the strongpoint, which has or hasn't just fired.
     fn gun(is_seen: bool, lost: bool) -> TankGun {
@@ -1742,6 +1732,201 @@ mod tests {
             if !bunker.holds(there) {
                 prop_assert_eq!(battle.fighters[INSIDE + 1].fallen, fallen);
             }
+        }
+
+        /// Only the player and the Platoon Leader decide for themselves when to throw.
+        #[test]
+        fn a_charge_is_thrown_by_whoever_is_close_and_able(
+            seed: u64, state in state(), away in about(THROWS_WITHIN), charges in 0..3_u32, ready in NOON - 1..=NOON + 1,
+            (is_leader, by_hand, fallen, hunts) in (rarely(), rarely(), rarely(), any::<bool>()),
+        ) {
+            let tank = Tank { state, ..at(Spot::new(0.0, 0.0)) };
+            let role = if is_leader { Role::Leader } else { Role::Finn(0) };
+            let mut man = Fighter::new(role, Spot::new(away, 0.0), 0);
+            (man.charges, man.next_throw_at, man.by_hand, man.fallen) = (charges, ready, by_hand, fallen);
+            man.hunts = hunts.then_some(0);
+            let mut battle = battle_of([man], vec![tank]);
+            let index = usize::from(!is_leader);
+            if is_leader {
+                battle.fighters.remove(0);
+            }
+            let can_throw = tank.runs() && !fallen && charges > 0 && ready <= NOON && away <= THROWS_WITHIN;
+            prop_assert_eq!(battle.can_throw(index, 0, NOON), can_throw);
+            battle.throw_charges(NOON, &mut SeededRandom::new(seed));
+            let throws = can_throw && !by_hand && !is_leader;
+            let after = battle.fighters[index];
+            prop_assert_eq!(after.charges, charges - u32::from(throws));
+            prop_assert_eq!(after.next_throw_at, if throws { NOON + NEXT_THROW } else { ready });
+            prop_assert_eq!(battle.shots.len(), usize::from(throws));
+            for shot in &battle.shots {
+                prop_assert_eq!((shot.from, shot.to, shot.weapon, shot.at), (man.spot, tank.spot, Weapon::Charge, NOON));
+                prop_assert_eq!(after.heading, man.spot.heading_to(tank.spot));
+            }
+            prop_assert!(throws || battle.tanks[0] == tank);
+            // He is after it until it is done for, or he has nothing left to throw.
+            let goes_on = hunts && after.charges > 0 && battle.tanks[0].runs();
+            prop_assert_eq!(after.hunts, goes_on.then_some(0));
+        }
+
+        #[test]
+        fn a_charge_that_is_placed_by_hand_stops_a_tank_more_often(seed: u64, who in 0..4) {
+            const THROWN_IN_ALL: usize = 600;
+            let role = if who == 1 { Role::Leader } else { Role::Finn(0) };
+            let mut man = Fighter::new(role, Spot::new(1.0, 0.0), 0);
+            man.charges = 1;
+            man.by_hand = who == 2;
+            man.hunts = (who == 3).then_some(0);
+            let mut battle = battle_of([man], Vec::new());
+            let random = &mut SeededRandom::new(seed);
+            let stops = (0..THROWN_IN_ALL).filter(|_| {
+                battle.fighters[1] = man;
+                battle.tanks = vec![at(Spot::new(0.0, 0.0))];
+                battle.throw(1, 0, NOON, random);
+                battle.tanks[0].state == TankState::Destroyed
+            });
+            let (stops, share) = (stops.count(), if who == 0 { THROWN } else { PLACED });
+            const { assert!(PLACED > THROWN) };
+            prop_assert!(is_about(stops, THROWN_IN_ALL, share), "{} {}", stops, share);
+        }
+
+        /// Two men who are free, can run and have a charge go after the nearest tank that still runs.
+        #[test]
+        fn the_two_nearest_who_can_go_hunt_the_nearest_tank(
+            men in prop::collection::vec(man(), 0..9), tanks in prop::collection::vec((spot(90), state()), 0..4),
+            out_of_charges in prop::bool::weighted(0.2),
+        ) {
+            let tanks: Vec<Tank> = tanks.iter().map(|(spot, state)| Tank { state: *state, ..at(*spot) }).collect();
+            let mut men: Vec<Fighter> = men.iter().map(|man| man.joins(tanks.len())).collect();
+            if out_of_charges {
+                men.iter_mut().for_each(|man| man.charges = 0);
+            }
+            let mut battle = battle_of(men, tanks.clone());
+            let before = battle.fighters.clone();
+            let its = |man: &&Fighter| man.role == Role::Finn(0);
+            let there: Vec<Spot> = before.iter().filter(its).filter(|man| !man.fallen).map(|man| man.spot).collect();
+            let middle = battle.middle_of(0);
+            prop_assert_eq!(middle.is_some(), !there.is_empty());
+            let able = |man: &Fighter| {
+                let is_fit = !man.fallen && !man.by_hand && !man.radio_man && !man.wounds.leg;
+                its(&man) && is_fit && man.charges > 0
+            };
+            let some_run = tanks.iter().any(Tank::runs);
+            let answer = match (some_run, before.iter().any(able)) {
+                (false, _) => Err(CantHunt::NoTank),
+                (true, false) => Err(CantHunt::NoCharge),
+                (true, true) => Ok(()),
+            };
+            prop_assert_eq!(battle.can_hunt(0), answer);
+            battle.hunt(0);
+            prop_assert_eq!(battle.hunters(0), battle.fighters.iter().filter(its).filter(|man| man.hunts.is_some()).count());
+            let sent: Vec<usize> = (0..before.len()).filter(|man| battle.fighters[*man] != before[*man]).collect();
+            for man in &sent {
+                let was = before[*man];
+                prop_assert!(able(&was) && was.hunts.is_none());
+                prop_assert_eq!(battle.fighters[*man], { let mut man = was; man.hunts = battle.fighters[sent[0]].hunts; man });
+            }
+            let Some(middle) = middle.filter(|_| some_run) else {
+                prop_assert_eq!(sent.len(), 0);
+                return Ok(());
+            };
+            let count = there.len() as f32;
+            let sum = |of: fn(&Spot) -> f32| there.iter().map(of).sum::<f32>() / count;
+            prop_assert!(middle.distance(Spot::new(sum(|it| it.x), sum(|it| it.z))) < 0.01);
+            let away = |tank: usize| tanks[tank].spot.distance(middle);
+            let nearest = (0..tanks.len()).filter(|tank| tanks[*tank].runs()).min_by(|a, b| away(*a).total_cmp(&away(*b))).unwrap();
+            let hunts_it = |man: &&Fighter| its(man) && man.hunts == Some(nearest) && !man.fallen;
+            let already = before.iter().filter(hunts_it).count();
+            let free: Vec<usize> = (0..before.len()).filter(|man| able(&before[*man]) && before[*man].hunts.is_none()).collect();
+            prop_assert_eq!(sent.len(), free.len().min(HUNTERS.saturating_sub(already)));
+            for man in &sent {
+                prop_assert_eq!(battle.fighters[*man].hunts, Some(nearest));
+                let away = |man: usize| before[man].spot.distance(tanks[nearest].spot);
+                prop_assert!(free.iter().all(|other| sent.contains(other) || away(*other) >= away(*man)));
+            }
+        }
+
+        /// Until then he does whatever his squad does.
+        #[test]
+        fn a_hunter_waits_in_cover_until_the_tank_is_close(away in about(RUNS_WITHIN), is_down: bool, x in quarters(-40, 40)) {
+            let here = Spot::new(x, LINE);
+            let mut man = Fighter::new(Role::Finn(0), here, 0);
+            man.charges = 1;
+            let tank = at(Spot::new(x, LINE - away.max(10.0)));
+            let mut waits = battle_of([man], vec![tank]);
+            waits.down[0] = is_down;
+            let mut hunts = waits.clone();
+            hunts.fighters[1].hunts = Some(0);
+            let runs = away.max(10.0) <= RUNS_WITHIN;
+            prop_assert_eq!(hunts.runs_at(&hunts.fighters[1]), runs.then_some(0));
+            prop_assert_eq!(hunts.keeps_down(&hunts.fighters[1]), is_down && !runs);
+            waits.move_everyone(1);
+            hunts.move_everyone(1);
+            let (waiting, hunting) = (waits.fighters[1].spot, hunts.fighters[1].spot);
+            if runs {
+                prop_assert!(hunting.distance(tank.spot) < here.distance(tank.spot), "{:?}", hunting);
+            } else {
+                prop_assert_eq!(hunting, waiting);
+            }
+        }
+
+        /// A squad without the player lets tanks pass that come ahead of their infantry, and hunts one that is on
+        /// its own nearby.
+        #[test]
+        fn a_squad_keeps_down_from_tanks_and_hunts_a_lone_one(
+            middle in quarters(-40, 40), tanks in prop::collection::vec((
+                prop_oneof![Just(HUNTS_WITHIN), Just(HUNTS_WITHIN + 0.25), quarters(-20, 50)], prop::bool::weighted(0.7), state(), prop::bool::weighted(0.3),
+            ), 0..4),
+            infantry in prop::option::weighted(0.8, (prop_oneof![4 => Just(SQUADS_OPEN_FIRE_WITHIN), 1 => Just(SQUADS_OPEN_FIRE_WITHIN - 0.25), 1 => quarters(-20, 90)], rarely())),
+            hunted in prop::option::weighted(0.4, (0..4_usize, any::<bool>())), is_led in rarely(),
+        ) {
+            let here = Spot::new(middle, LINE);
+            let mut man = Fighter::new(Role::Finn(0), here, 0);
+            man.charges = 1;
+            let mut men = vec![man];
+            // Someone else may be after one of them.
+            let hunted = hunted.filter(|(tank, _)| *tank < tanks.len());
+            men.extend(hunted.map(|(tank, fallen)| {
+                let mut other = Fighter::new(Role::Sergeant, FAR, 0);
+                (other.hunts, other.fallen) = (Some(tank), fallen);
+                other
+            }));
+            let all: Vec<Tank> = tanks.iter().map(|(away, is_ahead, state, _)| {
+                let spot = if *is_ahead { Spot::new(middle, LINE - away) } else { Spot::new(middle + away, LINE) };
+                Tank { state: *state, ..at(spot) }
+            }).collect();
+            for ((_, _, _, is_escorted), tank) in tanks.iter().zip(&all) {
+                let beside = Fighter::new(Role::Soviet(0), Spot::new(tank.spot.x, tank.spot.z), 0);
+                men.extend(vec![beside; if *is_escorted { ESCORT } else { 0 }]);
+            }
+            men.extend(infantry.map(|(away, fallen)| {
+                let mut soviet = Fighter::new(Role::Soviet(0), Spot::new(90.0, LINE - away), 0);
+                soviet.fallen = fallen;
+                soviet
+            }));
+            let mut battle = battle_of(men, all.clone());
+            battle.holds_fire.fill(true);
+            battle.led = is_led.then_some(0);
+            let before = battle.clone();
+            battle.squads_decide();
+            if is_led {
+                prop_assert_eq!(battle, before);
+                return Ok(());
+            }
+            let comes = all.iter().any(|tank| tank.state == TankState::Attacking && tank.spot.z < LINE);
+            let close = before.fighters.iter().any(|man| {
+                man.role.is_soviet() && !man.fallen && LINE - man.spot.z < SQUADS_OPEN_FIRE_WITHIN
+            });
+            prop_assert_eq!((battle.down[0], battle.holds_fire[0]), (comes && !close, false));
+            // The other squads have nobody left who could decide anything.
+            prop_assert_eq!((&battle.down[1..], &battle.holds_fire[1..]), (&before.down[1..], &before.holds_fire[1..]));
+            let is_worth_it = |index: usize| {
+                let tank = &all[index];
+                let is_hunted = hunted.is_some_and(|(tank, fallen)| tank == index && !fallen);
+                tank.runs() && tank.spot.distance(here) <= HUNTS_WITHIN && before.is_alone(tank) && !is_hunted
+            };
+            let hunts = battle.fighters[1].hunts;
+            prop_assert_eq!(hunts.is_some(), (0..all.len()).any(is_worth_it));
+            prop_assert!(hunts.is_none_or(is_worth_it));
         }
     }
 
