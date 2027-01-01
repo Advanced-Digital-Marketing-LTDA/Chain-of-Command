@@ -63,7 +63,7 @@ A division goes one line at a time. The AI Division Generals carry these Orders 
 
 Attacks that have cost too many of their men without taking a place are [called off for two to ten days](balance.md#what-was-changed), the main attack too. The better their leaders, the shorter. Every further time that they fail, they prepare twice as long for the next one. Before they are at the main line, they always go on. Whoever is attacking already goes on. How many Soviets go where once nothing is left to take is in [Winning the war](winning.md#after-a-breakthrough).
 
-A Finnish general whom the player has made [manual](command-levels.md#automation) plans nothing. What the Orders do to a general's Standing is in [Orders and Reports](orders-and-reports.md#orders-to-a-division-general).
+A Finnish general whom the player has made [manual](command-levels.md#automation) plans nothing. For [the corps that the player commands](corps.md), only the player writes Orders. What the Orders do to a general's Standing is in [Orders and Reports](orders-and-reports.md#orders-to-a-division-general).
 
 ## On the march
 

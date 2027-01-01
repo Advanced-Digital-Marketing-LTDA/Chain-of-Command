@@ -22,7 +22,7 @@ const TROOPS_WITHIN: f32 = 2_000.0;
 /// A general wants their division to be pulled out if fewer than this part of the men are left in the
 /// companies that it still has. It goes back to the front with this many.
 const IS_BROKEN: f32 = 0.5;
-const IS_READY: f32 = 0.75;
+pub(crate) const IS_READY: f32 = 0.75;
 /// Whoever takes over the line of another division comes from no further away than this.
 const RELIEVES_WITHIN: f32 = 60_000.0;
 /// A company this close to its line is there, in metres.
@@ -101,7 +101,7 @@ pub(crate) fn camps(land: Land, at: Point, count: usize, now: u64) -> Vec<Place>
 }
 
 /// Everyone in the middle of these men.
-fn middle(men: impl Iterator<Item = Point>) -> Option<Point> {
+pub(crate) fn middle(men: impl Iterator<Item = Point>) -> Option<Point> {
     let (mut all, mut count) = (
         Point {
             east: 0.0,
@@ -173,7 +173,7 @@ impl Sector {
         lacks.saturating_sub(self.replacements.waiting() + on_the_way)
     }
 
-    fn companies_at(&self) -> impl Iterator<Item = Point> {
+    pub(crate) fn companies_at(&self) -> impl Iterator<Item = Point> {
         self.companies_left().map(Unit::command_post)
     }
 
@@ -445,6 +445,8 @@ fn arrives_at(at: Point, sectors: &[&Sector]) -> Option<Point> {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Reserve {
     pub has_enemies: bool,
+    /// Then only the player pulls it out or sends it to relieve another one.
+    pub is_the_players: bool,
 }
 
 /// Which exchanges begin, go on and end this evening.
@@ -467,7 +469,8 @@ pub(crate) fn refits_go_on(
                 .iter()
                 .any(|it| [it.broken, it.relief].contains(&number))
         };
-        if !sectors[broken].asks_for_relief || is_busy(broken) {
+        let is_left_there = reserves[broken].is_the_players || is_busy(broken);
+        if !sectors[broken].asks_for_relief || is_left_there {
             continue;
         }
         let Some(from) = middle(sectors[broken].companies_at()) else {
@@ -479,6 +482,7 @@ pub(crate) fn refits_go_on(
             let can = number != broken
                 && !is_busy(number)
                 && !reserves[number].has_enemies
+                && !reserves[number].is_the_players
                 && sectors[number].strength() >= IS_READY
                 && sectors[number].winner().is_none();
             (can && away <= RELIEVES_WITHIN).then_some((number, away))
@@ -501,6 +505,19 @@ pub(crate) fn refits_go_on(
 }
 
 impl Refit {
+    pub(crate) fn of(since: u64, broken: usize, relief: usize) -> Self {
+        Self {
+            broken,
+            relief,
+            since,
+            stage: Stage::Relieved,
+        }
+    }
+
+    pub(crate) fn is_about(&self, division: usize) -> bool {
+        [self.broken, self.relief].contains(&division)
+    }
+
     /// Returns whether it does.
     fn goes_on(&mut self, now: u64, sectors: &mut [&mut Sector]) -> bool {
         let (broken, relief) = (&*sectors[self.broken], &*sectors[self.relief]);
@@ -560,7 +577,7 @@ impl Refit {
 }
 
 /// The nearest station of the Finns that is far enough behind the front.
-fn fills_up_at(broken: &Sector, sectors: &[&mut Sector]) -> Option<Place> {
+pub(crate) fn fills_up_at(broken: &Sector, sectors: &[&mut Sector]) -> Option<Place> {
     let from = middle(broken.companies_at())?;
     let all = sectors.iter().flat_map(|it| it.stations(Side::Finns));
     let is_behind = |at: &Point| {
@@ -724,19 +741,27 @@ mod tests {
 
         /// Only broken divisions are pulled out, the weakest first, and only for one that is fit and free.
         #[test]
-        fn a_broken_division_is_relieved_by_one_that_can(seed: u64, states in states()) {
+        fn a_broken_division_is_relieved_by_one_that_can(
+            seed: u64, states in states(), players in prop::collection::vec(any::<bool>(), 6),
+        ) {
             let mut sectors = front(seed);
             for (sector, (left, asks, _)) in sectors.iter_mut().zip(&states) {
                 loses(sector, *left);
                 sector.asks_for_relief = *asks;
             }
-            let reserves: Vec<Reserve> = states.iter().map(|it| Reserve { has_enemies: it.2 }).collect();
-            let asked: Vec<bool> = sectors.iter().map(|it| it.asks_for_relief && it.is_broken()).collect();
+            let reserves = states.iter().zip(&players);
+            let reserves: Vec<Reserve> = reserves.map(|(it, is_the_players)| Reserve {
+                has_enemies: it.2,
+                is_the_players: *is_the_players,
+            }).collect();
+            // The AI leaves the divisions of the player alone.
+            let asked = sectors.iter().zip(&players);
+            let asked: Vec<bool> = asked.map(|(it, is_theirs)| it.asks_for_relief && it.is_broken() && !is_theirs).collect();
             let mut refits = Vec::new();
             refits_go_on(&mut refits, 0, &mut everyone(&mut sectors), &reserves);
             let can = |relief: usize, broken: usize| {
                 let middle = |number: usize| middle(sectors[number].companies_at()).unwrap();
-                !states[relief].2 && sectors[relief].strength() >= IS_READY
+                !states[relief].2 && !players[relief] && sectors[relief].strength() >= IS_READY
                     && middle(relief).distance(middle(broken)) <= RELIEVES_WITHIN
             };
             let mut busy: Vec<usize> = refits.iter().flat_map(|it| [it.broken, it.relief]).collect();
@@ -764,7 +789,7 @@ mod tests {
             let line = sectors[broken].land;
             loses(&mut sectors[broken], left);
             let mut refits = vec![Refit { broken, relief, since: 0, stage: Stage::Relieved }];
-            let reserves = [Reserve { has_enemies: true }; 6];
+            let reserves = [Reserve { has_enemies: true, is_the_players: false }; 6];
             let mut now = evenings * DAY;
             let goes_on = |now: u64, refits: &mut Vec<Refit>, sectors: &mut [Sector]| {
                 refits_go_on(refits, now, &mut everyone(sectors), &reserves);

@@ -185,6 +185,20 @@ pub struct Roll {
     pub(crate) companies: usize,
     /// How many generals the division has had before this one.
     pub(crate) served: usize,
+    /// The corps that the General of the Army has lent the division to.
+    #[serde(default)]
+    pub(crate) lent_to: Option<String>,
+    /// Those who had to take over from someone above the division before their time.
+    #[serde(default)]
+    pub(crate) successors: Vec<Successor>,
+}
+
+/// Someone who has taken over from a general above the division, until the real one after him comes.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, Deserialize)]
+pub(crate) struct Successor {
+    pub leads: String,
+    pub instead_of: String,
+    pub name: String,
 }
 
 /// The last of these that counts on this day.
@@ -231,6 +245,47 @@ impl Commander {
 }
 
 impl Roll {
+    /// Who commands here on this day, after what the generals above have changed themselves.
+    pub(crate) fn after(self, land: Land, day: Day, served: usize) -> Self {
+        let mut roll = Self::on(land, day, served);
+        if let Some(corps) = &self.lent_to
+            && roll.above.len() == 1
+        {
+            roll.above.insert(0, Self::who_leads_the_corps(corps, day));
+            roll.lent_to = self.lent_to;
+        }
+        for it in &self.successors {
+            let above = roll.above.iter_mut();
+            for general in above.filter(|general| general.leads == it.leads) {
+                if general.name == it.instead_of {
+                    general.name.clone_from(&it.name);
+                    general.skill = INVENTED.into();
+                }
+            }
+        }
+        roll.successors = self.successors;
+        roll
+    }
+
+    fn who_leads_the_corps(corps: &str, day: Day) -> Commander {
+        let posts = &Calendar::get().finnish_posts;
+        let first = || {
+            let mut all = Land::whole_war()
+                .iter()
+                .flat_map(|it| &it.setting().finns.above);
+            all.find(|it| it.leads == corps).cloned()
+        };
+        let holder = Calendar::holder(posts, corps, day).or_else(first);
+        holder.expect("someone leads it")
+    }
+
+    /// Who takes over after so many others when someone above a division is removed.
+    pub(crate) fn invented(leads: &str, served: usize) -> String {
+        let officers = &Calendar::get().invented_officers;
+        let number = served + leads.bytes().map(usize::from).sum::<usize>();
+        officers[number % officers.len()].clone()
+    }
+
     /// Who commands here when the War begins.
     pub fn at_first(land: Land) -> Self {
         Self::on(land, Day::default(), 0)
@@ -253,6 +308,8 @@ impl Roll {
                 soviet_divisions: soviets.divisions.clone(),
                 companies: finns.companies.len(),
                 served,
+                lent_to: None,
+                successors: Vec::new(),
             };
         }
         let nothing = Career::default();
@@ -327,6 +384,8 @@ impl Roll {
             soviet_divisions,
             companies: finns.companies.len(),
             served,
+            lent_to: None,
+            successors: Vec::new(),
         }
     }
 

@@ -150,7 +150,7 @@ func play() -> void:
 	check(war.post() == "squad_leader" and war.own_squad() == own, "Tab goes back to the same squad")
 	check(shows([war.relations().trust], game._leader._squads) and shows([war.relations().standing], game._leader._squads), "with what others think of its leader")
 
-	await press_button("General")
+	await press_button("Division")
 	await press_key(KEY_F4)
 	await press_key(KEY_2)
 	await press_button("Squad 4")

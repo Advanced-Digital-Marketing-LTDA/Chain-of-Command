@@ -10,6 +10,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::air::AirForce;
 use crate::border::{Area, Beyond, Prey};
+use crate::corps::Desk;
 use crate::crew::{Crew, Look, Shared};
 use crate::day::DAY;
 use crate::forts::forts_are_shared;
@@ -56,6 +57,8 @@ pub struct WholeFront {
     outcome: Outcome,
     railways: Railways,
     air_force: AirForce,
+    /// Of the player, while they are a Corps General.
+    pub(crate) desk: Desk,
     crew: Arc<Crew>,
 }
 
@@ -70,6 +73,7 @@ struct Saved {
     outcome: Outcome,
     railways: Railways,
     air_force: AirForce,
+    desk: Desk,
     quarters: Vec<Option<Quarter>>,
 }
 
@@ -146,6 +150,7 @@ impl WholeFront {
             outcome: Outcome::default(),
             railways: Railways::new(random.next_u64()),
             air_force: AirForce::new(random.next_u64()),
+            desk: Desk::new(random.next_u64()),
             quarters,
             lands,
         };
@@ -164,6 +169,7 @@ impl WholeFront {
             outcome: saved.outcome,
             railways: saved.railways,
             air_force: saved.air_force,
+            desk: saved.desk,
             quarters: saved.quarters.into_iter().map(shared).collect(),
             crew,
         }
@@ -220,6 +226,22 @@ impl WholeFront {
         self.meet(Some(own));
         self.set_out();
         self.taken.iter().any(|taken| taken.by == Side::Soviets)
+    }
+
+    /// The player leads the corps with this name from now on, or none.
+    pub(crate) fn corps_is_led(&mut self, corps: Option<String>, own: &mut Sector) {
+        let mut own = Some(own);
+        let mut quarters = all(&self.quarters);
+        let sectors = quarters.iter_mut().map(|quarter| match quarter {
+            Some(quarter) => &mut quarter.sector,
+            None => own.take().expect("only the player's Sector is missing"),
+        });
+        self.desk.is_led(corps, &mut sectors.collect::<Vec<_>>());
+    }
+
+    /// What lies on the desk of the player, while they are a Corps General.
+    pub fn desk(&self) -> &Desk {
+        &self.desk
     }
 
     /// Who has won the War, and how, once it is over everywhere.
@@ -331,7 +353,13 @@ impl WholeFront {
             .collect();
         soviets_go_over(&mut sectors);
         if sectors.iter().all(|sector| sector.has_generals_above()) {
-            self.high_command.goes_on(self.next_meeting, &mut sectors);
+            let plans = self.high_command.goes_on(self.next_meeting, &mut sectors);
+            self.desk.goes_on(
+                self.next_meeting,
+                &mut sectors,
+                &mut self.high_command,
+                plans,
+            );
             self.railways.go_on(self.next_meeting, &mut sectors);
             stations_are_watched(&mut sectors);
             forts_are_shared(&mut sectors);
@@ -446,6 +474,7 @@ impl Clone for WholeFront {
             outcome: self.outcome,
             railways: self.railways.clone(),
             air_force: self.air_force.clone(),
+            desk: self.desk.clone(),
             quarters: quarters.collect(),
         };
         Self {
@@ -469,6 +498,7 @@ impl PartialEq for WholeFront {
             && self.outcome == other.outcome
             && self.railways == other.railways
             && self.air_force == other.air_force
+            && self.desk == other.desk
             && both
                 .into_iter()
                 .all(|(one, other)| one.as_deref() == other.as_deref())
@@ -486,7 +516,7 @@ impl Serialize for WholeFront {
             .flatten()
             .map(|quarter| quarter.sector.trace.puts_away())
             .collect();
-        let mut save = to.serialize_struct("WholeFront", 9)?;
+        let mut save = to.serialize_struct("WholeFront", 10)?;
         save.serialize_field("lands", &self.lands)?;
         save.serialize_field("rolls", &self.rolls)?;
         save.serialize_field("holders", &self.holders)?;
@@ -494,6 +524,7 @@ impl Serialize for WholeFront {
         save.serialize_field("outcome", &self.outcome)?;
         save.serialize_field("railways", &self.railways)?;
         save.serialize_field("air_force", &self.air_force)?;
+        save.serialize_field("desk", &self.desk)?;
         save.serialize_field("next_meeting", &self.next_meeting)?;
         let plain: Vec<Option<&Quarter>> = quarters.iter().map(Option::as_deref).collect();
         let saved = save.serialize_field("quarters", &plain);

@@ -150,7 +150,7 @@ func play() -> void:
 	else:
 		check(shows([trust], game._day_end), "the day ends with what the squads think")
 	await press_button("On to 18 December")
-	check(war.ending() == "" and war.is_paused() and reads(WarText.date(war.unix_time())), "the next day begins with an Order")
+	check(war.ending() == "" and war.is_paused() and reads(WarText.short_date(war.unix_time())), "the next day begins with an Order")
 	check(WarText.GENERALS[war.relations().harshness].any(reads), "the Order tells about the Branch General")
 	await press_button("Obey")
 	check(war.relations().trust == trust and shows([trust], game._leader._squads), "the squads remember the day before")

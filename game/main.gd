@@ -32,6 +32,7 @@ const ALERTS: Dictionary[String, String] = {
 	"runner_presumed_dead": "A Runner hasn't come back. He is presumed dead, and your Report may be lost.",
 	"order_arrived": "A new Order has arrived.",
 	"directed": "Your division has a new Order from above.",
+	"lost_the_corps": "The General of the Army has removed you from your corps. You are the officer who takes it over, with no Standing of your own.",
 	"report_demanded": "Headquarters demands a Report within the hour. Press N.",
 	"caught_lying": "Headquarters has caught you in a lie. It will send no more help today.",
 	"squad_disobeyed": "A squad won't do what you told it. Your men don't trust you enough.",
@@ -81,10 +82,11 @@ const LEADERS: Dictionary[String, String] = {
 	"squad_leader": "Squad Leader",
 	"soldier": "soldier",
 }
-const POSTS: Array[String] = ["general", "platoon_leader", "squad_leader", "soldier"]
+const POSTS: Array[String] = ["corps_general", "general", "platoon_leader", "squad_leader", "soldier"]
 ## How far a soldier's squad has to be sent before they are told so again, in metres.
 const A_NEW_PLACE := 20
 const TAKEN: Dictionary[String, String] = {
+	"corps_general": "You are the Corps General now. The AI commands your divisions, as far as they obey you.",
 	"general": "You are the %s now. The AI leads your platoon.",
 	"platoon_leader": "You lead your platoon now. The AI commands the sector.",
 	"squad_leader": "You lead your squad now. The AI leads the platoon.",
@@ -176,6 +178,7 @@ var _isthmus: IsthmusView
 @onready var _hud: Hud = $Hud
 @onready var _leader: LeaderScreen = $LeaderScreen
 @onready var _general: GeneralScreen = $GeneralScreen
+@onready var _corps: CorpsScreen = $CorpsScreen
 @onready var _day_end: DayEnd = $DayEnd
 @onready var _post_choice: PostChoice = $PostChoice
 
@@ -241,7 +244,7 @@ func _process(delta: float) -> void:
 	_hold_the_mouse(_in_first_person() and not war.is_paused() and not war.player_has_fallen() and not war.ending() and not _leader.has_a_panel_open() and not _causes.visible and not _automation.visible)
 	if _in_first_person():
 		_lead_in_person()
-	elif not war.is_general():
+	elif not _is_at_headquarters():
 		_lead()
 		_pan(delta)
 	for alert in war.advance_within(delta, war_time_per_frame):
@@ -274,6 +277,17 @@ func _announce(alert: String) -> void:
 	if alert == "point_lost":
 		_hud.announce(WarText.points_lost(war.points_lost()))
 		return
+	if alert == "division_in_trouble":
+		_hud.announce(WarText.corps_troubles(war.corps(), war.unix_time()))
+		return
+	if alert == "army_answered":
+		_hud.announce(WarText.army_answer(war.corps()))
+		return
+	if alert == "directed" and war.is_corps_general():
+		_hud.announce("%s has a new Order for your corps." % war.corps().army.name)
+		return
+	if alert == "lost_the_corps" and not war.reloads():
+		_save_over_this_war()
 	if alert == "trouble_reported":
 		_hud.announce(WarText.troubles(war.troubles()))
 		return
@@ -312,7 +326,8 @@ func _hear_who_commands() -> void:
 	var divisions := war.divisions_now()
 	if divisions == _divisions:
 		return
-	var news := WarText.who_commands_now(_divisions, divisions, war.division(), war.is_general())
+	# A Corps General learns it from the Reports.
+	var news := "" if war.is_corps_general() else WarText.who_commands_now(_divisions, divisions, war.division(), war.is_general())
 	_divisions = divisions
 	WarText.begin(war)
 	if war.is_general():
@@ -620,6 +635,9 @@ func _press(key: Key) -> void:
 	if war.is_general():
 		_press_as_general(key)
 		return
+	if war.is_corps_general():
+		_press_as_corps_general(key)
+		return
 	if war.player_has_fallen() or war.ending() or war.post() == "soldier" and key in LEADERS_KEYS:
 		return
 	match key:
@@ -674,6 +692,22 @@ func _press(key: Key) -> void:
 		KEY_O:
 			_leader.open_order()
 			war.set_paused(true)
+
+
+func _press_as_corps_general(key: Key) -> void:
+	match key:
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
+			_corps.press_number(key - KEY_1)
+		KEY_H:
+			_corps.pick_for(CorpsScreen.HOLD)
+		KEY_A:
+			_corps.pick_for(CorpsScreen.ATTACK)
+		KEY_R:
+			_corps.pick_for(CorpsScreen.RELIEVE)
+		KEY_W:
+			_corps.pick_for(CorpsScreen.WAIT)
+		KEY_ESCAPE:
+			_corps.pick_for("")
 
 
 func _press_as_general(key: Key) -> void:
@@ -803,8 +837,14 @@ func _choose_post() -> void:
 	_day_end.hide()
 	_leader.hide()
 	_general.hide()
+	_corps.hide()
 	_hud.show_a_war(false)
 	_post_choice.show()
+
+
+## Whether the player commands from the map, and nobody's eyes.
+func _is_at_headquarters() -> bool:
+	return war.is_general() or war.is_corps_general()
 
 
 func _begin() -> void:
@@ -822,13 +862,17 @@ func _begin() -> void:
 	_post_choice.hide()
 	_day_end.hide()
 	_order_told = []
-	_leader.visible = not war.is_general()
+	_leader.visible = not _is_at_headquarters()
 	_general.visible = war.is_general()
-	_battlefield.visible = not war.is_general()
-	_hud.keep_messages_left(war.is_general())
-	_hud.has_a_front(war.sectors() > 1)
+	_corps.visible = war.is_corps_general()
+	_battlefield.visible = not _is_at_headquarters()
+	_hud.keep_messages_left(_is_at_headquarters())
+	# A Corps General knows only what the divisions write.
+	_hud.has_a_front(war.sectors() > 1 and not war.is_corps_general())
 	if war.is_general():
 		_general.begin(war, _battlefield.walk)
+	elif war.is_corps_general():
+		_corps.begin(war, _battlefield.walk)
 	else:
 		_follows = true
 		# A new seat starts where the camera wants to be, without gliding over from the last one.
@@ -958,6 +1002,9 @@ func _show_war(delta: float) -> void:
 	_hud.offer_the_other_posts(war.post(), _open_posts())
 	if war.is_general():
 		_general.show_war()
+		return
+	if war.is_corps_general():
+		_corps.show_war()
 		return
 	var in_person := _in_first_person()
 	_measure_from_closer(war.player_spot() if in_person or _follows else _looks_at)

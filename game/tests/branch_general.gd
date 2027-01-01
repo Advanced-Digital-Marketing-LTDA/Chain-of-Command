@@ -121,7 +121,7 @@ func play() -> void:
 	var points: Array = war.sector_truth().points
 	await press_button("On to 18 December")
 	check(war.ending() == "" and war.relations().fear == fear and _shows_the_relations(war), "the next day remembers the Fear")
-	check(posmod(war.unix_time(), 86400) == 0 and reads(WarText.date(war.unix_time())) and reads(WarText.clock(war.unix_time())), "it begins at midnight")
+	check(posmod(war.unix_time(), 86400) == 0 and reads(WarText.short_date(war.unix_time())) and reads(WarText.clock(war.unix_time())), "it begins at midnight")
 	check(war.strategic_points() == points, "whoever held a Strategic Point still does")
 	check(shows([war.arrived().shells], game._general._relations), "the shells that came are shown")
 	var held: Vector2i = war.supply_points().finns

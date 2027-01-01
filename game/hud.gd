@@ -16,9 +16,10 @@ const ABOVE_THE_FRONT := 28
 ## And how far to the left, where the general's Reports are not.
 const LEFT_OF_THE_MIDDLE := 90.0
 const SWITCHES: Dictionary[String, String] = {
-	"general": "General",
-	"platoon_leader": "Platoon Leader",
-	"squad_leader": "Squad Leader",
+	"corps_general": "Corps",
+	"general": "Division",
+	"platoon_leader": "Platoon",
+	"squad_leader": "Squad",
 	"soldier": "Soldier",
 }
 const FRAME_RATE_SECONDS := 10
@@ -64,7 +65,7 @@ func _ready() -> void:
 	var before: Button = %Load
 	for post in SWITCHES:
 		var button := Ui.button(SWITCHES[post], post_pressed.emit.bind(post))
-		button.tooltip_text = "Take over this Post. Tab goes through them."
+		button.tooltip_text = "Take over this Post: lead a corps, a division, a platoon or a squad, or be a soldier. Tab goes through them."
 		button.hide()
 		before.add_sibling(button)
 		before = button
@@ -114,9 +115,8 @@ func has_a_front(there_are: bool) -> void:
 
 
 func show_clock(unix_time: int, speed: int, paused: bool) -> void:
-	var now := Time.get_datetime_dict_from_unix_time(unix_time)
-	_date.text = "%d %s %d" % [now.day, MONTHS[now.month - 1], now.year]
-	_time.text = "%02d:%02d" % [now.hour, now.minute]
+	_date.text = WarText.short_date(unix_time)
+	_time.text = WarText.clock(unix_time)
 	_pause.set_pressed_no_signal(paused)
 	for button_speed in _speed_buttons:
 		_speed_buttons[button_speed].set_pressed_no_signal(button_speed == speed and not paused)

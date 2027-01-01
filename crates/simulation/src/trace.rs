@@ -12,7 +12,8 @@ use crate::railways::Cut;
 use crate::war::steps_in;
 use crate::{
     AirMission, Answer, Claim, Command, Effort, Ending, Goal, Good, Ice, JobKind, Line, Place,
-    Priority, Punishment, RadioHelp, Reason, Refusal, Side, SquadTask, Task, Victory, Water,
+    Priority, Punishment, RadioHelp, Reason, Refusal, Response, Side, SquadTask, Task, Victory,
+    Water, Word,
 };
 
 /// The trace is asked about someone thousands of times in every minute of War. Its keys are small numbers
@@ -120,6 +121,12 @@ pub enum What {
     /// A general above orders the division to do this. Then the Order arrives.
     Directs(Goal, Reason),
     IsDirected(Goal),
+    /// What the general says to an Order of the Corps General, unless they just carry it out.
+    AnswersTheCorps(Response),
+    /// The general writes to the Corps General.
+    WritesToTheCorps(Word),
+    /// The Corps General takes the division away from its general.
+    RemovesTheGeneral,
     /// The general of a broken division asks to be pulled out.
     AsksForRelief,
     /// A trench is ready that men have dug where they stay.

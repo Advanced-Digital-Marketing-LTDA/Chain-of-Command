@@ -10,7 +10,8 @@ const GAP := 24
 const POSTS: Array[Array] = [
 	["soldier", "Soldier", "Fight in first person as one man of a squad. Your Squad Leader gives you Orders and jobs. Run from the enemy alone, and your own side shouts, then shoots."],
 	["squad_leader", "Squad Leader", "Fight in first person with a Finnish M/27 rifle, and lead one squad. The Platoon Leader shouts your Orders, or sends a Runner."],
-	["platoon_leader", "Platoon Leader", "Lead 38 men anywhere on the Isthmus. Obey the Order you were given, improvise, or refuse. You can switch between the four Posts at any time."],
+	["platoon_leader", "Platoon Leader", "Lead 38 men anywhere on the Isthmus. Obey the Order you were given, improvise, or refuse. You can switch between the Posts at any time."],
+	["corps_general", "Corps General", "Command the divisions of a corps from the map, and see only what their generals write. They can be wrong, refuse or lie. The General of the Army commands you."],
 	["general", "Division General", "Command three regiments and their guns from the map. You see only Reports, which can be late, wrong or lost. You can take over any other division at any time."],
 ]
 
@@ -21,6 +22,8 @@ var _choices: Array[Button] = []
 var _generals: Label
 var _covers: Button
 var _holds: Button
+## What only a division under a corps has.
+var _corps: Button
 var _places := HBoxContainer.new()
 var _reloads := CheckBox.new()
 
@@ -50,7 +53,10 @@ func _ready() -> void:
 	posts.add_theme_constant_override("h_separation", GAP)
 	for post in POSTS:
 		var one := VBoxContainer.new()
-		one.add_child(Ui.button(post[1], _choose.bind(post[0])))
+		var button := Ui.button(post[1], _choose.bind(post[0]))
+		if post[0] == "corps_general":
+			_corps = button
+		one.add_child(button)
 		one.add_child(Ui.paragraph(post[2], (TEXT_WIDTH - GAP) / 2.0, &"QuietLabel"))
 		posts.add_child(one)
 	stack.add_child(posts)
@@ -71,6 +77,8 @@ func choose_division(number: int) -> void:
 	var against: Array = division.soviets.map(WarText.commander)
 	_generals.text = "Led by %s." % WarText.commander(division.general)
 	_generals.text += "\nAgainst it: %s." % "; ".join(against) if against else "\nIt is behind the others, in reserve."
+	_corps.disabled = division.above.size() < 2
+	_corps.tooltip_text = "This division is straight under the General of the Army." if _corps.disabled else "You lead the %s." % division.above[0].leads
 	_covers.text = "Before it, in %s" % division.covering_group
 	_covers.visible = division.covering_group != ""
 	_stand_in_the_main_line(division.covering_group == "")
