@@ -819,9 +819,8 @@ mod tests {
     impl Headquarters {
         fn without_the_player(seed: u64) -> Self {
             let lands = Land::isthmus();
-            let all = lands.iter().zip(0..);
             Self {
-                sectors: all.map(|(land, it)| Sector::at(*land, seed ^ it)).collect(),
+                sectors: Sector::on_the_whole_isthmus(seed),
                 corps: Desk::new(seed),
                 desk: ArmyDesk::new(seed),
                 high_command: HighCommand::new(lands.len(), seed),

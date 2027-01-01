@@ -184,22 +184,7 @@ not (
     test(=front::tests::nobody_marches_on_over_ice_that_thaws) |
     test(=terrain::tests::whoever_can_go_there_can_come_back) |
     test(=railways::tests::crews_mend_what_they_can_get_to) |
-    test(=corps::tests::lies_come_out) |
-    test(=corps::tests::every_division_writes_every_six_hours) |
-    test(=corps::tests::the_army_looks_only_at_divisions_that_fight) |
-    test(=corps::tests::what_is_asked_decides_who_resists) |
     test(=railways::tests::a_train_stops_before_a_cut) |
-    test(=corps::tests::a_removal_is_heard_by_everyone) |
-    test(=corps::tests::a_division_does_what_its_general_decides) |
-    test(=corps::tests::nobody_else_orders_the_players_divisions) |
-    test(=corps::tests::an_attack_is_judged_by_the_place) |
-    test(=corps::tests::the_army_judges_what_it_has_ordered) |
-    test(=corps::tests::a_desk_is_saved) |
-    test(=corps::tests::trouble_is_news_once) |
-    test(=corps::tests::only_the_last_order_counts) |
-    test(=corps::tests::a_corps_has_its_divisions) |
-    test(=corps::tests::the_army_lends_what_it_can_spare) |
-    test(=corps::tests::a_report_is_about_the_division) |
     test(=railways::tests::men_cut_only_what_the_enemy_has) |
     test(=elsewhere::tests::a_corps_is_led_only_by_its_general) |
     test(=railways::tests::a_cut_road_stops_lorries) |
@@ -219,7 +204,18 @@ not (
     test(=gathering::tests::companies_gather_where_they_can_stand) |
     test(=gathering::tests::companies_stay_close_together_where_they_have_room) |
     test(=gathering::tests::nobody_is_sent_onto_water) |
-    test(=gathering::tests::battalions_stay_in_their_order_from_west_to_east)
+    test(=gathering::tests::battalions_stay_in_their_order_from_west_to_east) |
+    test(=air::tests::the_staff_guards_what_is_bombed_and_goes_for_supplies) |
+    test(=air::tests::the_player_decides_for_their_own_corps) |
+    test(=air::tests::every_aircraft_is_there_or_was_lost) |
+    test(=air::tests::a_corps_loses_its_own_aircraft) |
+    test(=air::tests::a_corps_general_sends_their_own_aircraft) |
+    test(=elsewhere::tests::an_army_is_led_only_by_its_general) |
+    test(=elsewhere::tests::an_army_fights_on_without_some_of_its_divisions) |
+    test(=elsewhere::tests::a_player_can_lead_every_corps) |
+    test(=railways::tests::bombs_cut_only_the_tracks_that_they_hit) |
+    test(=long_war::tests::the_main_effort_gets_more_new_men) |
+    test(=automation::tests::the_air_is_automated_apart_from_everyone_else)
 )
 """
 

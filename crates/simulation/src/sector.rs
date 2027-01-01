@@ -3205,6 +3205,21 @@ fn is_cut_off(enemies: impl Iterator<Item = (f32, f32)>) -> bool {
 
 #[cfg(test)]
 impl Sector {
+    /// Every division of the Isthmus before the first step. It is one of two such fronts, because to make one takes
+    /// longer than most tests of whoever commands them.
+    pub(crate) fn on_the_whole_isthmus(seed: u64) -> Vec<Self> {
+        static FRONTS: [std::sync::OnceLock<Vec<Sector>>; 2] =
+            [const { std::sync::OnceLock::new() }; 2];
+        let which = seed % FRONTS.len() as u64;
+        let all = || Land::isthmus().iter().zip(0..);
+        let made = || {
+            all()
+                .map(|(land, it)| Self::at(*land, which ^ it))
+                .collect()
+        };
+        FRONTS[which as usize].get_or_init(made).clone()
+    }
+
     /// Leaves the Finns with nobody, which ends the battle in the next step.
     pub(crate) fn everyone_falls(&mut self) {
         for unit in &mut self.units {
