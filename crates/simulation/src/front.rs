@@ -134,8 +134,8 @@ pub struct Front {
     is_lined_up: bool,
     /// When the mission began of which the player knows that it falls close to the platoon.
     guns_heard: Option<u64>,
-    /// The same for the last flight that dropped its bombs close to them, by its number.
-    bombs_heard: Option<u32>,
+    /// The flights whose bombs the player hears falling close to the platoon, by their numbers.
+    bombs_heard: Vec<u32>,
     /// How much had been dug and burnt when the platoon last looked around.
     fieldworks_known: usize,
     /// When someone outside the player's own fight has last shot at them or close to them.
@@ -293,7 +293,7 @@ impl Front {
             fell_today: Vec::new(),
             is_lined_up: true,
             guns_heard: None,
-            bombs_heard: None,
+            bombs_heard: Vec::new(),
             fieldworks_known: 0,
             shot_at: None,
             close_by: CloseBy::default(),
@@ -1310,6 +1310,8 @@ impl Front {
         let now = self.sector.steps();
         let bombing = self.sector.flights().iter().filter(|it| it.is_bombing(now));
         let bombing: Vec<crate::Flight> = bombing.copied().collect();
+        self.bombs_heard
+            .retain(|heard| bombing.iter().any(|it| it.id == *heard));
         for flight in bombing {
             let middle = Point::from(flight.target);
             if !self.fights_close_to(middle, HEARS_BOMBS_WITHIN) {
@@ -1319,8 +1321,8 @@ impl Front {
             let is_close = middle.distance(self.site.line()) <= HEARS_BOMBS_WITHIN;
             if is_close {
                 self.sector.trace.is_because(Thing::BombsNear, [drops]);
-                if self.bombs_heard != Some(flight.id) {
-                    self.bombs_heard = Some(flight.id);
+                if !self.bombs_heard.contains(&flight.id) {
+                    self.bombs_heard.push(flight.id);
                     alerts.push(Alert::BombsFall);
                 }
             }
@@ -2833,6 +2835,36 @@ mod tests {
                     last = Some(now);
                 }
             }
+        }
+
+        /// However many flights bomb at once, each of their bombs lands among the platoon, and the player is
+        /// told of each flight once.
+        #[test]
+        fn every_flight_overhead_drops_all_its_bombs_and_is_heard_once(
+            seed in 0..64_u64,
+            flights in proptest::collection::vec((0..400_u64, proptest::bool::ANY), 1..5),
+        ) {
+            let mut front = Front::new(seed);
+            let target = front.site.line().into();
+            let flights: Vec<crate::Flight> = flights.into_iter().zip(0..).map(|((later, is_ours), id)| {
+                let side = if is_ours { Side::Finns } else { Side::Soviets };
+                let flight = crate::Flight::on_its_way(side, crate::AirMission::Strike, target);
+                // They come from different airfields and meet here.
+                let leaves_at = 2 * crate::war::HOUR + later - flight.arrives_at();
+                crate::Flight { id, leaves_at, ..flight }
+            }).collect();
+            front.sector.sky.flights.clone_from(&flights);
+            let craters = front.war.craters().len();
+            let (mut alerts, mut fallen) = (Vec::new(), 0);
+            for now in 2 * crate::war::HOUR..2 * crate::war::HOUR + 400 + crate::air::BOMBS_FALL_FOR {
+                front.sector.steps = now;
+                fallen += flights.iter().filter(|it| it.lands_a_bomb(now).is_some()).count();
+                front.is_bombed(&mut alerts);
+                front.war.fight(None, &mut Vec::new());
+            }
+            proptest::prop_assert!(fallen > 0);
+            proptest::prop_assert_eq!(front.war.craters().len() - craters, fallen);
+            proptest::prop_assert_eq!(alerts, vec![Alert::BombsFall; flights.len()]);
         }
 
         /// Whether they lead their squad or are one of its men, only those of it who are with them count.

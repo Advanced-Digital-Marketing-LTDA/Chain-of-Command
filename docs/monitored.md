@@ -846,7 +846,7 @@ What it counts is noted itself.
 - `war.left_line`
 - `war.left_line[]`
 - `war.men_ran`
-- `war.bomb`
+- `war.bombs`
 - `war.our_shell`
 - `war.parted`
 - `war.relations.day`
