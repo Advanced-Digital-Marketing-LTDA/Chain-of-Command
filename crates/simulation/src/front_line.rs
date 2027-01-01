@@ -121,7 +121,13 @@ impl Land {
 
     /// What the part of the border is called that the division defends on the first day.
     pub fn front(self) -> &'static str {
-        let fronts = ["Karelian Isthmus", "Ladoga Karelia", "Kainuu", "Salla", "Petsamo"];
+        let fronts = [
+            "Karelian Isthmus",
+            "Ladoga Karelia",
+            "Kainuu",
+            "Salla",
+            "Petsamo",
+        ];
         fronts[self.ground.region.unwrap_or_default()]
     }
 

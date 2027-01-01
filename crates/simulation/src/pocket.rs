@@ -2,6 +2,7 @@
 //! surrounds all those who have gone on, and no truck gets to them any more. They dig in where they are. Their
 //! commander has them fight their way back once he thinks that they can, and those who starve give up in the end.
 
+use crate::convoys::Transport;
 use crate::day::{DAY, HOUR};
 use crate::points::{Side, TAKEN_WITHIN};
 use crate::sector::Sector;
@@ -142,17 +143,21 @@ impl Sector {
         nearest.map(|(who, _)| who)
     }
 
-    /// For each group, whether no truck can get to it from any of their depots.
+    /// For each group, whether neither a truck nor a sled can get to it from any of their depots.
     fn groups_without_a_way(&self) -> Vec<bool> {
         let depots = self.convoys.places_held_by(Side::Soviets, &self.holders);
         let enemies = self.enemies_known_to(Side::Soviets);
+        // Sleds can go wherever trucks can.
+        let by = (Side::Soviets, Transport::Sleds);
         let mut known: Vec<(Point, bool)> = Vec::new();
         let groups = self.army.groups.iter();
         let is_cut_off = groups.map(|group| {
             if !group.is_there() || group.is_only_tanks() {
                 return false;
             }
-            let near = known.iter().find(|(at, _)| at.is_within(TOGETHER, group.at));
+            let near = known
+                .iter()
+                .find(|(at, _)| at.is_within(TOGETHER, group.at));
             if let Some((_, is_cut_off)) = near {
                 return *is_cut_off;
             }
@@ -160,7 +165,7 @@ impl Sector {
             let is_open = depots.iter().any(|depot| {
                 let away = group.at.distance(*depot);
                 enemies.iter().all(|enemy| enemy.distance(*depot) > away)
-                    || self.is_there_a_way_for_a_truck(Side::Soviets, *depot, group.at)
+                    || self.is_there_a_way_for_a_truck(by, *depot, group.at)
             });
             known.push((group.at, !is_open));
             !is_open
@@ -257,7 +262,8 @@ mod tests {
     fn on_their_way(land: Land, along: f32, aside: (f32, f32)) -> Point {
         let way = land.front.parts.iter().find_map(|part| {
             let line = Point::from(*part);
-            land.ground.route(land.base_near(line), line, Mover::Foot, Frozen::OPEN)
+            land.ground
+                .route(land.base_near(line), line, Mover::Foot, Frozen::OPEN)
         });
         let way = way.expect("they can come here");
         close_to(way[((way.len() - 1) as f32 * along) as usize], aside)
@@ -347,7 +353,10 @@ mod tests {
             sector.army.groups[0].fights = fights;
             let depots = sector.convoys.places_held_by(Side::Soviets, &sector.holders);
             let mut ways = depots.iter();
-            let has_a_way = ways.any(|it| sector.is_there_a_way_for_a_truck(Side::Soviets, *it, group));
+            let has_a_way = ways.any(|it| {
+                let gets_there = |by| sector.is_there_a_way_for_a_truck((Side::Soviets, by), *it, group);
+                Transport::ALL.into_iter().any(gets_there)
+            });
             sector.soviets_look_behind_them();
             let its = &sector.army.groups[0];
             prop_assert_eq!(its.is_surrounded(), !has_a_way && !fights);
@@ -368,11 +377,12 @@ mod tests {
         #[test]
         fn no_truck_drives_around_finns_through_the_woods(
             land in in_the_north(), along in (part(), part()), (a, b) in (aside(), aside()),
+            by in prop::sample::select(Transport::ALL.to_vec()),
         ) {
             let [group, platoon] = [(along.0, a), (along.1, b)].map(|(along, aside)| on_their_way(land, along, aside));
             let sector = a_sector(land, [group, platoon], 0);
             let depot = sector.convoys.places_held_by(Side::Soviets, &sector.holders)[0];
-            for at in sector.way_for_a_truck(Side::Soviets, depot, group).unwrap_or_default() {
+            for at in sector.way_for_a_truck((Side::Soviets, by), depot, group).unwrap_or_default() {
                 let is_at_an_end = at.is_within(1_500.0, group) || at.is_within(1_500.0, depot);
                 if matches!(land.ground.ground(at), Ground::Woods | Ground::Swamp) && !is_at_an_end {
                     prop_assert!(!at.is_within(1_900.0, platoon));
@@ -425,7 +435,10 @@ mod tests {
 
     #[test]
     fn on_the_isthmus_nobody_is_surrounded() {
-        for land in Land::on_the_first_day().iter().filter(|it| !it.is_without_a_front()) {
+        for land in Land::on_the_first_day()
+            .iter()
+            .filter(|it| !it.is_without_a_front())
+        {
             let parts = &land.front.parts;
             let line = Point::from(parts[parts.len() / 2]);
             let at = land.ground.shore(line, Frozen::OPEN);

@@ -197,7 +197,7 @@
           "general": {"name": "Hannu Hannuksela", "leads": "13th Division", "skill": 0.7},
           "regiments": ["Infantry Regiment 37", "Infantry Regiment 38", "Infantry Regiment 39"],
           "battalions": 9,
-          "above": [{"name": "Juho Heiskanen", "leads": "IV Corps", "skill": 0.4}, {"name": "Gustaf Mannerheim", "leads": "Finnish Army", "skill": 0.7}],
+          "above": [{"name": "Juho Heiskanen", "leads": "IV Corps", "skill": 0.4}, {"name": "Carl Gustaf Emil Mannerheim", "leads": "armed forces", "skill": 0.7}],
           "rear": 300,
           "headquarters": [163202, 189790],
           "main_line": {"corners": [[159500, 181000], [160500, 185000], [164000, 188000], [169000, 190600], [173500, 193000]]},
@@ -264,7 +264,7 @@
           "general": {"name": "Lauri Tiainen", "leads": "12th Division", "skill": 0.7},
           "regiments": ["Infantry Regiment 34", "Infantry Regiment 35", "Infantry Regiment 36"],
           "battalions": 9,
-          "above": [{"name": "Juho Heiskanen", "leads": "IV Corps", "skill": 0.4}, {"name": "Gustaf Mannerheim", "leads": "Finnish Army", "skill": 0.7}],
+          "above": [{"name": "Juho Heiskanen", "leads": "IV Corps", "skill": 0.4}, {"name": "Carl Gustaf Emil Mannerheim", "leads": "armed forces", "skill": 0.7}],
           "rear": 270,
           "headquarters": [184939, 221191],
           "main_line": {"corners": [[186500, 212500], [189500, 217000], [190300, 221000], [191000, 225000], [191000, 229000]]},
@@ -322,7 +322,7 @@
           "general": {"name": "Veikko Räsänen", "leads": "Detachment Räsänen", "skill": 0.4},
           "regiments": ["Detachment Räsänen"],
           "battalions": 3,
-          "above": [{"name": "Juho Heiskanen", "leads": "IV Corps", "skill": 0.4}, {"name": "Gustaf Mannerheim", "leads": "Finnish Army", "skill": 0.7}],
+          "above": [{"name": "Juho Heiskanen", "leads": "IV Corps", "skill": 0.4}, {"name": "Carl Gustaf Emil Mannerheim", "leads": "armed forces", "skill": 0.7}],
           "rear": 285,
           "headquarters": [162183, 251988],
           "main_line": {"corners": [[166500, 245500], [167800, 250500], [168500, 255000]]},
@@ -373,7 +373,7 @@
           "general": {"name": "Vilho Nikoskelainen", "leads": "Separate Battalion 11", "skill": 0.4},
           "regiments": ["Separate Battalion 11"],
           "battalions": 1,
-          "above": [{"name": "Juho Heiskanen", "leads": "IV Corps", "skill": 0.4}, {"name": "Gustaf Mannerheim", "leads": "Finnish Army", "skill": 0.7}],
+          "above": [{"name": "Juho Heiskanen", "leads": "IV Corps", "skill": 0.4}, {"name": "Carl Gustaf Emil Mannerheim", "leads": "armed forces", "skill": 0.7}],
           "rear": 255,
           "headquarters": [148411, 287062],
           "main_line": {"corners": [[153500, 286000], [154300, 289000], [153500, 291500]]},
@@ -421,7 +421,7 @@
           "general": {"name": "Aaro Pajari", "leads": "Infantry Regiment 16", "skill": 0.4},
           "regiments": ["Infantry Regiment 16"],
           "battalions": 3,
-          "above": [{"name": "Paavo Talvela", "leads": "Group Talvela", "skill": 0.4}, {"name": "Gustaf Mannerheim", "leads": "Finnish Army", "skill": 0.7}],
+          "above": [{"name": "Paavo Talvela", "leads": "Group Talvela", "skill": 0.4}, {"name": "Carl Gustaf Emil Mannerheim", "leads": "armed forces", "skill": 0.7}],
           "rear": 285,
           "headquarters": [159708, 253162],
           "main_line": {"corners": [[163500, 244000], [163500, 250000], [164500, 256000]]},
@@ -456,7 +456,7 @@
           "general": {"name": "Per Ekholm", "leads": "Detachment Ekholm", "skill": 0.4},
           "regiments": ["Detachment Ekholm"],
           "battalions": 3,
-          "above": [{"name": "Paavo Talvela", "leads": "Group Talvela", "skill": 0.4}, {"name": "Gustaf Mannerheim", "leads": "Finnish Army", "skill": 0.7}],
+          "above": [{"name": "Paavo Talvela", "leads": "Group Talvela", "skill": 0.4}, {"name": "Carl Gustaf Emil Mannerheim", "leads": "armed forces", "skill": 0.7}],
           "rear": 250,
           "headquarters": [139065, 298140],
           "main_line": {"corners": [[146000, 297000], [145000, 301000], [144500, 305500]]},
@@ -497,7 +497,7 @@
           "battalions": 1,
           "above": [
             {"name": "Wiljo Tuompo", "leads": "North Finland Group", "skill": 0.4},
-            {"name": "Gustaf Mannerheim", "leads": "Finnish Army", "skill": 0.7}
+            {"name": "Carl Gustaf Emil Mannerheim", "leads": "armed forces", "skill": 0.7}
           ],
           "rear": 225,
           "headquarters": [35224, 531945],
@@ -540,7 +540,7 @@
           "battalions": 1,
           "above": [
             {"name": "Wiljo Tuompo", "leads": "North Finland Group", "skill": 0.4},
-            {"name": "Gustaf Mannerheim", "leads": "Finnish Army", "skill": 0.7}
+            {"name": "Carl Gustaf Emil Mannerheim", "leads": "armed forces", "skill": 0.7}
           ],
           "rear": 260,
           "headquarters": [68896, 444051],
@@ -581,7 +581,7 @@
           "battalions": 1,
           "above": [
             {"name": "Wiljo Tuompo", "leads": "North Finland Group", "skill": 0.4},
-            {"name": "Gustaf Mannerheim", "leads": "Finnish Army", "skill": 0.7}
+            {"name": "Carl Gustaf Emil Mannerheim", "leads": "armed forces", "skill": 0.7}
           ],
           "rear": 260,
           "headquarters": [25740, 755611],
@@ -632,7 +632,7 @@
           "battalions": 3,
           "above": [
             {"name": "Wiljo Tuompo", "leads": "North Finland Group", "skill": 0.4},
-            {"name": "Gustaf Mannerheim", "leads": "Finnish Army", "skill": 0.7}
+            {"name": "Carl Gustaf Emil Mannerheim", "leads": "armed forces", "skill": 0.7}
           ],
           "rear": 255,
           "headquarters": [63227, 440277],
@@ -663,7 +663,7 @@
           "battalions": 3,
           "above": [
             {"name": "Wiljo Tuompo", "leads": "North Finland Group", "skill": 0.4},
-            {"name": "Gustaf Mannerheim", "leads": "Finnish Army", "skill": 0.7}
+            {"name": "Carl Gustaf Emil Mannerheim", "leads": "armed forces", "skill": 0.7}
           ],
           "rear": 225,
           "headquarters": [28315, 526038],
@@ -693,7 +693,7 @@
           "battalions": 3,
           "above": [
             {"name": "Wiljo Tuompo", "leads": "North Finland Group", "skill": 0.4},
-            {"name": "Gustaf Mannerheim", "leads": "Finnish Army", "skill": 0.7}
+            {"name": "Carl Gustaf Emil Mannerheim", "leads": "armed forces", "skill": 0.7}
           ],
           "rear": 255,
           "headquarters": [-22032, 785411],
@@ -725,7 +725,7 @@
           "battalions": 3,
           "above": [
             {"name": "Wiljo Tuompo", "leads": "North Finland Group", "skill": 0.4},
-            {"name": "Gustaf Mannerheim", "leads": "Finnish Army", "skill": 0.7}
+            {"name": "Carl Gustaf Emil Mannerheim", "leads": "armed forces", "skill": 0.7}
           ],
           "rear": 215,
           "headquarters": [40883, 522118],
@@ -756,7 +756,7 @@
           "battalions": 3,
           "above": [
             {"name": "Wiljo Tuompo", "leads": "North Finland Group", "skill": 0.4},
-            {"name": "Gustaf Mannerheim", "leads": "Finnish Army", "skill": 0.7}
+            {"name": "Carl Gustaf Emil Mannerheim", "leads": "armed forces", "skill": 0.7}
           ],
           "rear": 240,
           "headquarters": [25935, 543086],
@@ -790,7 +790,7 @@
           "battalions": 1,
           "above": [
             {"name": "Wiljo Tuompo", "leads": "North Finland Group", "skill": 0.4},
-            {"name": "Gustaf Mannerheim", "leads": "Finnish Army", "skill": 0.7}
+            {"name": "Carl Gustaf Emil Mannerheim", "leads": "armed forces", "skill": 0.7}
           ],
           "rear": 240,
           "headquarters": [125763, 1043182],

@@ -34,6 +34,8 @@ Every formation has its real commander, the men and tanks of the Soviets come fr
 - **Later come** Infantry Regiment 16 under Pajari (7 December), Detachment Ekholm (8 December), Brigade Vuokko (6 December), the 9th Division under Siilasvuo with Infantry Regiment 27 (8 December), and Infantry Regiments 40, 64 and 65 (16 to 22 December).
 - **Thirteen Soviet formations** follow there, from the 44th Rifle Division on 9 December to the 87th on 2 March.
 - **Left out:** the fights at Lieksa, and Finnish battalions that came one by one.
+- **Trucks and sleds:** 4 trucks for each Finnish battalion, and 24 columns of sleds for a whole division.
+- **Aircraft** start from [airfields all along the border](air.md#the-air-missions).
 
 ## The lines behind Viipuri
 
@@ -48,11 +50,15 @@ The Soviets on the Isthmus go for [Viipuri first, and then for Helsinki](winning
 
 Only the ring had trenches. A division goes back one line at a time, and only as far as its neighbors.
 
+## The same everywhere
+
+The weather, the daylight and the ice are those of the Isthmus on the whole border.
+
 ## Without a front
 
 North of Lake Ladoga no line goes from one division to the next. Each holds its road.
 
-- **Help comes from afar.** A general there sends a division that has nobody to fight to any other of his, however far that is.
+- **Help comes from afar.** Mannerheim commands everyone there without an army in between, so the game has no Army General in the north. He sends a division that has nobody to fight to any other there, however far that is.
 - **Soviet trucks need the road.** They don't drive through woods or swamps within 2 km of Finns whom their Staff knows of. They can still go over open fields and firm ice.
 - **Finns go around.** In the evening a good General sends half of the companies that nobody needs to the Strategic Point closest to the Soviet base that has enemies beyond it and none close by.
 

@@ -88,12 +88,13 @@ var _marks: Array[Dictionary] = []
 var _points: Array[Dictionary] = []
 var _enemies: Array[Dictionary] = []
 var _guns: Dictionary = {"missions": []}
-## Where the trucks of the division are on their way, and the depots that they come from.
+## Where the trucks and the sleds of the division are on their way, and the depots that they come from.
 var _trucks: Array[Vector2i] = []
+var _sleds: Array[Vector2i] = []
 var _depots: Array[Vector2i] = []
 ## Trains, repair crews and cuts, as `WarSession.railway_map()` has them.
 var _railways: Dictionary = {}
-## Pairs of places along the roads that trucks keep off.
+## Pairs of places along the roads that trucks and sleds keep off.
 var _cut_roads: Array[Vector2i] = []
 ## The lines that a division can hold, as `WarSession.lines()` describes them.
 var _lines: Array[Dictionary] = []
@@ -237,10 +238,11 @@ func show_railways(railways: Dictionary) -> void:
 		queue_redraw()
 
 
-func show_supplies(depots: Array[Vector2i], trucks: Array[Vector2i]) -> void:
-	if depots != _depots or trucks != _trucks:
+func show_supplies(depots: Array[Vector2i], trucks: Array[Vector2i], sleds: Array[Vector2i]) -> void:
+	if depots != _depots or trucks != _trucks or sleds != _sleds:
 		_depots = depots
 		_trucks = trucks
+		_sleds = sleds
 		queue_redraw()
 
 
@@ -349,6 +351,8 @@ func _draw() -> void:
 		_draw_railways()
 	for truck in _trucks:
 		MapSigns.truck(self, spot(truck))
+	for sled in _sleds:
+		MapSigns.sled(self, spot(sled))
 	if _signs.button_pressed:
 		_written.append(_key())
 	for point in _points:
@@ -490,6 +494,9 @@ func _get_tooltip(at: Vector2) -> String:
 	for truck in _trucks:
 		if spot(truck).distance_to(at) < NEAR:
 			return "A truck with supplies"
+	for sled in _sleds:
+		if spot(sled).distance_to(at) < NEAR:
+			return "A column of horse sleds with supplies"
 	for waits: bool in [false, true] if _railways else []:
 		for train: Vector2i in _railways.waiting if waits else _railways.trains:
 			if spot(train).distance_to(at) < NEAR:
@@ -656,8 +663,9 @@ func _key_lines() -> Array[Dictionary]:
 	if _depots:
 		lines.append(MapSigns.line("Supply depot", func(at: Vector2) -> void: MapSigns.depot(self, at)))
 		lines.append(MapSigns.line("Truck", func(at: Vector2) -> void: MapSigns.truck(self, at)))
+		lines.append(MapSigns.line("Horse sleds", func(at: Vector2) -> void: MapSigns.sled(self, at)))
 	if _points:
-		lines.append(MapSigns.line("No trucks here", func(at: Vector2) -> void: _draw_cut_road(at - ASIDE, at + ASIDE)))
+		lines.append(MapSigns.line("No supplies here", func(at: Vector2) -> void: _draw_cut_road(at - ASIDE, at + ASIDE)))
 	if _railways:
 		lines.append(MapSigns.line("Train", func(at: Vector2) -> void: MapSigns.train(self, at, false)))
 		lines.append(MapSigns.line("Train that waits", func(at: Vector2) -> void: MapSigns.train(self, at, true)))

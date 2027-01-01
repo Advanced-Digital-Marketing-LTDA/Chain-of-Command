@@ -12,7 +12,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use simulation::{
-    Good, Land, Post, Rung, Sector, Session, Side, Speed, Tally, What, Who, WholeFront, Whom,
+    Good, Land, Post, Rung, Sector, Session, Side, Speed, Tally, Transport, What, Who, WholeFront,
+    Whom,
 };
 
 const MINUTE: u64 = 60 * 20;
@@ -81,11 +82,13 @@ fn tells_of_supply(sector: &Sector) -> String {
         return "no Supply Report yet".into();
     };
     let (rail, tons) = (&report.rail, |kg: f32| kg / 1_000.0);
+    let sleds = sector.trucks().iter();
+    let sleds = sleds.filter(|it| (it.side(), it.by()) == (Side::Finns, Transport::Sleds));
     let cut = rail
         .cut
         .map(|it| (it.by, (report.written_at - it.since) / HOUR));
     format!(
-        "{} trains came, {} lost, {} wait, full {}, cut {cut:?}; depots {:.0} t, {} companies short, {} trucks, comes to {:?}",
+        "{} trains came, {} lost, {} wait, full {}, cut {cut:?}; depots {:.0} t, {} companies short, {} trucks, {} columns of sleds of which {} are on their way, comes to {:?}",
         rail.came,
         rail.lost,
         rail.waiting,
@@ -98,6 +101,8 @@ fn tells_of_supply(sector: &Sector) -> String {
             .collect::<std::collections::BTreeSet<_>>()
             .len(),
         report.trucks,
+        report.sleds,
+        sleds.filter(|it| it.goes_to().is_some()).count(),
         sector.supplies_come_to(),
     )
 }

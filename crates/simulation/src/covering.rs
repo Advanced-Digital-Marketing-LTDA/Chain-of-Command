@@ -50,7 +50,10 @@ impl Land {
         if !is_ours(point) || away(point) <= FAR_BEHIND {
             return false;
         }
-        let depots = self.points.iter().filter(|it| is_ours(it) && it.is_a_depot());
+        let depots = self
+            .points
+            .iter()
+            .filter(|it| is_ours(it) && it.is_a_depot());
         !point.is_a_depot() || depots.into_iter().any(|it| away(it) < away(point))
     }
 
@@ -134,7 +137,11 @@ mod tests {
     /// A division with a covering group, on the first day.
     fn a_division() -> impl Strategy<Value = Sector> {
         let covered = |land: &&Land| !land.finns.covering.is_empty();
-        let lands: Vec<Land> = Land::on_the_first_day().iter().filter(covered).copied().collect();
+        let lands: Vec<Land> = Land::on_the_first_day()
+            .iter()
+            .filter(covered)
+            .copied()
+            .collect();
         (prop::sample::select(lands), any::<u64>()).prop_map(|(land, seed)| {
             let mut sector = Sector::at(land, seed);
             sector.steps = NOON;

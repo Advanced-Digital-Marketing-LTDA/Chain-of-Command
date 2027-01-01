@@ -115,8 +115,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::sector::REGIMENT;
     use crate::Ground;
+    use crate::sector::REGIMENT;
     use crate::terrain::tests::{a_land_at, ground_at, on_the_isthmus, on_the_water};
 
     /// Any place on the map. Half of them are on water.

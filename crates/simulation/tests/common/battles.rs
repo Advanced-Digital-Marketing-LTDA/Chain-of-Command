@@ -4,9 +4,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 use simulation::{
-    Alert, Answer, Claim, Command, CorpsCommand, CorpsOrder, Front, General, Judgement, Land, News,
-    Place, Post, Priority, RadioHelp, Seat, Sector, SectorCommand, Side, Spot, Task, Trace, War,
-    WholeFront,
+    Alert, Answer, ArmyCommand, ArmyOrder, Claim, Command, CorpsCommand, CorpsOrder, Front,
+    General, Judgement, Land, News, Place, Post, Priority, RadioHelp, Seat, Sector, SectorCommand,
+    Side, Spot, Task, Trace, War, WholeFront,
 };
 
 const HOUR: u64 = 60 * 60 * War::STEPS_PER_SECOND as u64;
@@ -26,6 +26,9 @@ pub enum Led {
     OnTheIsthmus(u32),
     /// The player as a Corps General, who gives every division Orders and removes a general a day.
     InACorps(u32),
+    /// The player as the General of the Army, who gives every corps Orders, moves a division and the main effort,
+    /// and removes a general a day.
+    InAnArmy(u32),
 }
 
 /// Plays all of them, as many at once as there are cores. Returns what has happened in each Sector.
@@ -55,6 +58,7 @@ fn plays_one(led: Led, seed: u64) -> Vec<Trace> {
         Led::BySoldier(days) => vec![by_a_soldier(seed, days)],
         Led::OnTheIsthmus(days) => on_the_isthmus(seed, days),
         Led::InACorps(days) => in_a_corps(seed, days),
+        Led::InAnArmy(days) => in_an_army(seed, days),
     }
 }
 
@@ -301,16 +305,35 @@ fn on_the_isthmus(seed: u64, days: u32) -> Vec<Trace> {
         .collect()
 }
 
-/// Nobody has to begin a day for a Corps General, so their war goes on with every step.
 fn in_a_corps(seed: u64, days: u32) -> Vec<Trace> {
-    let mut front = Front::of_many(seed, Post::CorpsGeneral, Land::on_the_first_day(), 0);
+    above_the_divisions(seed, days, Post::CorpsGeneral, |front, turn| {
+        for command in to_the_divisions(front, turn) {
+            front.command_corps(command);
+        }
+    })
+}
+
+fn in_an_army(seed: u64, days: u32) -> Vec<Trace> {
+    above_the_divisions(seed, days, Post::ArmyGeneral, |front, turn| {
+        for command in to_the_corps(front, turn) {
+            front.command_army(command);
+        }
+    })
+}
+
+/// Nobody has to begin a day for a general above the divisions, so their war goes on with every step.
+fn above_the_divisions(
+    seed: u64,
+    days: u32,
+    post: Post,
+    commands: impl Fn(&mut Front, u64),
+) -> Vec<Trace> {
+    let mut front = Front::of_many(seed, post, Land::on_the_first_day(), 0);
     let until = 24 * HOUR * u64::from(days);
     while front.sector().steps() < until {
         let now = front.sector().steps();
         if now % (3 * HOUR) == HOUR {
-            for command in to_the_divisions(&front, seed + now / HOUR) {
-                front.command_corps(command);
-            }
+            commands(&mut front, seed + now / HOUR);
         }
         front.step();
         assert!(front.sector().steps() > now, "the war goes on by itself");
@@ -342,6 +365,37 @@ fn to_the_divisions(front: &Front, turn: u64) -> Vec<CorpsCommand> {
     }
     if turn.is_multiple_of(8) {
         commands.push(CorpsCommand::Remove(its[turn as usize / 8 % its.len()]));
+    }
+    commands
+}
+
+fn to_the_corps(front: &Front, turn: u64) -> Vec<ArmyCommand> {
+    let others = front.other_sectors().expect("there are other divisions");
+    let (desk, rolls) = (others.army_desk(), others.rolls());
+    let corps: Vec<String> = desk
+        .corps(rolls.iter())
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    let all = corps.iter().zip(turn..);
+    let mut commands: Vec<ArmyCommand> = all
+        .map(|(its, turn)| {
+            let lines = desk.lines(its, rolls.iter().zip(others.lands()));
+            let points = others.lands()[turn as usize % rolls.len()].points.iter();
+            let order = match turn % 3 {
+                0 => ArmyOrder::Attack(points.last().expect("it has some").place),
+                1 => ArmyOrder::Hold(lines[0]),
+                _ => ArmyOrder::Hold(lines[lines.len() - 2]),
+            };
+            ArmyCommand::Order(its.clone(), order)
+        })
+        .collect();
+    let next = corps[turn as usize % corps.len()].clone();
+    let to = (!turn.is_multiple_of(3)).then(|| next.clone());
+    commands.push(ArmyCommand::Give(turn as usize / 3 % rolls.len(), to));
+    commands.push(ArmyCommand::MainEffort(Some(next.clone())));
+    if turn.is_multiple_of(8) {
+        commands.push(ArmyCommand::Remove(next));
     }
     commands
 }

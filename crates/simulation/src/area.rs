@@ -141,10 +141,15 @@ mod tests {
     /// A division, and two of its lines. They can be the same one.
     fn a_division() -> impl Strategy<Value = (Land, Land)> {
         let which = any::<prop::sample::Index>;
-        (prop::sample::select(Land::on_the_first_day()), which(), which()).prop_map(|(land, held, other)| {
-            let lines = land.lines();
-            (*held.get(&lines), *other.get(&lines))
-        })
+        (
+            prop::sample::select(Land::on_the_first_day()),
+            which(),
+            which(),
+        )
+            .prop_map(|(land, held, other)| {
+                let lines = land.lines();
+                (*held.get(&lines), *other.get(&lines))
+            })
     }
 
     /// Every company of the line goes to a part of this one.

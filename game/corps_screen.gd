@@ -2,13 +2,13 @@ class_name CorpsScreen
 extends CanvasLayer
 ## What a Corps General knows and decides. They see only what their Division Generals write.
 
+signal takes_corps(name: String)
+
 ## The number of the picture that the map draws, which no other map has.
 const MAP := 3
-## The map shows this much around the divisions when it opens, in metres.
-const AROUND := 9000.0
 ## What the strip above the map and the bar below it take, in pixels.
 const AROUND_THE_MAP := 130.0
-const RULES := "You know only what your Division Generals write, every six hours and when something goes wrong. They can miscount, exaggerate, or hide bad news if they fear you. They obey, put off or refuse your Orders, or say that they obey and don't. A general whom you remove is replaced at once, and the others fear you more. Every evening at 21:00 the General of the Army judges the corps by the last Order and writes the next one. Below 25 Standing you lose the corps. Time goes on at night. The mouse wheel zooms the map, and dragging it moves it."
+const RULES := "You know only what your Division Generals write, every six hours and when something goes wrong. They can miscount, exaggerate, or hide bad news if they fear you. They obey, put off or refuse your Orders, or say that they obey and don't. A general whom you remove is replaced at once, and the others fear you more. Every evening at 21:00 the General of the Army judges the corps by the last Order and writes the next one. Below 25 Standing you lose the corps. Time goes on at night. All aircraft of the corps are yours to send, and your divisions have to ask you for them, each once a day for every kind. Without an answer within 15 minutes they get none. Bombs cut railways and destroy what lies in depots. The mouse wheel zooms the map, and dragging it moves it."
 ## What is picked next, with a number key for a line and on the map for anything else.
 const HOLD := "hold"
 const ATTACK := "attack"
@@ -28,11 +28,11 @@ const CLOSE_ENOUGH := 24.0
 var _war: WarSession
 var _map: CorpsMap
 var _desk: Desk
-var _title: Label
-var _leader: Label
-var _order_from: Label
-var _order: Label
-var _standing: Label
+var _strip: OrderStrip
+var _air: AirDesk
+var _flights: Flights
+## One button for every corps on the front.
+var _every_corps := HBoxContainer.new()
 ## How each division is, in a line or two.
 var _divisions: VBoxContainer
 var _army: Label
@@ -57,9 +57,10 @@ var _shown := {}
 
 func _ready() -> void:
 	_desk = Desk.new(self)
-	_build_the_top(_desk.top)
+	_strip = OrderStrip.new(_desk.top, _every_corps)
 	_build_the_chosen(_desk.add_tab(Desk.ORDERS))
 	_reports = _desk.add_tab(Desk.REPORTS)
+	var air := _desk.add_tab(Desk.AIR)
 	var overview := _desk.add_tab(Desk.OVERVIEW)
 	_divisions = VBoxContainer.new()
 	overview.add_child(_divisions)
@@ -72,28 +73,8 @@ func _ready() -> void:
 	_army.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_army.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	request.add_child(_army)
+	_air = AirDesk.new(air, _desk.bottom, pick_for)
 	_desk.bottom.add_child(request)
-
-
-func _build_the_top(top: HBoxContainer) -> void:
-	var who := VBoxContainer.new()
-	who.add_theme_constant_override("separation", 2)
-	_title = Ui.label("", &"TitleLabel")
-	who.add_child(_title)
-	_leader = Ui.label("", &"SmallLabel")
-	who.add_child(_leader)
-	top.add_child(who)
-	var order := VBoxContainer.new()
-	order.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	order.add_theme_constant_override("separation", 2)
-	_order_from = Ui.label("", &"SmallLabel")
-	order.add_child(_order_from)
-	_order = Ui.paragraph("", 0.0)
-	order.add_child(_order)
-	top.add_child(order)
-	_standing = Ui.label("")
-	_standing.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	top.add_child(_standing)
 
 
 func _build_the_chosen(stack: VBoxContainer) -> void:
@@ -139,8 +120,11 @@ func begin(war: WarSession, walk: IsthmusWalk) -> void:
 	_map = CorpsMap.new(walk, MAP)
 	_map.can_be_moved = true
 	_map.picked.connect(pick)
+	_flights = Flights.new(_map)
+	_map.add_child(_flights)
 	_prompt = _desk.show_map(_map)
 	_desk.forget_the_news()
+	_air.begin(war)
 	var corps := war.corps()
 	_chosen = corps.divisions[0].number
 	_show_the_front(corps)
@@ -151,14 +135,13 @@ func begin(war: WarSession, walk: IsthmusWalk) -> void:
 ## Moves the map to the part of the border where the chosen division is, with everyone else who is there.
 func _show_the_front(corps: Dictionary) -> void:
 	_front = _front_of(corps, _chosen)
-	var near: Array = corps.points.filter(func(point: Dictionary) -> bool: return _front_of(corps, point.division) == _front)
-	var around := Rect2(Vector2(near[0].at), Vector2.ZERO)
-	for point: Dictionary in near:
-		around = around.expand(Vector2(point.at))
-	around = around.grow(AROUND)
-	_map.middle = around.get_center()
-	var room := get_viewport().get_visible_rect().size - Vector2(Desk.DOCK_WIDTH, Ui.BAR + AROUND_THE_MAP)
-	_map.metres = maxf(around.size.x / room.x, around.size.y / room.y)
+	var places := PackedVector2Array()
+	for division: Dictionary in corps.divisions:
+		if division.front == _front:
+			for line: Dictionary in division.lines:
+				if line.name == division.reports[-1].line:
+					places.append_array(line.course)
+	_map.looks_at(places, get_viewport().get_visible_rect().size - Vector2(Desk.DOCK_WIDTH, Ui.BAR + AROUND_THE_MAP))
 
 
 func _front_of(corps: Dictionary, number: int) -> String:
@@ -171,6 +154,8 @@ func _front_of(corps: Dictionary, number: int) -> String:
 func show_war() -> void:
 	var corps := _war.corps()
 	_map.shows_the_corps(corps, _chosen)
+	_flights.show_flights(_war.flights_in_the_air())
+	_desk.count_the_arrivals(Desk.AIR, _air.show_war(corps))
 	if corps == _shown:
 		return
 	_shown = corps
@@ -181,18 +166,30 @@ func show_war() -> void:
 
 
 func _show_the_army(corps: Dictionary) -> void:
-	_title.text = corps.name
-	_leader.text = corps.general.name
-	_standing.text = "Standing %d" % corps.standing
-	_standing.tooltip_text = "With %s. Below 25 you lose the corps." % corps.army.name
-	_order_from.visible = not corps.order.is_empty()
-	_order_from.text = "Order from %s" % corps.army.name
-	_order.text = WarText.for_the_corps(corps.order) if corps.order else "%s writes the first Order this evening." % corps.army.name
-	if corps.judged:
-		_order.text += "\nThe last one. " + WarText.judged(corps.judged)
+	_offer_every_corps(corps.every_corps)
+	_strip.show_who_commands(corps, corps.army, "corps")
 	_ask.disabled = corps.waits_for_an_answer
 	_army.text = "%s has to answer your request." % corps.army.name if corps.waits_for_an_answer else WarText.army_answer(corps)
 	_army.visible = _army.text != ""
+
+
+func _offer_every_corps(every: Array) -> void:
+	_clear(_every_corps)
+	for one: Dictionary in every:
+		var button := Ui.button(one.name, _take_corps.bind(one))
+		button.toggle_mode = true
+		button.set_pressed_no_signal(one.is_own)
+		button.disabled = not one.is_own and not one.can_be_taken
+		button.tooltip_text = "You lead it." if one.is_own else "Take over from %s." % WarText.commander(one.general)
+		_every_corps.add_child(button)
+
+
+func _take_corps(one: Dictionary) -> void:
+	if one.is_own:
+		# A click has let go of the button.
+		_offer_every_corps(_shown.every_corps)
+	else:
+		takes_corps.emit(one.name)
 
 
 func _offer_the_divisions(corps: Dictionary) -> void:
@@ -285,7 +282,9 @@ func pick_for(task: String) -> void:
 	_desk.show_prompt(_picking != "")
 	if _shown:
 		if _picking:
-			_prompt.text = PROMPTS[_picking] % _division().name
+			_prompt.text = AirDesk.PROMPTS[_picking] if _picking in AirDesk.PROMPTS else PROMPTS[_picking] % _division().name
+		for mission in _air.buttons:
+			_air.buttons[mission].set_pressed_no_signal(mission == _picking)
 		_offer_the_divisions(_shown)
 		_show_the_chosen()
 	_ask_to_remove(false)
@@ -310,7 +309,24 @@ func pick(at: Vector2) -> void:
 			if there < 0:
 				return
 			_war.corps_waits_behind(_chosen, there)
+		"strike", "fighters", "reconnaissance":
+			_war.corps_sends_aircraft(_picking, _target_at(at))
 	pick_for("")
+
+
+## A Strategic Point close to where the player clicked, or else a railway, or else the place itself.
+func _target_at(at: Vector2) -> Vector2i:
+	var point := _point_at(at)
+	if point:
+		return point.at
+	var tracks := WarSession.track_at(Vector2i(at), CLOSE_ENOUGH * _map.metres)
+	return tracks[0] if tracks else Vector2i(at)
+
+
+## The same as a click on the button of this Air Mission.
+func press_for_aircraft(mission: String) -> void:
+	if not _air.buttons[mission].disabled:
+		pick_for(mission)
 
 
 func _point_at(at: Vector2) -> Dictionary:

@@ -6,6 +6,7 @@ mod area;
 mod armour;
 mod arms;
 mod army;
+mod army_desk;
 mod automation;
 mod bands;
 mod battle;
@@ -100,9 +101,12 @@ mod whole_front;
 mod wounds;
 
 pub use aim::Look;
-pub use air::{AirAnswer, AirMission, Flight, Refusal};
+pub use air::{AirAnswer, AirMission, AirOrder, AirRequest, Fleet, Flight, Refusal};
 pub use armour::TankCompany;
 pub use arms::{Arm, Kit, Rounds};
+pub use army_desk::{
+    ArmyCommand, ArmyDesk, ArmyOrder, CorpsGeneral, CorpsReport, CorpsTold, Transfer,
+};
 pub use automation::{Automation, Chain, Leader, Mixture, Rung, Whom};
 pub use bands::Band;
 pub use battle::{Battle, Ending, Fighter, Role, Shot, Spot, Weapon};
@@ -110,9 +114,9 @@ pub use battlefield::{Battlefield, Tree};
 pub use bullet::{Into, Landing};
 pub use calendar::{Fort, Roll};
 pub use clock::{Clock, Speed};
-pub use convoys::{SupplyReport, Truck};
+pub use convoys::{SupplyReport, Transport, Truck};
 pub use corps::{
-    ArmyAnswer, CorpsCommand, CorpsOrder, Desk, DivisionReport, FromTheArmy, Response, Subordinate,
+    ArmyAnswer, CorpsCommand, CorpsOrder, Desk, DivisionReport, FromAbove, Response, Subordinate,
     Told, Word,
 };
 pub use directives::{Directive, Goal, Judged, Reason};
@@ -127,8 +131,8 @@ pub use general::General;
 pub use ground::{Bunker, Cover, Works};
 pub use high_command::Effort;
 pub use isthmus::{
-    Airfield, Extent, Far, Inks, Isthmus, Kind, Name, Paint, Piece, REGIONS, Sheet, Stands, Surface,
-    Walk,
+    Airfield, Extent, Far, Inks, Isthmus, Kind, Name, Paint, Piece, REGIONS, Sheet, Stands,
+    Surface, Walk,
 };
 pub use jobs::Trade;
 pub use links::{Carrier, Location, RadioHelp, wire};

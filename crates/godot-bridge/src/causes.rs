@@ -5,7 +5,7 @@ use godot::prelude::*;
 use simulation::{
     AirMission, Answer, Claim, Command, Cut, Effort, Ending, EventId, FightResult, Goal, Happening,
     Ice, JobKind, Judgement, Land, Move, Place, Priority, Punishment, RadioHelp, Reason, Refusal,
-    Response, Roll, Sector, Side, SquadTask, Task, Victory, Water, What, Who, Word,
+    Response, Roll, Sector, Side, SquadTask, Task, Transport, Victory, Water, What, Who, Word,
 };
 
 use crate::{WarSession, claim_name, map, supplies};
@@ -192,7 +192,7 @@ fn matter(what: What) -> &'static str {
         | What::MurdersAnOwnMan => "fates",
         What::DepotsAreFilled { .. }
         | What::TruckIsLoaded { .. }
-        | What::TruckIsLost(_)
+        | What::TruckIsLost(..)
         | What::NoWayThrough
         | What::IsSupplied { .. }
         | What::GunsAreSupplied(_)
@@ -204,7 +204,8 @@ fn matter(what: What) -> &'static str {
         | What::TrainIsLost(..)
         | What::SuppliesComeTo(..)
         | What::MendsFirst(_)
-        | What::DepotIsLost(..) => "supply",
+        | What::DepotIsLost(..)
+        | What::DepotIsBombed(..) => "supply",
         What::Begins
         | What::DayBegins
         | What::DayEnds(_)
@@ -228,6 +229,14 @@ fn side(side: Side) -> &'static str {
     match side {
         Side::Finns => "Finnish",
         Side::Soviets => "Soviet",
+    }
+}
+
+/// A truck or sleds of this side.
+fn transport(whose: Side, by: Transport) -> String {
+    match by {
+        Transport::Truck => format!("a {} truck", side(whose)),
+        Transport::Sleds => format!("a column of {} sleds", side(whose)),
     }
 }
 
@@ -372,6 +381,7 @@ pub fn reason(reason: Reason) -> &'static str {
         Reason::IsBroken => "it has lost too many men to stay there",
         Reason::OneIsBroken => "the division there has lost too many men",
         Reason::CorpsWantsIt => "the Corps General wants it",
+        Reason::ArmyWantsIt => "the General of the Army wants it",
     }
 }
 
@@ -475,19 +485,22 @@ fn words(sector: &Sector, what: What) -> String {
         What::HousesBurn(_) => "houses burn {place}".into(),
         What::AsksAFort(_) => "asks a coastal fort to fire at the ground {place}".into(),
         What::AsksForAircraft(mission, _) => {
-            format!("asks the air force for {} {{place}}", aircraft(mission))
+            format!("wants {} {{place}}", aircraft(mission))
         }
         What::AircraftAreSent(mission, _) => {
-            format!("the air force sends {} {{place}}", aircraft(mission))
+            format!("the corps sends {} {{place}}", aircraft(mission))
         }
         What::AircraftAreRefused(mission, refusal) => format!(
-            "the air force sends no {}, because {}",
+            "the corps sends no {}, because {}",
             aircraft(mission),
             match refusal {
                 Refusal::Dark => "it would be dark by then",
                 Refusal::Weather => "nobody flies in this weather",
+                Refusal::Lost => "it has none",
                 Refusal::NoneLeft => "all of them have flown today",
+                Refusal::InTheAir => "all of them are in the air",
                 Refusal::OthersFirst => "the last ones are kept for other generals",
+                Refusal::CorpsRefuses => "its general said no",
             }
         ),
         What::AircraftBomb(side, _) => format!("{} aircraft drop bombs {{place}}", whose(side)),
@@ -626,6 +639,7 @@ fn words(sector: &Sector, what: What) -> String {
         }
         What::TruckIsLoaded {
             side: whose,
+            by,
             to,
             men: more,
         } => {
@@ -638,10 +652,11 @@ fn words(sector: &Sector, what: What) -> String {
             } else {
                 format!(" with {}", men(more))
             };
-            format!("a {} truck leaves for {to}{with}", side(whose))
+            let who = transport(whose, by);
+            format!("{who} leaves for {to}{with}")
         }
-        What::TruckIsLost(whose) => format!("a {} truck is lost", side(whose)),
-        What::NoWayThrough => "no truck can reach it".into(),
+        What::TruckIsLost(whose, by) => format!("{} is lost", transport(whose, by)),
+        What::NoWayThrough => "neither trucks nor sleds can reach it".into(),
         What::IsSupplied { men: 0 } => "gets supplies".into(),
         What::IsSupplied { men: more } => format!("gets supplies and {}", men(more)),
         What::GunsAreSupplied(whose) => format!("the {} guns get shells", side(whose)),
@@ -660,9 +675,13 @@ fn words(sector: &Sector, what: What) -> String {
             )
         }
         What::DepotIsLost(whose, _) => format!("the {} depot {{place}} is lost", side(whose)),
+        What::DepotIsBombed(whose, _) => {
+            format!("bombs destroy goods in the {} depot {{place}}", side(whose))
+        }
         What::LineIsCut(whose, _, by) => {
             let by = match by {
                 Cut::Shells => "shells",
+                Cut::Bombs => "bombs",
                 Cut::Raiders => "raiders",
                 Cut::Retreat => "men who went back",
                 Cut::Taken => "the enemy, who took a station on it",
@@ -747,6 +766,7 @@ fn place(what: What) -> Option<Place> {
         | What::TakesPoint(_, place)
         | What::NeighboursTakePoint(_, place)
         | What::DepotIsLost(_, place)
+        | What::DepotIsBombed(_, place)
         | What::IsSentOn(place)
         | What::LineIsCut(_, place, _)
         | What::TrainIsLost(_, place)

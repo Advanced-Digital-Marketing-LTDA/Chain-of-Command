@@ -4,6 +4,7 @@
     "Everyone and everything that was there on the first day is in isthmus.json and border.json.",
     "Riflemen of a Soviet division: nine battalions of 778 men, in proportion to how full its rolls were."
   ],
+  "supreme_commander": {"name": "Carl Gustaf Emil Mannerheim", "leads": "armed forces", "skill": 0.7},
   "finnish_posts": {
     "Army of the Isthmus": [{"from": "1940-02-19", "name": "Erik Heinrichs", "skill": 0.4}],
     "I Corps": [{"from": "1940-02-19", "name": "Taavetti Laatikainen", "skill": 0.55}],
@@ -39,11 +40,11 @@
     "23rd Division": {"generals": [{"from": "1940-02-27", "name": "Woldemar Oinonen", "skill": 0.7}]},
     "13th Division": {},
     "12th Division": {"generals": [{"from": "1940-02-02", "name": "Antero Svensson", "skill": 0.4}]},
-    "Detachment R\u00e4s\u00e4nen": {"under": [{"from": "1939-12-06", "posts": ["Group Talvela", "Finnish Army"]}]},
-    "Separate Battalion 11": {"under": [{"from": "1939-12-06", "posts": ["Group Talvela", "Finnish Army"]}]},
+    "Detachment R\u00e4s\u00e4nen": {"under": [{"from": "1939-12-06", "posts": ["Group Talvela", "armed forces"]}]},
+    "Separate Battalion 11": {"under": [{"from": "1939-12-06", "posts": ["Group Talvela", "armed forces"]}]},
     "Separate Battalion 15": {"generals": [{"from": "1939-12-07", "name": "Martti Harola", "skill": 0.4}, {"from": "1939-12-12", "name": "Veikko Karhunen", "skill": 0.4}]},
-    "Detachment Roininen": {"under": [{"from": "1939-12-13", "posts": ["Lapland Group", "Finnish Army"]}]},
-    "Detachment Pennanen": {"under": [{"from": "1939-12-13", "posts": ["Lapland Group", "Finnish Army"]}]},
+    "Detachment Roininen": {"under": [{"from": "1939-12-13", "posts": ["Lapland Group", "armed forces"]}]},
+    "Detachment Pennanen": {"under": [{"from": "1939-12-13", "posts": ["Lapland Group", "armed forces"]}]},
     "Infantry Regiment 40": {}
   },
   "invented_officers": [

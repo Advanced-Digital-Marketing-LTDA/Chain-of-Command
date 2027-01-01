@@ -1,6 +1,6 @@
 # The long war
 
-What changes on the Isthmus from day to day, in step 6 of [the full Winter War](winter-war-plan.md#6-the-war-on-the-isthmus). All dates, names and numbers are in `crates/simulation/sectors/long_war.json`, and the divisions that come later are in `isthmus.json`. [Sectors side by side](sectors.md) has the rules for the front itself.
+What changes on the whole border from day to day, in step 6 of [the full Winter War](winter-war-plan.md#6-the-war-on-the-isthmus). All dates, names and numbers are in `crates/simulation/sectors/long_war.json`, and the divisions that come later are in `isthmus.json` and `border.json`. [Sectors side by side](sectors.md) has the rules for the front itself.
 
 None of this counts in the battle for Summa, where the checks play every Post. It keeps the rules of the pilot.
 
@@ -10,13 +10,18 @@ Each midnight, a side gets as many men as it really got on average, and never mo
 
 | Side | From | Men a day | Where it comes from |
 | --- | --- | --- | --- |
-| Finns | 30 November | 320 | About 10,000 trained men waited in the replacement battalions of the Isthmus. They were [used up by 15 January](https://www.doria.fi/bitstream/handle/10024/74421/SM369.pdf). |
-| Finns | 16 January | 175 | The 2,800 men who were ordered to the Isthmus in January |
-| Finns | 1 February | 333 | About 14,000 men in February and March |
+| Finns | 30 November | 445 | About 10,000 trained men waited in the replacement battalions of the Isthmus. They were [used up by 15 January](https://www.doria.fi/bitstream/handle/10024/74421/SM369.pdf). |
+| Finns | 16 January | 243 | The 2,800 men who were ordered to the Isthmus in January |
+| Finns | 1 February | 463 | About 14,000 men in February and March |
 | 7th Army | 17 December | 1,261 | Worked out, see below |
 | 13th Army | 26 December | 722 | Worked out, see below |
+| 8th Army | 17 December | 770 | Worked out, see below |
+| 9th Army | 17 December | 470 | The real number |
+| 14th Army | 17 December | 285 | Worked out, see below |
+| 15th Army | 12 February | 590 | Worked out, see below |
 
-- **The Soviet numbers are worked out.** The 9th Army got 40,847 men from 17 December to 13 March, which is 0.5% of its average strength a day. The game gives the 7th and the 13th Army the same share of [theirs](https://statehistory.ru/books/pod-red--G-F--Krivosheeva_Rossiya-i-SSSR-v-voynakh-XX-veka--Statisticheskoe-issledovanie/25), 254,290 and 145,640 men.
+- **The Finnish numbers are worked out** from those of the Isthmus: the divisions in the north get as many for each battalion.
+- **The Soviet numbers are worked out.** The 9th Army got 40,847 men from 17 December to 13 March, which is 0.5% of its average strength a day. The game gives every other army the same share of its own. The 7th and the 13th Army had [on average](https://statehistory.ru/books/pod-red--G-F--Krivosheeva_Rossiya-i-SSSR-v-voynakh-XX-veka--Statisticheskoe-issledovanie/25) 254,290 and 145,640 men.
 - **Who gets them:** each division by how many men it lacks. One that fills up behind the front counts three times. A Division General who is out of favour gets none.
 - **After 13 March 1940** they keep coming at the last rate.
 - **A company that has nobody left** gets no new men. It is gone.
@@ -28,6 +33,8 @@ Each midnight, a side gets as many men as it really got on average, and never mo
 | 6th, later the 3rd | 19 December | Viipuri |
 | 21st | 19 January | Kuparsaari |
 | 23rd | 7 February | Tammisuo station |
+
+Those who come to the north are on [the page of the border](border.md#who-is-there).
 
 - **On the date,** the division comes with its general, its companies, its trucks and a day's supplies. The player can go over to it like to any other.
 - **If the enemy holds the place,** or stands within 2 km of it, the division arrives at the nearest town, station or camp where the Finns have troops. If there is none, it waits for the next midnight.

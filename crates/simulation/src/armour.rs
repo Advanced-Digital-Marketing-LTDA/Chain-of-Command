@@ -406,7 +406,6 @@ impl Sector {
 mod tests {
     use proptest::prelude::*;
 
-
     use super::*;
     use crate::Ground;
     use crate::day::{HOUR, NOON};

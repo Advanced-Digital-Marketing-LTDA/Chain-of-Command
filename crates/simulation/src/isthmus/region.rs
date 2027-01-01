@@ -37,9 +37,8 @@ pub const REGIONS: [Extent; 5] = [
 impl Extent {
     /// The nearest place that is on it.
     pub fn inside(self, at: Point) -> Point {
-        let clamp = |metres: f32, from: i32, far: i32| {
-            metres.clamp(from as f32, (from + far) as f32 - 1.0)
-        };
+        let clamp =
+            |metres: f32, from: i32, far: i32| metres.clamp(from as f32, (from + far) as f32 - 1.0);
         Point {
             east: clamp(at.east, self.corner.east, self.wide),
             north: clamp(at.north, self.corner.north, self.deep),

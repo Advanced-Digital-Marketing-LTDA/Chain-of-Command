@@ -49,6 +49,8 @@ pub enum Post {
     BranchGeneral,
     /// Only on a front of many divisions.
     CorpsGeneral,
+    /// Only on a front of many divisions.
+    ArmyGeneral,
 }
 
 /// Everything a player can do. What their Post can't do is ignored, and so is everything from someone who
@@ -251,8 +253,10 @@ pub enum Alert {
     /// The Platoon Leader has sent the player's squad more men.
     HelpArrived,
     ReportArrived,
-    /// The air force has answered the general.
+    /// The corps has answered a request for aircraft.
     AircraftAnswered,
+    /// A division asks the player for aircraft, who commands the corps.
+    AirSupportAskedFor,
     /// Bombs fall close to the platoon.
     BombsFall,
     /// A company of the player's division has written that something is wrong.
@@ -266,6 +270,11 @@ pub enum Alert {
     ArmyAnswered,
     /// The General of the Army has removed the player from their corps, and they are the next one now.
     LostTheCorps,
+    /// A corps of the player's army has written that something is wrong, or that it doesn't do what it was told,
+    /// or the Staff has found out that its general lied.
+    CorpsInTrouble,
+    /// The Supreme Commander has removed the player from their army, and they are the next one now.
+    LostTheArmy,
     /// The Soviets have taken a Strategic Point somewhere on the front.
     PointLost,
     BattleOver,
@@ -824,7 +833,9 @@ impl War {
             Post::PlatoonLeader => self.command_as_leader(command),
             Post::SquadLeader => self.command_as_squad_leader(command),
             Post::Soldier => self.command_as_soldier(command),
-            Post::BranchGeneral | Post::CorpsGeneral => self.command_as_general(command),
+            Post::BranchGeneral | Post::CorpsGeneral | Post::ArmyGeneral => {
+                self.command_as_general(command)
+            }
         }
         self.trace.has_acted();
     }
@@ -1153,7 +1164,9 @@ impl War {
             |alert: &Alert| matches!(alert, Alert::ReportArrived | Alert::BattleOver);
         match self.post {
             // The rest happens at the front, out of the Branch General's sight.
-            Post::BranchGeneral | Post::CorpsGeneral => alerts.retain(general_hears),
+            Post::BranchGeneral | Post::CorpsGeneral | Post::ArmyGeneral => {
+                alerts.retain(general_hears)
+            }
             Post::PlatoonLeader => alerts.retain(|alert| *alert != Alert::ReportArrived),
             Post::SquadLeader | Post::Soldier => {
                 alerts.retain(|alert| !alert.is_for_the_platoon_leader());
@@ -1798,7 +1811,9 @@ impl War {
         let roll_call = self.judge();
         self.in_charge.officer.offended = self.leads_itself() && self.leader_is_guilty();
         match self.post {
-            Post::BranchGeneral | Post::CorpsGeneral => Relations::judge_general(ending, losses),
+            Post::BranchGeneral | Post::CorpsGeneral | Post::ArmyGeneral => {
+                Relations::judge_general(ending, losses)
+            }
             Post::SquadLeader => {
                 let post = self.squad_post.as_mut().expect("the player leads a squad");
                 post.is_judged(&self.battle, roll_call.reason_served, &mut self.random)

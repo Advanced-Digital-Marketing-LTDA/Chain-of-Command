@@ -7,3 +7,4 @@
 cc 89c4fa3ccff410a448cb05e7b0621dc34b0aac78747c6dccbab438427070e7fd # shrinks to division = 2, left = 0, more = 0, is_finnish = false
 cc d15565e9653fe3a79030ef5e568e8536c488b303767640bf74c918f76909de37 # shrinks to at = Point { east: 137500.0, north: 209800.0 }, which = Index(297), goes = false, (ice, before) = (Frozen([Men, None, Men, None]), Frozen([Men, Tanks, Tanks, Tanks]))
 cc 52f63ca35e17ac13c8688abbab7889897dd950d75e525ff6405615120420f1e4 # shrinks to at = Point { east: -135.0, north: 0.0 }, which = Index(0), goes = false, (ice, before) = (Frozen([None, None, None, None]), Frozen([None, Men, Tanks, Tanks]))
+cc 3bbae37642b3ad15567c35e4d4b1c5757ff3f22f4450ffebd2229d2a4403e6a8 # shrinks to unit = 0, by = Truck

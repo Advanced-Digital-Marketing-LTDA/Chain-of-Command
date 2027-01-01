@@ -29,6 +29,7 @@ fn describe_land(land: Land, roll: &Roll) -> VarDictionary {
         "front" => land.front(),
         "general" => &describe(&roll.general),
         "above" => &above.collect::<Array<VarDictionary>>(),
+        "is_in_an_army" => roll.army_general().is_some(),
         "soviets" => &soviets.collect::<Array<VarDictionary>>(),
         "regiments" => &regiments.collect::<Array<GString>>(),
         "companies" => count(setting.companies()),

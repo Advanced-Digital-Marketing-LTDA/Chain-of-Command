@@ -191,8 +191,18 @@ fn trees_of(ground: &Terrain, column: i32, row: i32) -> &[Point] {
 /// The trunks this close to a place.
 fn trunks_near(ground: &Terrain, at: Point, within: f32) -> impl Iterator<Item = Point> {
     let all = ground.obstacles();
-    let columns = squares_near(at.east - all.corner.east as f32, within, PATCH, all.columns * PATCHES);
-    let rows = squares_near(at.north - all.corner.north as f32, within, PATCH, all.rows * PATCHES);
+    let columns = squares_near(
+        at.east - all.corner.east as f32,
+        within,
+        PATCH,
+        all.columns * PATCHES,
+    );
+    let rows = squares_near(
+        at.north - all.corner.north as f32,
+        within,
+        PATCH,
+        all.rows * PATCHES,
+    );
     let trees = columns.flat_map(move |column| {
         let rows = rows.clone();
         rows.flat_map(move |row| trees_of(ground, column, row).iter().copied())

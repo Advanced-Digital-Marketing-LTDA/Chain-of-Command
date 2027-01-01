@@ -35,6 +35,10 @@ const FINNISH_LEADERS: f32 = 0.75;
 const SOVIET_LEADERS: f32 = 0.2;
 const TRUCKS_OF_A_BATTALION: usize = 4;
 const SOVIET_TRUCKS: usize = 36;
+/// Columns of horse sleds of a division, and fewer for those with fewer battalions. The Soviets came with few.
+const BATTALIONS_OF_A_DIVISION: usize = 9;
+const FINNISH_SLEDS: usize = 24;
+const SOVIET_SLEDS: usize = 12;
 
 #[derive(Debug, Deserialize)]
 struct War {
@@ -404,6 +408,7 @@ impl Division {
             leaders_skill: FINNISH_LEADERS.into(),
             shells_a_day: self.shells_a_day,
             trucks: battalions * TRUCKS_OF_A_BATTALION,
+            sleds: battalions * FINNISH_SLEDS / BATTALIONS_OF_A_DIVISION,
         };
         // The line that a division begins in goes by the division's own name.
         let name = if stand.line == self.begins_in {
@@ -458,6 +463,7 @@ impl Attackers {
             men_to_feed: (first_echelon as f32 * FED_FOR_EACH) as usize,
             tanks_to_fuel: self.tanks,
             trucks: if self.men > 0 { SOVIET_TRUCKS } else { 0 },
+            sleds: if self.men > 0 { SOVIET_SLEDS } else { 0 },
             gives_up_below: 0,
             groups_at_each_major_point: 0,
             more_tanks_the_first_night: 0.0,
@@ -542,6 +548,14 @@ impl Land {
         let mut lines = self.lines().into_iter();
         let there = lines.find(|land| land.line() == line);
         there.expect("nobody is ordered to a line that isn't there")
+    }
+
+    /// The same division in this line, or in the closest one ahead of it if it has no such line. If there is none
+    /// ahead, it is in its first one.
+    pub fn or_ahead(self, line: Line) -> Self {
+        let lines = self.lines();
+        let there = lines.iter().rev().find(|land| land.line() <= line);
+        *there.unwrap_or(&lines[0])
     }
 
     /// The line that the division here began in. The ground is the same in all of its lines.

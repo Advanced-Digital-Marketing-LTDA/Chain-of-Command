@@ -1,6 +1,7 @@
 //! Hands the simulation to Godot. It holds no rules of its own.
 
 mod air;
+mod army;
 mod causes;
 mod corps;
 mod crowd;
@@ -634,7 +635,9 @@ impl WarSession {
             Post::PlatoonLeader | Post::SquadLeader | Post::Soldier => {
                 self.session.war().player_verdict()
             }
-            Post::BranchGeneral | Post::CorpsGeneral => self.session.sector().verdict(),
+            Post::BranchGeneral | Post::CorpsGeneral | Post::ArmyGeneral => {
+                self.session.sector().verdict()
+            }
         };
         let Some(verdict) = verdict else {
             return VarDictionary::new();
@@ -772,7 +775,7 @@ impl WarSession {
             Post::PlatoonLeader | Post::SquadLeader | Post::Soldier => self.session.war().ending(),
             Post::BranchGeneral => self.session.sector().ending(),
             // Nights pass without them, so their day ends only with the war.
-            Post::CorpsGeneral => {
+            Post::CorpsGeneral | Post::ArmyGeneral => {
                 let sector = self.session.sector();
                 sector.ending().filter(|_| sector.winner().is_some())
             }
@@ -835,14 +838,18 @@ impl WarSession {
             Post::PlatoonLeader | Post::SquadLeader | Post::Soldier => {
                 self.session.war().player_relations()
             }
-            Post::BranchGeneral | Post::CorpsGeneral => self.session.sector().relations(),
+            Post::BranchGeneral | Post::CorpsGeneral | Post::ArmyGeneral => {
+                self.session.sector().relations()
+            }
         }
     }
 
     fn steps(&self) -> u64 {
         match self.session.post() {
             Post::PlatoonLeader | Post::SquadLeader | Post::Soldier => self.session.war().steps(),
-            Post::BranchGeneral | Post::CorpsGeneral => self.session.sector().steps(),
+            Post::BranchGeneral | Post::CorpsGeneral | Post::ArmyGeneral => {
+                self.session.sector().steps()
+            }
         }
     }
 
@@ -852,7 +859,9 @@ impl WarSession {
             Post::PlatoonLeader | Post::SquadLeader | Post::Soldier => {
                 self.session.war().unix_time_at(steps)
             }
-            Post::BranchGeneral | Post::CorpsGeneral => self.session.sector().unix_time_at(steps),
+            Post::BranchGeneral | Post::CorpsGeneral | Post::ArmyGeneral => {
+                self.session.sector().unix_time_at(steps)
+            }
         }
     }
 
@@ -934,6 +943,7 @@ fn alert_name(alert: Alert) -> GString {
         Alert::ShellingBegan => "shelling_began",
         Alert::BombsFall => "bombs_fall",
         Alert::AircraftAnswered => "aircraft_answered",
+        Alert::AirSupportAskedFor => "air_support_asked_for",
         Alert::OurGunsFire => "our_guns_fire",
         Alert::AttackBegan => "attack_began",
         Alert::SovietsClose => "soviets_close",
@@ -975,6 +985,8 @@ fn alert_name(alert: Alert) -> GString {
         Alert::DivisionInTrouble => "division_in_trouble",
         Alert::ArmyAnswered => "army_answered",
         Alert::LostTheCorps => "lost_the_corps",
+        Alert::CorpsInTrouble => "corps_in_trouble",
+        Alert::LostTheArmy => "lost_the_army",
         Alert::PointLost => "point_lost",
         Alert::BattleOver => "battle_over",
         Alert::DivisionLost => "division_lost",

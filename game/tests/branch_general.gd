@@ -97,6 +97,8 @@ func play() -> void:
 	await frames(2)
 	check(reads(WarText.supply_report(war.supply_report())), "the Staff writes a Supply Report")
 	check(shows([war.supply_report().trucks], game._general._reports), "it counts the trucks")
+	check(shows([war.supply_report().sleds], game._general._reports), "it counts the sleds")
+	_check_who_brings_supplies(game._general._map)
 	await fast_forward_until(func() -> bool: return _is_at(war.units()[4].platoons, QUIET))
 	check(war.guns().missions.is_empty(), "the guns have fired")
 
@@ -340,6 +342,25 @@ func _send_to_map(button: MouseButton, at: Vector2) -> void:
 
 func _is_at(platoons: Array[Vector2i], place: Vector2i) -> bool:
 	return platoons.any(func(platoon: Vector2i) -> bool: return Vector2(platoon).distance_to(place) < 300.0)
+
+
+## Whoever points at a truck or at sleds, wherever they are, reads which of them it is.
+func _check_who_brings_supplies(map: SituationMap) -> void:
+	var nobody: Array[Vector2i] = []
+	map.show_supplies(nobody, nobody, nobody)
+	var holds := true
+	for _try in 50:
+		var at := Vector2i(randi_range(0, 6000), randi_range(0, 6000))
+		var before := map._get_tooltip(map.spot(at))
+		if before != "":
+			continue
+		map.show_supplies(nobody, [at], nobody)
+		var truck := map._get_tooltip(map.spot(at))
+		map.show_supplies(nobody, nobody, [at])
+		var sleds := map._get_tooltip(map.spot(at))
+		holds = holds and truck.contains("truck") and sleds.contains("sleds") and not sleds.contains("truck")
+		map.show_supplies(nobody, nobody, nobody)
+	check(holds, "the map tells trucks from sleds")
 
 
 func _arrived() -> Array[Dictionary]:

@@ -22,7 +22,7 @@ const FORT := "fort"
 const BURN := "burn"
 const BUNKER := "bunker"
 const MEND := "mend"
-## What the air force can be asked for.
+## What the corps can be asked for.
 const STRIKE := "strike"
 const FIGHTERS := "fighters"
 const SCOUTS := "reconnaissance"
@@ -48,7 +48,7 @@ const PROMPTS: Dictionary[String, String] = {
 	BURN: "Choose the houses that your men should burn. The nearest platoon lights them if it is within 800 m. Click, or use the arrow keys and Enter. Esc cancels.",
 	BUNKER: "Choose the trench where a concrete bunker should be built. It takes 146 days without a fight there. Click, or use the arrow keys and Enter. Esc cancels.",
 	MEND: "Choose the cut in a railway or road that the repair crews should mend first. Click, or use the arrow keys and Enter. Esc cancels.",
-	STRIKE: "Choose what the bombers should hit. Their bombs fall up to 300 m from there and hit anyone. Click, or use the arrow keys and Enter. Esc cancels.",
+	STRIKE: "Choose the troops that the bombers should hit. Their bombs fall up to 300 m from there and hit anyone. Click, or use the arrow keys and Enter. Esc cancels.",
 	FIGHTERS: "Choose where the fighters should wait for Soviet aircraft. Click, or use the arrow keys and Enter. Esc cancels.",
 	SCOUTS: "Choose where an aircraft should look for the enemy. Click, or use the arrow keys and Enter. Esc cancels.",
 }
@@ -132,8 +132,9 @@ var _picking := ""
 ## Whether the last place that was picked for it was a wrong one.
 var _is_not_there := false
 var _relief: Button
-## What the air force has answered last.
+## What the corps has answered last.
 var _air: Label
+var _automate: Button
 var _for_the_isthmus: Array[Control] = []
 ## The minute of the war whose fieldworks are on the map.
 var _works_of := -1
@@ -190,16 +191,17 @@ func _build_support(bottom: VBoxContainer) -> void:
 	_add_place_button(row, FORT, "", "F")
 	for mission: String in WarText.AIR_MISSIONS:
 		_add_place_button(row, mission, WarText.AIR_MISSIONS[mission], {STRIKE: "T", FIGHTERS: "V", SCOUTS: "L"}[mission])
-		_place_buttons[mission].tooltip_text = "Ask the air force for aircraft."
 	_add_place_button(row, BURN, "Burn a village", "B")
 	_add_place_button(row, BUNKER, "Build a bunker", "K")
 	_add_place_button(row, MEND, "Repair", "M")
 	_relief = Ui.tagged("", "R", func() -> void: _war.ask_for_relief())
 	row.add_child(_relief)
+	_automate = AirDesk.make_the_automate_button(func() -> void: AirDesk.automate(_war))
+	row.add_child(_automate)
 	for task in FOR_THE_DIVISION:
 		if task != GUNS:
 			_for_the_isthmus.append(_place_buttons[task])
-	_for_the_isthmus.append_array([_relief, _air])
+	_for_the_isthmus.append_array([_relief, _air, _automate])
 
 
 func _build_overview(stack: VBoxContainer) -> void:
@@ -522,7 +524,7 @@ func _take(post: String, squad: int) -> void:
 
 ## The same as a click on the button for this task, if there is one now.
 func press(task: String) -> void:
-	if _place_buttons[task].is_visible_in_tree():
+	if _place_buttons[task].is_visible_in_tree() and not _place_buttons[task].disabled:
 		pick_a_place_for(task)
 
 
@@ -557,7 +559,7 @@ func show_war() -> void:
 		_show_the_order_from_above()
 		_show_the_defenses()
 		_map.show_railways(_war.railway_map())
-		_map.show_supplies(_war.supply_station(), _war.trucks_on_the_way())
+		_map.show_supplies(_war.supply_station(), _war.trucks_on_the_way(), _war.sleds_on_the_way())
 	_show_unit(units)
 	_show_guns(guns)
 	_weather.text = WarText.forecast(_war.forecast())
@@ -603,10 +605,28 @@ func _show_the_defenses() -> void:
 	if answers:
 		_air.text = WarText.air_answer(answers[-1])
 	_map.show_the_air(answers.filter(func(answer: Dictionary) -> bool: return answer.refusal == "" and answer.arrives_at > _war.unix_time()), _war.anti_aircraft_guns())
+	_automate.set_pressed_no_signal(_war.is_air_automatic())
+	for fleet: Dictionary in _war.air_support():
+		_offer_aircraft(fleet)
 	var relief := _war.relief()
 	_relief.visible = relief.is_broken or relief.is_asked_for
 	_relief.disabled = relief.is_asked_for
 	_relief.text = "Asked to be pulled out" if relief.is_asked_for else "Ask to be pulled out"
+
+
+## Each kind can be asked for once a day.
+func _offer_aircraft(fleet: Dictionary) -> void:
+	var button := _place_buttons[fleet.mission]
+	button.text = WarText.aircraft_left(fleet)
+	button.disabled = not fleet.can_be_asked_for or not WarText.can_set_out(fleet)
+	if fleet.is_asked_for:
+		button.tooltip_text = "The corps has to answer you."
+	elif not fleet.can_be_asked_for:
+		button.tooltip_text = "You have asked for these today. You can ask again tomorrow."
+	else:
+		button.tooltip_text = "Ask the Corps General, once a day. " + WarText.fleet(fleet)
+	if button.disabled and _picking == fleet.mission:
+		pick_a_place_for("")
 
 
 func _show_the_order_from_above() -> void:

@@ -1,20 +1,20 @@
-# Winning the war on the Isthmus
+# Winning the war
 
-How a War on the Isthmus ends, from part 4 of [step 6](winter-war-plan.md#6-the-war-on-the-isthmus). The battle for Summa, where the checks play every Post, keeps the rules of the pilot.
+How a War ends, from part 4 of [step 6](winter-war-plan.md#6-the-war-on-the-isthmus). The battle for Summa, where the checks play every Post, keeps the rules of the pilot.
 
 ## The three ends
 
 | Who wins | When |
 | --- | --- |
 | The Soviets | They have held all of Helsinki for 24 hours without a break |
-| The Soviets | No Finnish division on the Isthmus has anyone left |
+| The Soviets | No Finnish division has anyone left |
 | Finland | No Soviets are in Finland on 13 March 1940, or at any moment after it |
 
 - **All of Helsinki** is three Strategic Points: Helsinki, its station and Pasila station. One Finnish platoon that takes one of them back starts the 24 hours again. The Soviets go for Viipuri first and then for Helsinki. Between the two are [four more lines](border.md#the-lines-behind-viipuri) that the Finns can hold.
 - **Finland** is everything on its side of the border of 1939.
 - Every Sector looks once a minute of the War. The War is then over in all of them at once, also in the middle of a day.
 - While the Soviets hold all of Helsinki, the bar at the top of the screen says when they win.
-- At the end, the screen shows what the War cost both sides on the whole Isthmus.
+- At the end, the screen shows what the War cost both sides on the whole border.
 
 ## Surrender
 

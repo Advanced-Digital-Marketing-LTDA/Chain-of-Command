@@ -166,12 +166,14 @@ impl Front {
     }
 
     /// A player whose division has nobody left is the general of the nearest other one, whom nobody knows
-    /// yet. Returns whether they are. A Corps General stays one while any of their divisions has men.
+    /// yet. Returns whether they are. A general above the divisions stays one while any of theirs has men.
     pub(crate) fn leaves_a_lost_division(&mut self) -> bool {
         if self.is_led() || self.sector.has_anyone_left() {
             return false;
         }
-        if self.seat() == Seat::CorpsGeneral && self.follows_another_division() {
+        if matches!(self.seat(), Seat::CorpsGeneral | Seat::ArmyGeneral)
+            && self.follows_another_division()
+        {
             return false;
         }
         let Some(division) = self.nearest_general() else {
@@ -246,7 +248,11 @@ mod tests {
     fn by_helsinki() -> Vec<Land> {
         let all = || Land::on_the_first_day().iter().copied();
         let has_it = |it: &Land| it.points.iter().any(|point| point.is_in_the_city);
-        let its = all().find(has_it).expect("someone is to hold it").ground.region;
+        let its = all()
+            .find(has_it)
+            .expect("someone is to hold it")
+            .ground
+            .region;
         all().filter(|it| it.ground.region == its).collect()
     }
 
@@ -268,9 +274,15 @@ mod tests {
         let border = Isthmus::get().border(number);
         let (first, last) = (border[0], border[border.len() - 1]);
         let low = Point::from(region.corner);
-        let (high, far) = (low.north + region.deep as f32, low.east + region.wide as f32);
+        let (high, far) = (
+            low.north + region.deep as f32,
+            low.east + region.wide as f32,
+        );
         let wide = if last.north < high { last.east } else { far };
-        (low.east + 1.0..wide - 1.0, first.north.max(low.north) + 1.0..high - 1.0)
+        (
+            low.east + 1.0..wide - 1.0,
+            first.north.max(low.north) + 1.0..high - 1.0,
+        )
             .prop_map(|(east, north)| Point { east, north })
     }
 

@@ -56,10 +56,7 @@ impl Ways {
                     ways.roads.push(at);
                     ways.along.push(Vec::new());
                     let square = ways.square_at(at);
-                    ways.in_square
-                        .entry(square)
-                        .or_default()
-                        .push(number);
+                    ways.in_square.entry(square).or_default().push(number);
                     number
                 })
         };

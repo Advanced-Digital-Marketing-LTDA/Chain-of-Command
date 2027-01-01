@@ -4,7 +4,7 @@ Andrew's decision of 1 January 2027: every command level gets a new screen, beca
 
 ## One layout for every Post
 
-- **Top bar:** the time and weather, pause and speeds, how the front stands, all five Posts, each leader's with the military sign of what they lead, and the Menu. The Menu holds Save, Load, Causes, Automation, sound, colors for color blindness and the frame rate.
+- **Top bar:** the time and weather, pause and speeds, how the front stands, all six Posts, each leader's with the military sign of what they lead, and the Menu. The Menu holds Save, Load, Causes, Automation, sound, colors for color blindness and the frame rate.
 - **Top left:** who the player is, their Order, and what others think of them.
 - **Middle:** the map or the battlefield. It gets all the room that is left.
 - **Right:** details.
@@ -14,17 +14,18 @@ Gold marks whoever the next Order goes to, and nothing else on the map or the bu
 
 ## By Post
 
-- **Corps and Division General:** the right side has three tabs. Orders is about the chosen unit, Reports counts what has come in since the player last looked, and Overview holds the weather, the supplies and who commands. N goes through them.
+- **Army, Corps and Division General:** the right side has tabs. Orders is about the chosen unit, Reports counts what has come in since the player last looked, and Overview holds the weather, the supplies and who commands. N goes through them.
+- **Corps General:** the Air tab holds the requests for aircraft, every Air Mission underway and how many aircraft are left. The map shows every flight over the front.
 - **Platoon Leader:** each squad has a card with its men and Morale. I opens everything about the platoon, and H lists every key. An Order that waits for an answer darkens the rest of the screen.
 - **Squad Leader and Soldier:** only the Order, the compass and the weapon are on the screen. While the mouse turns the player's head, the top bar shrinks to the time, the weather and the speed. Pausing brings it back.
 
 ## The map
 
-- The Signs button (F8) explains every sign that the map can show. The Corps General's map has one too.
+- The Signs button (F8) explains every sign that the map can show. The maps of the Corps General and the Army General have one too.
 - Paved roads are orange with dark edges, and dirt roads are thin and brown. Railways are black and white. Trenches are blue with teeth towards the enemy, and a line to go back to has gaps.
 - Woods are green, open ground is white, swamps are olive, and villages and towns are peach. Water is blue, and paler the more its ice bears. Light and shade show the hills.
 - "Red-green color blind" in the Menu gives the ground other colors, which differ in how light and how blue or yellow they are. The game remembers it. Every map takes its colors from `game/map_colors.gd`.
-- Stations have the front of an engine, the division's supply depot has three shells, and airfields have an aircraft between two runways. Trains have an engine and two wagons, hollow while they wait.
+- Stations have the front of an engine, the division's supply depot has three shells, and airfields have an aircraft between two runways. Trucks look like trucks, and a column of sleds is a horse with a loaded sled. Trains have an engine and two wagons, hollow while they wait.
 - Bombers, fighters and reconnaissance each have their own aircraft, with bombs, a gunsight or an eye beside it. Forts are walls with a gun and an anchor.
 - All maps draw these signs with `game/map_signs.gd`. A new one is a function there and a line in the list.
 - From afar a company is one small sign. Its platoons appear when the player chooses it or zooms in.

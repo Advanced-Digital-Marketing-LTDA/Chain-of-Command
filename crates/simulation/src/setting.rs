@@ -114,6 +114,8 @@ pub(crate) struct Finns {
     /// Shells that arrive each midnight if they hold as much as on the first day.
     pub shells_a_day: usize,
     pub trucks: usize,
+    /// Columns of horse sleds.
+    pub sleds: usize,
 }
 
 #[derive(Debug, Deserialize)]
@@ -150,6 +152,8 @@ pub(crate) struct Soviets {
     pub men_to_feed: usize,
     pub tanks_to_fuel: usize,
     pub trucks: usize,
+    /// Columns of horse sleds.
+    pub sleds: usize,
 }
 
 impl Setting {

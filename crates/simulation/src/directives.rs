@@ -54,6 +54,8 @@ pub enum Reason {
     OneIsBroken,
     /// The player wants it, who is the Corps General.
     CorpsWantsIt,
+    /// The player wants it, who is the General of the Army.
+    ArmyWantsIt,
 }
 
 /// An Order from a general above the division.

@@ -54,6 +54,9 @@ pub(crate) struct Refit {
     stage: Stage,
 }
 
+/// The main effort of the army gets so many for each one that another corps gets.
+const MAIN_EFFORT_GETS: usize = 2;
+
 /// How many men someone lacks, and how much more each of them counts than usual.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Lack {
@@ -245,7 +248,12 @@ impl Sector {
 }
 
 /// Everything that a new day brings to these divisions, at midnight.
-pub(crate) fn a_day_begins(now: u64, sectors: &mut [&mut Sector], refits: &[Refit]) {
+pub(crate) fn a_day_begins(
+    now: u64,
+    sectors: &mut [&mut Sector],
+    refits: &[Refit],
+    is_main: impl Fn(&Sector) -> bool,
+) {
     let day = Day::at(now);
     soviets_arrive(day, sectors);
     tanks_arrive(day, sectors);
@@ -254,7 +262,7 @@ pub(crate) fn a_day_begins(now: u64, sectors: &mut [&mut Sector], refits: &[Refi
         roll.soviet_army().map(str::to_owned)
     };
     let armies: Vec<Option<String>> = sectors.iter().map(|it| army(it)).collect();
-    finns_are_replaced(day, sectors, refits);
+    finns_are_replaced(day, sectors, refits, is_main);
     soviets_are_replaced(day, sectors, &armies);
 }
 
@@ -309,7 +317,12 @@ fn tanks_arrive(day: Day, sectors: &mut [&mut Sector]) {
 }
 
 /// The new men of the day go to whoever lacks most, and none to a general who is out of favour.
-fn finns_are_replaced(day: Day, sectors: &mut [&mut Sector], refits: &[Refit]) {
+fn finns_are_replaced(
+    day: Day,
+    sectors: &mut [&mut Sector],
+    refits: &[Refit],
+    is_main: impl Fn(&Sector) -> bool,
+) {
     let men = Calendar::get().replacements(Side::Finns, "", day);
     let fills_up = |number: usize| {
         let mut refits = refits.iter();
@@ -324,7 +337,7 @@ fn finns_are_replaced(day: Day, sectors: &mut [&mut Sector], refits: &[Refit]) {
                 false => 0,
                 true if fills_up(number) => FILLS_UP_FASTER,
                 true => 1,
-            },
+            } * if is_main(sector) { MAIN_EFFORT_GETS } else { 1 },
         })
         .collect();
     for (sector, men) in sectors.iter_mut().zip(shares(men, &lacks)) {
@@ -442,11 +455,13 @@ fn arrives_at(at: Point, sectors: &[&Sector]) -> Option<Point> {
 }
 
 /// What the generals above know of a division when they decide who relieves whom.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Reserve {
     pub has_enemies: bool,
     /// Then only the player pulls it out or sends it to relieve another one.
     pub is_the_players: bool,
+    /// Its corps, if the player commands the army. It relieves only divisions of that one then.
+    pub helps: Option<String>,
 }
 
 /// Which exchanges begin, go on and end this evening.
@@ -483,6 +498,7 @@ pub(crate) fn refits_go_on(
                 && !is_busy(number)
                 && !reserves[number].has_enemies
                 && !reserves[number].is_the_players
+                && reserves[number].helps == reserves[broken].helps
                 && sectors[number].strength() >= IS_READY
                 && sectors[number].winner().is_none();
             (can && away <= RELIEVES_WITHIN).then_some((number, away))
@@ -620,7 +636,10 @@ mod tests {
 
     /// What each division looks like: how many tenths of its men are left, and whether its general asks and has enemies.
     fn states() -> impl Strategy<Value = Vec<(usize, bool, bool)>> {
-        prop::collection::vec((1..=10_usize, any::<bool>(), any::<bool>()), Land::on_the_first_day().len())
+        prop::collection::vec(
+            (1..=10_usize, any::<bool>(), any::<bool>()),
+            Land::on_the_first_day().len(),
+        )
     }
 
     proptest! {
@@ -714,7 +733,7 @@ mod tests {
                 let all = sectors.iter().chain(&new);
                 prop_assert!(all.flat_map(|it| it.stations(Side::Finns)).any(|it| it == station));
                 let trucks: Vec<_> = sector.trucks().iter().filter(|it| it.side() == Side::Finns).collect();
-                prop_assert_eq!(trucks.len(), sector.land.finns.trucks);
+                prop_assert_eq!(trucks.len(), sector.land.finns.trucks + sector.land.finns.sleds);
                 prop_assert!(trucks.iter().all(|it| it.at() == station), "all of its trucks come along");
                 prop_assert!(sector.companies_at().all(|at| !sector.land.ground.is_open_water(at, sector.land.ice(now))));
             }
@@ -730,12 +749,34 @@ mod tests {
                 loses(sector, *left);
             }
             let lacked: Vec<usize> = sectors.iter().map(|it| it.lacks()).collect();
-            finns_are_replaced(Day(day), &mut everyone(&mut sectors), &[]);
+            finns_are_replaced(Day(day), &mut everyone(&mut sectors), &[], |_| false);
             let got: Vec<usize> = sectors.iter().map(|it| it.replacements.waiting()).collect();
             let rate = Calendar::get().replacements(Side::Finns, "", Day(day));
             prop_assert_eq!(got.iter().sum::<usize>(), rate.min(lacked.iter().sum()));
             for (got, lacked) in got.iter().zip(&lacked) {
                 prop_assert!(got <= lacked);
+            }
+        }
+
+        /// The corps with the main effort gets more of the new men, and the others fewer.
+        #[test]
+        fn the_main_effort_gets_more_new_men(seed: u64, day in 1..200_u64, which in 0..Land::on_the_first_day().len(), left in 1..8_usize) {
+            let men = |main: Option<usize>| {
+                let mut sectors = front(seed);
+                sectors.iter_mut().for_each(|it| loses(it, left));
+                for (number, sector) in sectors.iter_mut().enumerate() {
+                    sector.number = number;
+                }
+                finns_are_replaced(Day(day), &mut everyone(&mut sectors), &[], |it| Some(it.number) == main);
+                sectors.iter().map(|it| it.replacements.waiting()).collect::<Vec<usize>>()
+            };
+            let (before, after) = (men(None), men(Some(which)));
+            let come = Calendar::get().replacements(Side::Finns, "", Day(day));
+            prop_assert_eq!(after[which] > before[which], come > 0);
+            prop_assert_eq!(before.iter().sum::<usize>(), after.iter().sum::<usize>());
+            for other in (0..6).filter(|it| *it != which) {
+                // Nobody is cut into parts, so one man more can go anywhere.
+                prop_assert!(after[other] <= before[other] + 1);
             }
         }
 
@@ -753,11 +794,20 @@ mod tests {
             let reserves: Vec<Reserve> = reserves.map(|(it, is_the_players)| Reserve {
                 has_enemies: it.2,
                 is_the_players: *is_the_players,
+                helps: None,
             }).collect();
             // The AI leaves the divisions of the player alone.
             let asked = sectors.iter().zip(&players);
             let asked: Vec<bool> = asked.map(|(it, is_theirs)| it.asks_for_relief && it.is_broken() && !is_theirs).collect();
             let mut refits = Vec::new();
+            // Nobody helps a corps that they aren't in, if the player commands the army.
+            let apart: Vec<Reserve> = reserves.iter().enumerate().map(|(number, it)| Reserve {
+                helps: Some(number.to_string()),
+                ..it.clone()
+            }).collect();
+            let mut none = Vec::new();
+            refits_go_on(&mut none, 0, &mut everyone(&mut sectors.clone()), &apart);
+            prop_assert!(none.is_empty());
             refits_go_on(&mut refits, 0, &mut everyone(&mut sectors), &reserves);
             let can = |relief: usize, broken: usize| {
                 let middle = |number: usize| middle(sectors[number].companies_at()).unwrap();
@@ -789,7 +839,7 @@ mod tests {
             let line = sectors[broken].land;
             loses(&mut sectors[broken], left);
             let mut refits = vec![Refit { broken, relief, since: 0, stage: Stage::Relieved }];
-            let reserves = vec![Reserve { has_enemies: true, is_the_players: false }; sectors.len()];
+            let reserves = vec![Reserve { has_enemies: true, is_the_players: false, helps: None }; sectors.len()];
             let mut now = evenings * DAY;
             let goes_on = |now: u64, refits: &mut Vec<Refit>, sectors: &mut [Sector]| {
                 refits_go_on(refits, now, &mut everyone(sectors), &reserves);

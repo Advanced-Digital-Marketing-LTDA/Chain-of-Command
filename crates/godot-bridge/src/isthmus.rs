@@ -298,7 +298,8 @@ impl IsthmusWalk {
     #[func]
     fn bounds() -> Rect2 {
         let all = REGIONS.into_iter().map(rectangle);
-        all.reduce(|one, other| one.merge(other)).expect("there is a region")
+        all.reduce(|one, other| one.merge(other))
+            .expect("there is a region")
     }
 
     /// The rectangle of the ground that this place is on, or that is closest to it.

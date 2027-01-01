@@ -174,7 +174,12 @@ impl Covers {
         let coarse = |bytes: &[u8]| finer(bytes, BLOCK / PIXEL / COARSER);
         Self {
             region,
-            blocks: Blocks::new(region, PIXEL, |it| it.covers, [|bytes| bytes.into(), coarse]),
+            blocks: Blocks::new(
+                region,
+                PIXEL,
+                |it| it.covers,
+                [|bytes| bytes.into(), coarse],
+            ),
             overview: overview(region),
         }
     }

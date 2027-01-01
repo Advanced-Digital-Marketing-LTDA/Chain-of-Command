@@ -8,6 +8,7 @@ use std::hash::{BuildHasherDefault, Hasher};
 
 use serde::{Deserialize, Serialize};
 
+use crate::convoys::Transport;
 use crate::railways::Cut;
 use crate::war::steps_in;
 use crate::{
@@ -139,7 +140,7 @@ pub enum What {
     HousesBurn(Place),
     /// The general asks a coastal fort to fire at this place.
     AsksAFort(Place),
-    /// The general asks the air force for aircraft over a place, and it sends some or doesn't.
+    /// The general asks the corps for aircraft over a place, or the corps wants them there, and some are sent or not.
     AsksForAircraft(AirMission, Place),
     AircraftAreSent(AirMission, Place),
     AircraftAreRefused(AirMission, Refusal),
@@ -275,11 +276,12 @@ pub enum What {
     },
     TruckIsLoaded {
         side: Side,
+        by: Transport,
         /// The guns if nobody.
         to: Option<Who>,
         men: usize,
     },
-    TruckIsLost(Side),
+    TruckIsLost(Side, Transport),
     NoWayThrough,
     IsSupplied {
         men: usize,
@@ -293,6 +295,8 @@ pub enum What {
     /// Men of the division next door have taken a point here.
     NeighboursTakePoint(Side, Place),
     DepotIsLost(Side, Place),
+    /// Bombs have destroyed some of what this side had at a depot.
+    DepotIsBombed(Side, Place),
     /// The railway or the road that brings the supplies of this side doesn't let any through.
     LineIsCut(Side, Place, Cut),
     LineIsOpen(Side),
@@ -441,10 +445,10 @@ pub(crate) enum Thing {
     Shelled(Who),
     /// What has become of a request for aircraft over a place.
     Aircraft(AirMission, Place),
-    /// The bombs of a flight, by its number, the last ones that hit the Finns, and those around the platoon
+    /// The bombs of a flight, by its number, the last ones that fell on this side, and those around the platoon
     /// that is fought man by man.
     Bombs(u32),
-    Bombed,
+    Bombed(Side),
     BombsNear,
     /// The last shells from the tanks of a group.
     TanksShell(usize),

@@ -11,7 +11,8 @@ const TEXT_WIDTH := 560.0
 const GAP := 48
 ## From the top down, as the chain of command goes: the Post, its name, its military sign and what it is like.
 const POSTS: Array[Array] = [
-	["corps_general", "Corps General", "XXX", "Command the divisions of a corps from the map. You know only what their generals write, and they can be wrong, refuse or lie."],
+	["army_general", "Army General", "XXXX", "Command the whole Isthmus from the map. You share the divisions among the corps, and know only what the Corps Generals write."],
+	["corps_general", "Corps General", "XXX", "Command every division of a corps from the map. You know only what their generals write, and they can be wrong, refuse or lie."],
 	["general", "Division General", "XX", "Command a division or a single battalion and its guns from the map. Reports can be late, wrong or lost."],
 	["platoon_leader", "Platoon Leader", "•••", "Lead 38 men anywhere on the border. Obey your Order, improvise, or refuse."],
 	["squad_leader", "Squad Leader", "•", "Fight in first person with an M/27 rifle, and lead one squad."],
@@ -25,8 +26,6 @@ var _choices: Array[Button] = []
 var _generals: Label
 var _covers: Button
 var _holds: Button
-## What only a division under a corps has.
-var _corps: Button
 var _reloads := CheckBox.new()
 
 
@@ -81,11 +80,12 @@ func _build_the_posts() -> VBoxContainer:
 	posts.add_theme_constant_override("h_separation", 16)
 	posts.add_theme_constant_override("v_separation", 12)
 	for post in POSTS:
-		var button := Ui.tagged(post[1], post[2], _choose.bind(post[0]))
-		button.custom_minimum_size.x = POST_WIDTH
 		if post[0] == "corps_general":
-			_corps = button
-		posts.add_child(button)
+			posts.add_child(_build_every_corps(post))
+		else:
+			var button := Ui.tagged(post[1], post[2], _lead_the_army if post[0] == "army_general" else _choose.bind(post[0]))
+			button.custom_minimum_size.x = POST_WIDTH
+			posts.add_child(button)
 		posts.add_child(Ui.paragraph(post[3], TEXT_WIDTH, &"QuietLabel"))
 	made.add_child(posts)
 	made.add_child(Ui.label("You can change to any other Post at any time.", &"SmallLabel"))
@@ -100,6 +100,34 @@ func _build_the_posts() -> VBoxContainer:
 	return made
 
 
+## One button for every corps, whichever division is chosen.
+func _build_every_corps(post: Array) -> VBoxContainer:
+	var made := VBoxContainer.new()
+	var first := {}
+	for number in _divisions.size():
+		var above: Array = _divisions[number].above
+		if above.size() > 1 and not above[0].leads in first:
+			first[above[0].leads] = number
+	for corps: String in first:
+		var button := Ui.tagged("%s General" % corps, post[2], _lead_the_corps_of.bind(first[corps]))
+		button.custom_minimum_size.x = POST_WIDTH
+		button.tooltip_text = "Take over from %s." % WarText.commander(_divisions[first[corps]].above[0])
+		made.add_child(button)
+	return made
+
+
+func _lead_the_corps_of(division: int) -> void:
+	choose_division(division)
+	_choose("corps_general")
+
+
+## The divisions in the north are under no army.
+func _lead_the_army() -> void:
+	if not _divisions[_division].is_in_an_army:
+		choose_division(_divisions.find_custom(func(division: Dictionary) -> bool: return division.is_in_an_army))
+	_choose("army_general")
+
+
 func choose_division(number: int) -> void:
 	_division = number
 	var division := _divisions[number]
@@ -108,8 +136,6 @@ func choose_division(number: int) -> void:
 	var against: Array = division.soviets.map(WarText.commander)
 	_generals.text = "Led by %s." % WarText.commander(division.general)
 	_generals.text += "\nAgainst it: %s." % "; ".join(against) if against else "\nIt is behind the others, in reserve."
-	_corps.disabled = division.above.size() < 2
-	_corps.tooltip_text = "This division is straight under the General of the Army." if _corps.disabled else "You lead the %s." % division.above[0].leads
 	_covers.text = "Before it, in %s" % division.covering_group
 	_covers.visible = division.covering_group != ""
 	_stand_in_the_main_line(division.covering_group == "")

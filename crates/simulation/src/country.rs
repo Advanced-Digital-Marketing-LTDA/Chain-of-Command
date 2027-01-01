@@ -56,7 +56,8 @@ pub(crate) struct Country {
 
 impl Country {
     pub fn get(region: usize) -> &'static Self {
-        static COUNTRIES: [OnceLock<Country>; REGIONS.len()] = [const { OnceLock::new() }; REGIONS.len()];
+        static COUNTRIES: [OnceLock<Country>; REGIONS.len()] =
+            [const { OnceLock::new() }; REGIONS.len()];
         COUNTRIES[region].get_or_init(|| Country::of(Isthmus::get(), region))
     }
 

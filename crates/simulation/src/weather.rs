@@ -611,6 +611,7 @@ impl Weather {
             Mover::Foot => (1.3 - snow / 100.0).max(0.5),
             Mover::Tanks => (1.15 - snow / 200.0).max(0.6),
             Mover::Trucks | Mover::SovietTrucks => (1.5 - snow / 60.0).max(0.3),
+            Mover::Sleds | Mover::SovietSleds => (1.1 - snow / 200.0).max(0.75),
         };
         let storm = if self.is_a_storm() {
             PACE_IN_A_STORM
@@ -955,6 +956,17 @@ pub(crate) mod tests {
             for ground in [Ground::Open, Ground::Road] {
                 prop_assert!(pace(&storm, ground) < pace(&weather, ground) && pace(&storm, ground) > 0.0);
             }
+        }
+
+        /// Sleds keep more of their pace than trucks, and the deeper the snow the more they gain on them.
+        #[test]
+        fn snow_hinders_sleds_less_than_trucks(
+            weather in dry(), deeper in 1.0..60.0_f32,
+            ground in prop::sample::select(vec![Ground::Open, Ground::Woods, Ground::Swamp, Ground::Ice]),
+        ) {
+            let deep = Weather { snow: weather.snow + deeper, ..weather };
+            let gains = |it: &Weather| it.pace(Mover::Sleds, ground) / it.pace(Mover::Trucks, ground);
+            prop_assert!(gains(&deep) >= gains(&weather) - 1e-4);
         }
 
         #[test]

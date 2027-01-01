@@ -450,7 +450,11 @@ mod tests {
     /// Somewhere with bunkers. Much of the long border has none.
     fn a_fortified_land() -> impl Strategy<Value = Land> {
         let lands = Land::on_the_first_day().iter().copied();
-        prop::sample::select(lands.filter(|it| it.ground.own_strongpoints().next().is_some()).collect::<Vec<_>>())
+        prop::sample::select(
+            lands
+                .filter(|it| it.ground.own_strongpoints().next().is_some())
+                .collect::<Vec<_>>(),
+        )
     }
 
     /// Everyone else is far away from this place.

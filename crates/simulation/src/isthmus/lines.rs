@@ -167,7 +167,11 @@ mod tests {
         (any_region(), part(), part()).prop_map(|(region, east, north)| {
             let along = |from: i32, far: i32, part: i32| from + (far - 1_000) / 1_000 * part;
             let east = along(region.corner.east, region.wide, east);
-            Place { east, north: along(region.corner.north, region.deep, north) }.into()
+            Place {
+                east,
+                north: along(region.corner.north, region.deep, north),
+            }
+            .into()
         })
     }
 

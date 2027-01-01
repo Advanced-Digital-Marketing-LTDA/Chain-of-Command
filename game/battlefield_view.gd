@@ -42,6 +42,7 @@ var _house_fires := HouseFires.new()
 var _people: Dictionary[String, Men] = {}
 var _tank_guns := MultiMeshInstance3D.new()
 var _trucks: Dictionary[String, MultiMeshInstance3D] = {"finns": MultiMeshInstance3D.new(), "soviets": MultiMeshInstance3D.new()}
+var _sleds: Dictionary[String, MultiMeshInstance3D] = {"finns": MultiMeshInstance3D.new(), "soviets": MultiMeshInstance3D.new()}
 ## The aircraft by side and whether they are bombers.
 var _aircraft: Dictionary[Array, MultiMeshInstance3D] = {
 	["finns", true]: MultiMeshInstance3D.new(), ["finns", false]: MultiMeshInstance3D.new(), ["soviets", true]: MultiMeshInstance3D.new(),
@@ -90,6 +91,8 @@ func _ready() -> void:
 	for side in _trucks:
 		_trucks[side].multimesh = _many(Models.mesh("truck_white" if side == "finns" else "truck_green"))
 		add_child(_trucks[side])
+		_sleds[side].multimesh = _many(Models.mesh("sled_finnish" if side == "finns" else "sled_soviet"))
+		add_child(_sleds[side])
 	for kind: Array in _aircraft:
 		_aircraft[kind].multimesh = _many(Models.in_the_sky("%s_%s" % ["bomber" if kind[1] else "fighter", "finnish" if kind[0] == "finns" else "soviet"]))
 		add_child(_aircraft[kind])
@@ -251,6 +254,7 @@ func show_moving(war: WarSession, chosen_squads: Array[int], around: Vector2, sh
 		var trucks := war.trucks(side, around, PEOPLE_WITHIN)
 		_fill(_trucks[side].multimesh, trucks)
 		engines["truck"].append_array(_places(trucks))
+		_fill(_sleds[side].multimesh, war.sleds(side, around, PEOPLE_WITHIN))
 	var within := AIRCRAFT_WITHIN if in_first_person else AIRCRAFT_FROM_ABOVE
 	var highest := INF if in_first_person else BELOW_THE_CAMERA
 	for kind: Array in _aircraft:
