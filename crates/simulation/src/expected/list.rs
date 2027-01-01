@@ -642,6 +642,7 @@ pub(super) static LINKS: &[Expected] = links![
     Above: "the corps sends aircraft" (is!(What::AircraftAreSent(..))) => General: "they drop bombs" (is!(What::AircraftBomb(..)));
     Above: "the corps sends aircraft" (is!(What::AircraftAreSent(..))) => General: "they see enemies" (is!(What::AircraftSpot(..)));
     Above: "the corps sends aircraft" (is!(What::AircraftAreSent(..))) => SovietCommander: "one is shot down" (is!(What::ShootsDownAircraft(_)));
+    General: "a day begins" (is!(What::Begins | What::DayBegins)) => Company: "writes about Soviets before another division" (is!(What::Writes { claim: Claim::Spotted(_), .. }));
     General: "a day begins" (is!(What::Begins | What::DayBegins)) => General: "aircraft for another division drop bombs" (is!(What::AircraftBomb(..)));
     General: "a day begins" (is!(What::Begins | What::DayBegins)) => General: "aircraft for another division see enemies" (is!(What::AircraftSpot(..)));
     General: "a day begins" (is!(What::Begins | What::DayBegins)) => SovietCommander: "an aircraft for another division is shot down" (is!(What::ShootsDownAircraft(_)));

@@ -4189,6 +4189,22 @@ mod tests {
         assert_eq!(look(&mut sector, 1), []);
     }
 
+    proptest! {
+        /// A company that sees Soviets before another division writes about them for a reason that is known.
+        #[test]
+        fn a_company_has_a_reason_to_write_about_soviets_before_another_division(
+            away in 50.0..300.0_f32, men in 60..500_usize,
+        ) {
+            let mut sector = alone(LINE, from_the_line(0.0, -away), 0);
+            sector.army.groups[0].men = men;
+            sector.beyond.soviets = std::mem::take(&mut sector.army.groups);
+            sector.look_around();
+            let is_about_them = |it: &crate::Happening| matches!(it.what, What::Writes { claim: Claim::Spotted(_), .. });
+            prop_assert!(sector.trace.all().any(|(_, it)| is_about_them(it)));
+            prop_assert!(!crate::unexpected(&sector.trace).any(|(_, it)| is_about_them(it)));
+        }
+    }
+
     #[test]
     fn a_company_knows_its_own_reports_and_what_the_platoon_saw() {
         let mut sector = alone(LINE, from_the_line(0.0, -300.0), 0);
