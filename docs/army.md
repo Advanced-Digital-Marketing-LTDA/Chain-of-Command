@@ -22,7 +22,7 @@ Every Report passes through two hands. The Division Generals count, each with th
 - **Put the main effort with one corps,** or with none. Each man whom it lacks counts twice when the new men of the day are shared out. Its divisions dare to take back what they have lost against up to 0.9 Soviets for each Finn, instead of [0.6](sectors.md#generals-above-the-divisions).
 - **Remove a Corps General:** someone else leads the corps at once. The other Corps Generals fear the player more, and trust them less if the one removed had done nothing wrong.
 
-The Corps Generals turn an Order into Orders for their divisions at once, and again every evening with their own plans. Breakthroughs still come first: a division with the enemy behind its line may go back. While the player has the army, a broken division is only pulled out for another one of the same corps.
+The Corps Generals turn an Order into Orders for their divisions at once, and again every evening with their own plans. Breakthroughs still come first: a division that the enemy [has broken through](sectors.md#generals-above-the-divisions) goes back one line. It isn't sent forward again while it has 1.2 Soviets or more for each Finn, until the corps gets a new Order. While the player has the army, a broken division is only pulled out for another one of the same corps.
 
 ## The Supreme Commander
 
