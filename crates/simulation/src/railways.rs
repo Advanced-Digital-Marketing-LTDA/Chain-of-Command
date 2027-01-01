@@ -1520,9 +1520,7 @@ mod tests {
             for minute in 1..300 {
                 goes_on(&mut rails, &mut sectors, minute..minute + 1);
                 let train = rails.trains.iter().find(is_on_it);
-                if is_hit || ahead > 0.0 {
-                    prop_assert_eq!(train.is_none(), is_hit);
-                }
+                prop_assert_eq!(rails.books[side as usize].lost[Good::Food] > 0.0, is_hit);
                 // It may turn back to take another way.
                 if let (Some(Where::On { section: on, from: back, gone }), true) =
                     (train.map(|it| it.place), ahead > 0.0)
