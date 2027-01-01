@@ -124,6 +124,13 @@ impl Holders {
         there.expect("it is a Strategic Point").1
     }
 
+    /// Whether the Finns hold a Strategic Point of this division here. Those behind the next line of the Finns
+    /// belong to others.
+    pub fn is_finnish(&self, place: Point) -> bool {
+        self.each()
+            .any(|(point, side)| side == Side::Finns && Point::from(point.place) == place)
+    }
+
     /// Each is held by whoever has the place.
     pub fn are_known_from(&mut self, holder: impl Fn(Point) -> Side) {
         for (point, side) in self.land.points.iter().zip(&mut self.sides) {

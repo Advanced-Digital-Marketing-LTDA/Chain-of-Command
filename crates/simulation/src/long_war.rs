@@ -64,7 +64,8 @@ struct Lack {
     weighs: usize,
 }
 
-/// Who gets how many of these men. Nobody gets more than they lack.
+/// Who gets how many of these men. Nobody gets more than they lack. Men are never cut into parts, so those left over
+/// go to whoever missed the most of one.
 fn shares(men: usize, lacks: &[Lack]) -> Vec<usize> {
     let mut given = vec![0; lacks.len()];
     let mut left = men;
@@ -76,9 +77,13 @@ fn shares(men: usize, lacks: &[Lack]) -> Vec<usize> {
             return given;
         }
         let now = left;
-        for (number, wants) in wanted.into_iter().enumerate() {
-            let share = (now * wants).div_ceil(all);
-            let share = share.min(left).min(lacks[number].men - given[number]);
+        let whole = |number: usize| now * wanted[number] / all;
+        let over = now - (0..lacks.len()).map(whole).sum::<usize>();
+        let mut order: Vec<usize> = (0..lacks.len()).collect();
+        order.sort_by_key(|it| std::cmp::Reverse(now * wanted[*it] % all));
+        for (place, number) in order.into_iter().enumerate() {
+            let share = whole(number) + usize::from(place < over);
+            let share = share.min(lacks[number].men - given[number]);
             given[number] += share;
             left -= share;
         }
@@ -626,6 +631,12 @@ mod tests {
         }
     }
 
+    fn sectors_that_lost(seed: u64, left: usize) -> Vec<Sector> {
+        let mut sectors = front(seed);
+        sectors.iter_mut().for_each(|it| loses(it, left));
+        sectors
+    }
+
     fn goes_to(sector: &mut Sector, at: impl Fn(usize) -> Point) {
         for (number, unit) in sector.units.iter_mut().enumerate() {
             for platoon in &mut unit.platoons {
@@ -654,6 +665,17 @@ mod tests {
             prop_assert_eq!(given.iter().sum::<usize>(), men.min(can));
             for (it, given) in all.iter().zip(&given) {
                 prop_assert!(*given <= it.men && (it.weighs > 0 || *given == 0));
+            }
+        }
+
+        /// Where everyone counts the same, each gets their part of the men, whoever comes first.
+        #[test]
+        fn new_men_are_shared_fairly(men in 0..5_000_usize, lacks in prop::collection::vec(0..2_000_usize, 1..20)) {
+            let all: Vec<Lack> = lacks.iter().map(|men| Lack { men: *men, weighs: 1 }).collect();
+            let can: usize = lacks.iter().sum();
+            for (lack, given) in lacks.iter().zip(shares(men, &all)) {
+                let fair = (men.min(can) * lack) as f64 / can.max(1) as f64;
+                prop_assert!((given as f64 - fair).abs() < 1.0, "{given} instead of {fair}");
             }
         }
 
@@ -762,8 +784,7 @@ mod tests {
         #[test]
         fn the_main_effort_gets_more_new_men(seed: u64, day in 1..200_u64, which in 0..Land::on_the_first_day().len(), left in 1..8_usize) {
             let men = |main: Option<usize>| {
-                let mut sectors = front(seed);
-                sectors.iter_mut().for_each(|it| loses(it, left));
+                let mut sectors = sectors_that_lost(seed, left);
                 for (number, sector) in sectors.iter_mut().enumerate() {
                     sector.number = number;
                 }
@@ -772,10 +793,18 @@ mod tests {
             };
             let (before, after) = (men(None), men(Some(which)));
             let come = Calendar::get().replacements(Side::Finns, "", Day(day));
-            prop_assert_eq!(after[which] > before[which], come > 0);
+            let lacks: Vec<usize> = sectors_that_lost(seed, left).iter().map(Sector::lacks).collect();
+            let all: usize = lacks.iter().sum();
+            let part = |counts: usize| {
+                (come * lacks[which] * counts) as f64 / (all + (counts - 1) * lacks[which]) as f64
+            };
+            // Nobody is cut into parts, so only two men more are more for sure.
+            let is_more = part(MAIN_EFFORT_GETS) >= part(1) + 2.0 && before[which] < lacks[which];
+            prop_assert!(!is_more || after[which] > before[which]);
+            prop_assert!(after[which] + 1 >= before[which]);
             prop_assert_eq!(before.iter().sum::<usize>(), after.iter().sum::<usize>());
-            for other in (0..6).filter(|it| *it != which) {
-                // Nobody is cut into parts, so one man more can go anywhere.
+            for other in (0..before.len()).filter(|it| *it != which) {
+                // One man more can go anywhere.
                 prop_assert!(after[other] <= before[other] + 1);
             }
         }

@@ -371,6 +371,24 @@ proptest! {
         prop_assert_eq!(sector.convoys.soviet_shells, has - used);
     }
 
+    /// In every line that a division can hold, the Soviet guns get shells where they stand, and none while the
+    /// Finns hold that place.
+    #[test]
+    fn soviet_guns_get_shells_unless_the_finns_hold_their_place(
+        land in select(Land::whole_war()), line: Index, seed: u64, taken in prop::collection::vec(any::<bool>(), 1..12),
+    ) {
+        let mut sector = Sector::at(land, seed);
+        let lines = land.lines();
+        sector.moves_to(*line.get(&lines));
+        are_taken(&mut sector, &taken);
+        sector.convoys.soviet_shells = 0.0;
+        let guns = Point::from(sector.land.soviets.guns);
+        let finnish = sector.holders.each().any(|(it, side)| Point::from(it.place) == guns && side == Side::Finns);
+        let needs = sector.needs_of(Side::Soviets);
+        let mut shells = needs.iter().filter(|it| it.to == To::Guns);
+        prop_assert_eq!(shells.next().map(|it| it.at), (!finnish).then_some(guns));
+    }
+
     /// The Staff sends full trucks, from the depots that it holds, to those who lack what is there, and
     /// nobody gets more than they lack. No truck waits for longer than it has to.
     #[test]
