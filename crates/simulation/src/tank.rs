@@ -1473,9 +1473,9 @@ mod tests {
             model in model(), z in prop_oneof![
                 Just(LINE), Just(-900.0), Just(-1_000.0), quarters(-90, 60), Just(crate::ground::Works::new().bunkers()[0].spot.z),
             ],
-            is_night: bool,
-            (has_gun, gun_is_seen, gun_is_lost) in (any::<bool>(), any::<bool>(), rarely()),
-            far_gun in prop::option::of(about(500.0)), bunkers in prop::collection::vec((any::<bool>(), rarely()), 2),
+            is_night in prop::bool::weighted(0.3),
+            (has_gun, gun_is_seen, gun_is_lost) in (prop::bool::weighted(0.3), any::<bool>(), rarely()),
+            far_gun in prop::option::weighted(0.25, about(500.0)), bunkers in prop::collection::vec((any::<bool>(), rarely()), 2),
             close in prop::option::of(spot(90)), stranger in prop::option::of(about(500.0)), escorts in prop_oneof![Just(0), Just(ESCORT)],
         ) {
             let now = if is_night { 0 } else { NOON };
@@ -1533,11 +1533,12 @@ mod tests {
         /// its own men, and without infantry around it, it only fires at men who are close.
         #[test]
         fn only_a_crew_on_guard_fires_at_once(
-            model in prop::sample::select(vec![Model::T26, Model::T28]), kind in 0..3, is_calm: bool, seed: u64,
+            model in prop::sample::select(vec![Model::T26, Model::T28]), kind in 0..3, is_calm in prop::bool::weighted(0.3), seed: u64,
             away in prop_oneof![
-                Just(BLIND_WITHIN), Just(BLIND_WITHIN - 0.25), about(SEES_ALONE_WITHIN), about(SEES_WITHIN), about(FURTHEST_SHELL),
+                1 => Just(BLIND_WITHIN), 1 => Just(BLIND_WITHIN - 0.25), 1 => about(SEES_ALONE_WITHIN), 1 => about(SEES_WITHIN),
+                1 => about(FURTHEST_SHELL), 3 => quarters(SEES_ALONE_WITHIN as i32, SEES_WITHIN as i32),
             ],
-            has_eyes: bool, is_blocked: bool,
+            has_eyes: bool, is_blocked in prop::bool::weighted(0.25),
         ) {
             let (here, there) = (Spot::new(0.0, 0.0), Spot::new(away, 0.0));
             let mut tank = Tank { model, ..at(here) };
