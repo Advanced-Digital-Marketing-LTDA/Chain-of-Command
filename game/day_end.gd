@@ -27,6 +27,12 @@ const VICTORIES: Dictionary[String, String] = {
 	"wiped_out": "The other side has nobody left.",
 	"surrender": "The other side has surrendered.",
 	"called_off": "Five nights of attacks gained nothing, so the Soviets call the attack off.",
+	"city": "They have held all of Viipuri for 24 hours.",
+	"freed": "No Soviets are left in Finland.",
+}
+const WAR_WINNERS: Dictionary[String, String] = {
+	"finns": "Finland has won the war",
+	"soviets": "The Soviet Union has won the war",
 }
 ## What the platoon did, and then whether the reason for its Order was served.
 const DEEDS: Dictionary[String, String] = {
@@ -109,10 +115,14 @@ func show_result(war: WarSession) -> void:
 		old.get_parent().remove_child(old)
 		old.queue_free()
 	if war.winner():
-		_stack.add_child(Ui.label(WINNERS[war.winner()], &"TitleLabel"))
+		var winners := WAR_WINNERS if war.division() >= 0 else WINNERS
+		_stack.add_child(Ui.label(winners[war.winner()], &"TitleLabel"))
 		# Only the player can surrender for the Finns, and that is told below.
 		if war.victory() != "surrender" or war.winner() == "finns":
 			_stack.add_child(Ui.label(VICTORIES[war.victory()], &"QuietLabel"))
+		if war.division() >= 0:
+			var cost := war.cost_of_the_war()
+			_stack.add_child(Ui.label("On the whole Isthmus the Finns lost %d men, and the Soviets %d men and %d tanks." % [cost.finns, cost.soviets, cost.tanks]))
 	if war.is_general():
 		_show_sector(war)
 	elif war.is_corps_general():

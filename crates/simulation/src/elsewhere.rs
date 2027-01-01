@@ -83,7 +83,7 @@ impl Front {
 
     /// This one, if the player can be them, or else someone with the same Post in the strongest platoon
     /// that has one.
-    fn someone_like(&self, seat: Seat) -> Option<Seat> {
+    pub(crate) fn someone_like(&self, seat: Seat) -> Option<Seat> {
         if self.can_take(seat) {
             return Some(seat);
         }
@@ -163,6 +163,7 @@ mod tests {
     use proptest::prelude::*;
 
     use crate::sector::Victory;
+    use super::LeftBehind;
     use crate::whole_front::MEETS_EVERY;
     use crate::{Alert, CorpsCommand, Front, Land, Post, Seat, Sector, SectorCommand, Side};
 
@@ -256,6 +257,27 @@ mod tests {
             let found = front.someone_like(seat);
             prop_assert!(found.is_some_and(|it| front.can_take(it)));
             prop_assert!(found.is_some_and(|it| discriminant(&it) == discriminant(&seat)));
+        }
+
+        /// Whoever was the same there may have fallen today, too.
+        #[test]
+        fn a_leader_goes_on_as_one_of_the_same_kind_in_another_division(
+            seed: u64, own in 0..DIVISIONS, seat in a_seat(),
+            fallen in prop::collection::vec(a_seat(), 0..50),
+        ) {
+            prop_assume!(seat != Seat::BranchGeneral);
+            let mut front = front(seed, own, Post::BranchGeneral);
+            front.step();
+            prop_assume!(front.can_take(seat));
+            front.take(seat);
+            let fallen = fallen.into_iter().filter(|it| *it != Seat::BranchGeneral);
+            let fell_today = fallen.chain([seat]).collect();
+            let left = LeftBehind { fell_today, ..Default::default() };
+            front.elsewhere = vec![left; DIVISIONS];
+            prop_assert!(front.starts_over_elsewhere());
+            prop_assert!(front.division() != Some(own));
+            prop_assert_eq!(discriminant(&front.seat()), discriminant(&seat));
+            prop_assert!(front.seat() != seat);
         }
 
         #[test]

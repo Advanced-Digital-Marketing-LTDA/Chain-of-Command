@@ -128,7 +128,7 @@ fn nearest(to: Point, all: impl Iterator<Item = Point>) -> Option<Point> {
 }
 
 impl Army {
-    fn middle(&self) -> Option<Point> {
+    pub(crate) fn middle(&self) -> Option<Point> {
         let there = self.groups.iter().filter(|it| it.is_there());
         middle(there.map(|it| it.at))
     }
@@ -378,18 +378,8 @@ pub(crate) fn stations_are_watched(sectors: &mut [&mut Sector]) {
 
 /// Divisions beside each other share the ground, so that a trench or a burnt house is there for all of them.
 pub(crate) fn works_are_shared(sectors: &mut [&mut Sector]) {
-    let counts = |sectors: &[&mut Sector]| -> Vec<usize> {
-        sectors.iter().map(|it| it.fieldworks.count()).collect()
-    };
-    let known = counts(sectors);
-    let Some(most) = known.iter().max() else {
-        return;
-    };
-    if known.iter().all(|it| it == most)
-        && sectors
-            .windows(2)
-            .all(|two| two[0].fieldworks.is_as(&two[1].fieldworks))
-    {
+    let differ = |two: &[&mut Sector]| !two[0].fieldworks.is_as(&two[1].fieldworks);
+    if !sectors.windows(2).any(differ) {
         return;
     }
     let mut all = sectors[0].fieldworks.clone();

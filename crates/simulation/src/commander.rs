@@ -464,8 +464,9 @@ impl Aim {
     }
 }
 
-/// The major points that the Finns hold, and where their supplies come through.
-pub(crate) fn targets(holders: &Holders) -> Vec<Target> {
+/// The major points that the Finns hold, and where their supplies come through. Once the last major point is
+/// taken, `further` is a place beyond the Sector to go for instead.
+pub(crate) fn targets(holders: &Holders, further: Option<Place>) -> Vec<Target> {
     let wanted = holders
         .each()
         .filter(|(point, holder)| *holder == Side::Finns && matters(holders.land(), point));
@@ -479,7 +480,23 @@ pub(crate) fn targets(holders: &Holders) -> Vec<Target> {
             Side::Soviets => Vec::new(),
         },
     };
-    wanted.map(target).collect()
+    let mut all: Vec<Target> = wanted.map(target).collect();
+    if !all.iter().any(Target::is_an_aim) {
+        all.extend(further.map(|place| Target {
+            place,
+            is_major: true,
+            is_covered: false,
+            crossings: Vec::new(),
+        }));
+    }
+    all
+}
+
+impl Target {
+    /// Whether an attack goes for it, and not only a raid.
+    pub fn is_an_aim(&self) -> bool {
+        self.is_major || self.is_covered
+    }
 }
 
 #[cfg(test)]
@@ -513,7 +530,7 @@ mod tests {
     }
 
     fn all_targets() -> Vec<Target> {
-        targets(&Holders::at_first(Land::summa()))
+        targets(&Holders::at_first(Land::summa()), None)
     }
 
     #[test]

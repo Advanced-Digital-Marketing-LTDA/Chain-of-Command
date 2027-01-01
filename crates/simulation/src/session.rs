@@ -146,7 +146,11 @@ impl Session {
 
     /// Has the sector do something. A Platoon Leader has none to command.
     pub fn command_sector(&mut self, command: SectorCommand) {
+        let before = self.front.division();
         self.front.command_sector(command);
+        if self.front.division() != before {
+            self.clock = Clock::new(true);
+        }
     }
 
     /// The player does something as the general of a corps. Nobody else can.
@@ -155,7 +159,8 @@ impl Session {
     }
 
     /// Plays this much real time. If something needs the player, it stops there and drops to normal
-    /// speed. If the player falls, they are someone else at once, and the War waits until they are ready.
+    /// speed, unless the War goes by itself. Then the nights pass by themselves too. If the player falls, they
+    /// are someone else at once, and the War waits until they are ready.
     pub fn advance(&mut self, real_seconds: f64) -> Vec<Alert> {
         self.advance_while(real_seconds, || true)
     }
@@ -174,6 +179,21 @@ impl Session {
             if self.front.replaces_the_fallen() {
                 self.clock = Clock::new(true);
                 return vec![Alert::Replaced(hit_by)];
+            }
+            let goes_by_itself = self.front.goes_by_itself();
+            if self.front.leaves_a_lost_division() {
+                alerts.push(Alert::DivisionLost);
+                if !goes_by_itself {
+                    self.clock = Clock::new(true);
+                    return alerts;
+                }
+            }
+            if goes_by_itself && !alerts.is_empty() && self.sector().winner().is_none() {
+                // Nobody is there who has to do anything about it.
+                if self.sector().is_day_over() {
+                    self.front.next_day();
+                }
+                return alerts;
             }
             if !alerts.is_empty() {
                 self.clock.slow_down();
@@ -206,6 +226,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::day::DAY;
+    use crate::{Rung, Speed};
 
     proptest! {
         #![proptest_config(ProptestConfig { cases: 4, ..Default::default() })]
@@ -293,5 +315,32 @@ mod tests {
         session.next_day();
         assert_eq!(session.sector().winner(), Some(crate::Side::Soviets));
         assert!(session.war().ending().is_some());
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 4, ..Default::default() })]
+
+        /// With nobody at the controls, the War goes on into the next day at the same speed.
+        #[test]
+        fn nights_pass_by_themselves_only_with_nobody_at_the_controls(
+            seed: u64, own in 0..2_usize, is_automatic: bool,
+        ) {
+            let lands = [Land::summa(); 2];
+            let mut session = Session::new(seed, Post::BranchGeneral);
+            *session.front = Front::of_many(seed, Post::BranchGeneral, &lands, own);
+            session.automates(Whom::All(Rung::Division), is_automatic);
+            prop_assert_eq!(session.front().goes_by_itself(), is_automatic);
+            let mut slowed_down = false;
+            while session.sector().steps() < DAY && session.sector().winner().is_none() {
+                session.clock.set_speed(Speed::Fastest);
+                session.clock.set_paused(false);
+                session.advance(Clock::LONGEST_FRAME);
+                slowed_down |= session.clock.speed() != Speed::Fastest;
+            }
+            // A side can win on the first day.
+            prop_assume!(session.sector().winner().is_none());
+            prop_assert_eq!(session.sector().is_day_over(), !is_automatic);
+            prop_assert_eq!(slowed_down, !is_automatic);
+        }
     }
 }

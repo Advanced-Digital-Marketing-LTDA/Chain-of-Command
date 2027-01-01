@@ -591,6 +591,7 @@ impl Front {
             self.sector.trace.acts_as_the_player();
             self.sector.command(command);
             self.sector.trace.has_acted();
+            self.leaves_a_lost_division();
         }
     }
 
@@ -700,10 +701,12 @@ impl Front {
         }
     }
 
-    /// A player who has fallen is the nearest living leader of the same kind at once. Returns whether there
-    /// was one.
+    /// A player who has fallen is the nearest living leader of the same kind at once, in another division if
+    /// their own has none left. Returns whether there was one.
     pub fn replaces_the_fallen(&mut self) -> bool {
-        self.is_led() && self.war.battle().player().fallen && self.starts_over()
+        self.is_led()
+            && self.war.battle().player().fallen
+            && (self.starts_over() || self.starts_over_elsewhere())
     }
 
     /// The player is the nearest other leader of the same kind, whom the squads trust a little less than
@@ -1396,6 +1399,10 @@ impl Front {
         self.goes_with_the_sector();
         self.finds_what_has_changed();
         alerts.extend(self.others_go_along().then_some(Alert::PointLost));
+        // The War can end in the middle of a day.
+        if self.sector.winner().is_some() && !alerts.contains(&Alert::BattleOver) {
+            alerts.push(Alert::BattleOver);
+        }
         let news = self.with_the_trace(War::goes_on_without_the_player);
         self.men_arrive(&news);
         alerts

@@ -496,11 +496,16 @@ static func history(war: WarSession) -> String:
 	return "".join(sectors)
 
 
-## How the whole front stands, such as "The Finns hold 58 of 60 Strategic Points".
+## How the whole front stands, such as "The Finns hold 58 of 60 Strategic Points", and when the Soviets win if
+## they have all of Viipuri.
 static func whole_front(war: WarSession) -> String:
 	var points := war.strategic_points()
 	var held := points.filter(func(point: Dictionary) -> bool: return point.held_by == "finns").size()
-	return "The Finns hold %d of %d Strategic Points" % [held, points.size()]
+	var stands := "The Finns hold %d of %d Strategic Points" % [held, points.size()]
+	var falls_at: Variant = war.viipuri_falls_at()
+	if falls_at == null:
+		return stands
+	return "%s. The Soviets hold all of Viipuri and win at %s on %s" % [stands, clock(falls_at), date(falls_at)]
 
 
 ## What the division was told from above, such as "Hold the main line, because the line can be held."

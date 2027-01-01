@@ -27,6 +27,9 @@ impl<'de> Deserialize<'de> for Day {
 }
 
 impl Day {
+    /// 13 March 1940.
+    pub(crate) const THE_WAR_ENDED: Self = Self(104);
+
     /// The day that these steps since the first midnight are in.
     pub(crate) fn at(steps: u64) -> Self {
         Self(steps / DAY)

@@ -25,6 +25,8 @@ mod day;
 mod deserters;
 mod directives;
 mod dispatches;
+#[cfg(test)]
+mod drawn;
 mod elsewhere;
 mod expected;
 mod fieldworks;
@@ -51,6 +53,7 @@ mod monitored;
 mod morale;
 mod neighbours;
 mod nerves;
+mod outcome;
 mod own_men;
 mod patrol;
 mod people;

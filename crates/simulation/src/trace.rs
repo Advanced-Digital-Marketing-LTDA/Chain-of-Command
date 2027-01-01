@@ -267,6 +267,8 @@ pub enum What {
     /// How well fed and warm men are, in percent, from and to.
     Comfort(u32, u32),
     TakesPoint(Side, Place),
+    /// Men of the division next door have taken a point here.
+    NeighboursTakePoint(Side, Place),
     DepotIsLost(Side, Place),
 
     /// A company goes no further, because it was thrown back on its way.
@@ -290,6 +292,8 @@ pub enum What {
     },
     /// Their Army General has told the commander what to do.
     IsToldTo(Effort),
+    /// The commander has nothing left to take, and is told to go on to a place beyond the division.
+    IsSentOn(Place),
     /// So many who waited behind the front leave for another division, or come from one.
     SendsMenAway(usize),
     GetsMen(usize),

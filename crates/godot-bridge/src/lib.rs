@@ -973,6 +973,7 @@ fn alert_name(alert: Alert) -> GString {
         Alert::LostTheCorps => "lost_the_corps",
         Alert::PointLost => "point_lost",
         Alert::BattleOver => "battle_over",
+        Alert::DivisionLost => "division_lost",
         Alert::Halt => "halt",
         Alert::JobGiven => "job_given",
         Alert::JobDone => "job_done",
