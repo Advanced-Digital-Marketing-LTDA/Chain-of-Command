@@ -518,6 +518,43 @@ mod tests {
             prop_assert!(on_the_isthmus || sector.sky.flak.is_empty());
         }
 
+        /// The AI asks for bombs on many enemies whom a crew has just seen, and never close to its own men. What
+        /// it asks for fewer of them, it also asks for more.
+        #[test]
+        fn the_ai_bombs_crowds_away_from_its_own_men(
+            number in 0..6_usize, seed: u64, part in any::<prop::sample::Index>(),
+            away in offset(3_000.0), men in 0..400_usize, more in 0..400_usize, just_now: bool,
+        ) {
+            let land = Land::isthmus()[number];
+            let asks = |at: Place, men| {
+                let mut sector = Sector::at(land, seed);
+                let mut general = General::new(&mut sector);
+                sector.steps = NOON;
+                let seen_at = if just_now { NOON } else { NOON - 1 };
+                sector.sky.seen = vec![Sighting { at, men, tanks: 0, seen_at }];
+                general.acts_on(&[Alert::ReportArrived], &mut sector);
+                sector.sky.asked.iter().any(|it| it.mission == AirMission::Strike && it.at == at)
+            };
+            let sector = Sector::at(land, seed);
+            let units = sector.units.iter();
+            let finns: Vec<Point> = units
+                .flat_map(|unit| unit.believed_at(NOON).platoons)
+                .flatten()
+                .map(Point::from)
+                .collect();
+            let at = Place::from(off(*part.get(&finns), away));
+            let closest = |at: Place| {
+                let each = finns.iter().map(|it| it.distance(at.into()));
+                each.fold(f32::INFINITY, f32::min)
+            };
+            let asked = asks(at, men);
+            prop_assert!(!asked || just_now && closest(at) > BOMBS_REACH);
+            prop_assert!(!asked || asks(at, men + more));
+            prop_assert!(!asks(at, 0));
+            let lonely = Place { east: 60_000, north: -20_000 };
+            prop_assert_eq!(asks(lonely, 1_000), just_now);
+        }
+
         /// The AI asks for fighters once Soviets have bombed its division by day, and not before. It asks
         /// for nothing twice, and for nothing more once it was refused.
         #[test]
