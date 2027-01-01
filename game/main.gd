@@ -39,6 +39,7 @@ const ALERTS: Dictionary[String, String] = {
 	"platoon_leader_fell": "The Platoon Leader has fallen. A sergeant leads the platoon now.",
 	"help_arrived": "The Platoon Leader has sent more men to your squad.",
 	"battle_over": "The day is over.",
+	"division_lost": "Nobody is left in your division.",
 	"halt": "“Halt! Get back here!” Turn back, or they shoot.",
 	"job_given": "Your Squad Leader sends you on a job.",
 	"job_done": "Your job is done.",
@@ -64,6 +65,7 @@ const LEADERS_KEYS: Array[Key] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_
 const REPLACED := "%s You are the nearest %s now, with no Skills and no experience. Your squads trust you a little less than the leader before you."
 const REPLACED_SOLDIER := "%s You are the nearest soldier now, with no Skills and no experience."
 const REPLACED_GENERAL := "%s You are the officer who takes over the division, with little Skill and no Standing of your own."
+const SURRENDERED := "Your division has surrendered."
 ## What the player hears once they have fallen, by what hit them.
 const FELL: Dictionary[String, String] = {
 	"replaced": "You have fallen.",
@@ -244,6 +246,9 @@ func _process(delta: float) -> void:
 		if alert in FELL:
 			_start_over(FELL[alert])
 			continue
+		if alert == "division_lost":
+			_hear_who_is_left()
+			continue
 		_announce(alert)
 		if alert == "order_arrived":
 			if war.post() == "platoon_leader" and war.wire_cuts().is_empty():
@@ -251,6 +256,10 @@ func _process(delta: float) -> void:
 			war.set_paused(true)
 			_leader.open_order()
 		if alert == "battle_over":
+			if not war.ending():
+				# With nobody at the controls, the next day has already begun.
+				_write_the_history()
+				continue
 			war.set_paused(true)
 			_day_end.show_result(war)
 	_pass_on_the_order()
@@ -468,9 +477,27 @@ func _save_over_this_war() -> void:
 
 
 func _surrender() -> void:
+	if not war.can_surrender():
+		_hud.announce("Nobody can surrender in the last minute of a day.")
+		return
+	var division := war.division()
 	war.surrender()
+	if war.division() != division:
+		_hear_who_is_left(SURRENDERED)
+		return
+	if division >= 0:
+		_hud.announce(SURRENDERED)
+		return
 	war.set_paused(true)
 	_day_end.show_result(war)
+
+
+## The player's division is gone, and they are the general of another one.
+func _hear_who_is_left(why: String = ALERTS.division_lost) -> void:
+	_begin()
+	_hud.announce("%s You are %s now, and nobody knows you there yet." % [why, WarText.commander(war.own_forces().general)])
+	if not war.reloads():
+		_save_over_this_war()
 
 
 ## No war goes on there. Escape leads back to the choice of a Post.

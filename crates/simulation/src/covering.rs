@@ -15,7 +15,7 @@ const TOO_MANY: f32 = 2.0;
 const A_TANK_COUNTS: f32 = 10.0;
 /// What mines and roadblocks leave of the pace of whoever advances against a covering group. All of
 /// these had gone back to the main line by 6 December.
-const MINES_LEAVE: f32 = 0.35;
+const MINES_LEAVE: f32 = 0.15;
 /// It also goes back when the enemy holds a Strategic Point behind it that is no further aside than this,
 /// in metres. The further behind it that is, the further aside it can be.
 const PASSED_WITHIN: f32 = 10_000.0;
