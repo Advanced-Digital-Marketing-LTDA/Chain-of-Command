@@ -159,13 +159,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      # The judge of the proof format, at a fixed commit.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          repository: Advanced-Digital-Marketing-LTDA/test-lock
-          ref: 1b7884475714e73e606ed29488851c58abdc8754
-          path: test-lock
+      # The judge of the proof format, from the newest test-lock release.
+      - uses: ./.github/actions/test-lock
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mutation-plan
