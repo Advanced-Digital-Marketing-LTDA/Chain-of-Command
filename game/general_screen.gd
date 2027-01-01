@@ -87,6 +87,7 @@ var _supply_row: HBoxContainer
 var _surrender: Button
 ## What it costs to surrender.
 var _cost := Ui.label("")
+var _surrenders := Ui.button("", surrendered.emit)
 ## Asks once more before the battle is given up.
 var _sure: HBoxContainer
 var _reports: VBoxContainer
@@ -203,13 +204,14 @@ func _build_surrender(left: VBoxContainer) -> void:
 	_cost.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_cost.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_sure.add_child(_cost)
-	_sure.add_child(Ui.button("Surrender now", surrendered.emit))
+	_sure.add_child(_surrenders)
 	_sure.add_child(Ui.button("Fight on", _ask_to_surrender.bind(false)))
 	left.add_child(_sure)
 
 
 func _ask_to_surrender(asks: bool) -> void:
 	_cost.text = COSTS_THE_DIVISION if WarText.is_the_isthmus else COSTS_THE_BATTLE
+	_surrenders.text = "Surrender now" if WarText.is_the_isthmus else "Give up the battle"
 	_surrender.visible = not asks
 	_sure.visible = asks
 
