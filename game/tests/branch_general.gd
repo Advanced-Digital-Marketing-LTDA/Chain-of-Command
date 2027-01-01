@@ -97,6 +97,7 @@ func play() -> void:
 	await fast_forward_until(func() -> bool: return _is_at(war.units()[4].platoons, QUIET))
 	check(war.guns().missions.is_empty(), "the guns have fired")
 
+	await _check_the_list_of_reports()
 	var saved := war.save()
 	game.save_path = "user://test-general.json"
 	game.save_war()
@@ -256,6 +257,24 @@ func _send_to_map(button: MouseButton, at: Vector2) -> void:
 
 func _is_at(platoons: Array[Vector2i], place: Vector2i) -> bool:
 	return platoons.any(func(platoon: Vector2i) -> bool: return Vector2(platoon).distance_to(place) < 300.0)
+
+
+## A new Report doesn't write out all the others again, and the player can still read every one of them.
+func _check_the_list_of_reports() -> void:
+	var most := GeneralScreen.LISTS
+	await fast_forward_until(func() -> bool: return _arrived().size() > most)
+	await frames(2)
+	game.war.set_paused(true)
+	await frames(2)
+	var reports := _arrived()
+	reports.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.arrives_at > b.arrives_at)
+	var is_listed := func(report: Dictionary) -> bool: return reads("here at %s" % WarText.clock(report.arrives_at))
+	check(is_listed.call(reports[0]), "the newest Report is on the list")
+	var older := reports.size() - most
+	while older > 0 and offers("Show older Reports (%d)" % older):
+		await press_button("Show older Reports (%d)" % older)
+		older -= most
+	check(older <= 0 and reports.all(is_listed), "and the older ones come with a button")
 
 
 func _arrived() -> Array[Dictionary]:
