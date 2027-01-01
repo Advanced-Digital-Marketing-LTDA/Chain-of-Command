@@ -744,9 +744,47 @@ impl Terrain {
         is_avoided: impl Fn(Point) -> bool,
     ) -> Option<Vec<Point>> {
         let squares = self.known.squares;
+        let way = self.looks_around(from, to, mover, now, |window, ends, steps| {
+            self.way_within(window, ends, steps, &is_avoided)
+        })?;
+        let on_it = way.into_iter().map(|it| squares.middle_of(it));
+        Some(on_it.chain([to]).collect())
+    }
+
+    /// Whether `route_around` finds a way, which is quicker to tell than the fastest one is to find.
+    pub(crate) fn is_there_a_way_around(
+        &self,
+        from: Point,
+        to: Point,
+        mover: Mover,
+        now: u64,
+        is_avoided: impl Fn(Point) -> bool,
+    ) -> bool {
+        let squares = self.known.squares;
+        let found = self.looks_around(from, to, mover, now, |window, ends, steps| {
+            let ends = (
+                window.within(squares, ends.0),
+                window.within(squares, ends.1),
+            );
+            self.can_meet_within(window, ends, steps, &is_avoided)
+                .then_some(())
+        });
+        found.is_some()
+    }
+
+    /// Looks for something between two places, first close to the straight way and then further around it.
+    fn looks_around<T>(
+        &self,
+        from: Point,
+        to: Point,
+        mover: Mover,
+        now: u64,
+        look: impl Fn(Window, (usize, usize), &GroundSteps) -> Option<T>,
+    ) -> Option<T> {
+        let squares = self.known.squares;
         let (start, goal) = (squares.square_at(from), squares.square_at(to));
-        let grounds = GroundSteps::of(mover, now);
-        if self.step_into(goal, &grounds).is_none() && start != goal {
+        let steps = GroundSteps::of(mover, now);
+        if self.step_into(goal, &steps).is_none() && start != goal {
             return None;
         }
         if !self.hang_together(start, goal, mover, now) {
@@ -757,13 +795,9 @@ impl Terrain {
         let around = LOOKS_AROUND.max(straight.squares().div_ceil(2));
         for around in [around, around * WIDER] {
             let window = squares.window(start, goal, around);
-            let way = self.way_within(window, (start, goal), &grounds, &is_avoided);
-            if let Some(squares_on_it) = way {
-                let on_it = squares_on_it.into_iter();
-                return Some(on_it.map(|it| squares.middle_of(it)).chain([to]).collect());
-            }
-            if window.is_all_of(squares) {
-                return None;
+            let found = look(window, (start, goal), &steps);
+            if found.is_some() || window.is_all_of(squares) {
+                return found;
             }
         }
         // Nobody marches around half the country.
@@ -910,6 +944,20 @@ impl Terrain {
         }
     }
 
+    /// Every square that one can go to from this one, and how long it takes.
+    fn steps_from(
+        &self,
+        window: Window,
+        square: usize,
+        steps: &GroundSteps,
+    ) -> impl Iterator<Item = (usize, u32)> {
+        window.around(square).filter_map(move |(next, is_across)| {
+            let step = self.step_into(window.on_the_map(self.known.squares, next), steps)?;
+            let is_open = !is_across || !self.is_between_waters(window, (square, next), steps);
+            is_open.then_some((next, step[usize::from(is_across)]))
+        })
+    }
+
     /// The squares on the fastest way within a part of the map, without the first and the last.
     fn way_within(
         &self,
@@ -944,16 +992,10 @@ impl Terrain {
             if takes > so_far + left(square) {
                 continue;
             }
-            for (next, is_across) in window.around(square) {
-                let on_the_map = window.on_the_map(squares, next);
-                let Some(step) = self.step_into(on_the_map, steps) else {
-                    continue;
-                };
-                if is_across && self.is_between_waters(window, (square, next), steps) {
-                    continue;
-                }
-                let there = so_far + step[usize::from(is_across)];
-                if there < cost[next] && !is_avoided(squares.middle_of(on_the_map)) {
+            for (next, step) in self.steps_from(window, square, steps) {
+                let there = so_far + step;
+                let at = || squares.middle_of(window.on_the_map(squares, next));
+                if there < cost[next] && !is_avoided(at()) {
                     cost[next] = there;
                     before[next] = square;
                     open.push(first(there + left(next), next));
@@ -1376,6 +1418,10 @@ mod tests {
         ])
     }
 
+    fn aside_of_it() -> impl Strategy<Value = (f32, f32)> {
+        (-2_000.0f32..2_000.0, -2_000.0f32..2_000.0)
+    }
+
     fn aside() -> impl Strategy<Value = (f32, f32)> {
         (-6_000.0f32..6_000.0, -6_000.0f32..6_000.0)
     }
@@ -1457,6 +1503,25 @@ mod tests {
             prop_assert_eq!(ground.can_meet_within(window, (start, goal), &steps, &is_avoided), is_seen[goal]);
             let way = ground.way_within(window, ends, &steps, &is_avoided);
             prop_assert_eq!(way.is_some(), is_seen[goal]);
+        }
+
+        /// Around nobody, or with enemies across the whole way or around one end of it.
+        #[test]
+        fn it_knows_whether_there_is_a_way_without_looking_for_the_fastest(
+            from in on_the_isthmus(), aside in aside(), mover in a_mover(), day in 0..90_u64,
+            enemies in prop::collection::vec((0.0..1.0f32, aside_of_it()), 0..30), close in 0.0..1_500.0f32,
+        ) {
+            let ground = Terrain::of_the_isthmus();
+            let to = close_to(from, aside);
+            let enemies = enemies.into_iter().map(|(part, aside)| close_to(from.towards(to, part), aside));
+            let enemies = ground.squares_near(&enemies.collect::<Vec<_>>(), close);
+            let is_avoided = |at| ground.is_in_one_of(at, &enemies);
+            let way = ground.route_around(from, to, mover, day * DAY, is_avoided);
+            let is_there = ground.is_there_a_way_around(from, to, mover, day * DAY, is_avoided);
+            prop_assert_eq!(is_there, way.is_some());
+            // The last one is where it was told to go.
+            let on_it = way.iter().flat_map(|way| &way[..way.len() - 1]);
+            prop_assert!(on_it.copied().all(|at| !is_avoided(at)));
         }
 
         #[test]

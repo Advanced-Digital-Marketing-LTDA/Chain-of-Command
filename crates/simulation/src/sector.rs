@@ -1089,7 +1089,7 @@ impl Sector {
     }
 
     /// Has a company write a Report.
-    fn report(&mut self, unit: usize, claim: Claim, because: &[EventId]) {
+    pub(crate) fn report(&mut self, unit: usize, claim: Claim, because: &[EventId]) {
         let lines = Lines {
             now: self.steps,
             cut_wires: &self.cut_wires,

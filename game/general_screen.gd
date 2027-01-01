@@ -90,7 +90,7 @@ var _cost := Ui.label("")
 var _surrenders := Ui.button("", surrendered.emit)
 ## Asks once more before the battle is given up.
 var _sure: HBoxContainer
-var _reports: VBoxContainer
+var _reports: ReportList
 var _reports_shown := -1
 ## When the Supply Report that is shown was written.
 var _supply_shown := 0
@@ -158,8 +158,7 @@ func _ready() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	side.add_child(scroll)
-	_reports = VBoxContainer.new()
-	_reports.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_reports = ReportList.new(SIDE_WIDTH - 30.0)
 	scroll.add_child(_reports)
 
 
@@ -311,6 +310,7 @@ func _add_place_button(row: HBoxContainer, task: String, text: String) -> void:
 func begin(war: WarSession, walk: IsthmusWalk) -> void:
 	_war = war
 	_reports_shown = -1
+	_reports.start_over()
 	_chosen = 0
 	_map.begin(walk)
 	_rules.text = RULES_OF_THE_ISTHMUS if WarText.is_the_isthmus else RULES
@@ -549,8 +549,7 @@ func _read_reports(units: int) -> void:
 					patrolled_at = maxf(patrolled_at, report.written_at)
 		_refused_at.append(refused_at)
 		_patrolled_at.append(patrolled_at)
-	arrived.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.arrives_at > b.arrives_at)
-	_list(arrived)
+	_reports.show_reports(_war.supply_report(), arrived)
 
 
 ## What the map shows at this level.
@@ -770,24 +769,6 @@ func _latest_orders(orders: Array[Dictionary]) -> String:
 			task += ", %s" % WarText.where(order.to)
 		lines.append("%s  %s: %s." % [WarText.clock(order.written_at), task, progress])
 	return "\n".join(lines)
-
-
-func _list(arrived: Array[Dictionary]) -> void:
-	for old in _reports.get_children():
-		_reports.remove_child(old)
-		old.queue_free()
-	var supply := _war.supply_report()
-	if supply:
-		_reports.add_child(Ui.label("Supply Report of the Staff at %s" % WarText.clock(supply.written_at), &"QuietLabel"))
-		_reports.add_child(Ui.paragraph(WarText.supply_report(supply), SIDE_WIDTH - 30.0))
-	if arrived.is_empty():
-		_reports.add_child(Ui.label("None yet.", &"QuietLabel"))
-	for report in arrived:
-		var facts := [WarText.units[report.unit], WarText.clock(report.written_at), WarText.CARRIERS[report.carrier], WarText.clock(report.arrives_at)]
-		_reports.add_child(Ui.label("%s at %s, by %s, here at %s" % facts, &"QuietLabel"))
-		_reports.add_child(Ui.paragraph(WarText.unit_news(report.read_claim, report.read_losses, report.read_enemies), SIDE_WIDTH - 30.0))
-		if report.contradicts:
-			_reports.add_child(Ui.label("An earlier Report gave higher losses.", &"QuietLabel"))
 
 
 func _pick(place: Vector2i) -> void:

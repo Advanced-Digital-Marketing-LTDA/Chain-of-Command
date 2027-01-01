@@ -1,3 +1,6 @@
+use std::thread;
+use std::time::Duration;
+
 use crate::{
     Alert, Clock, Command, Formation, Front, Land, Look, Post, SaveError, Seat, Sector,
     SectorCommand, Spot, War, Whom,
@@ -159,14 +162,23 @@ impl Session {
         self.advance_while(real_seconds, || true)
     }
 
-    /// The same, but it stops after any step once there is no more time to work on the War. What it hasn't
-    /// played by then is dropped, so a War that takes too long for its speed goes slower.
+    /// The same, but it stops after any step once there is no more time to work on the War, or before one that
+    /// has to wait for the other Sectors. What it hasn't played by then is dropped, so a War that takes too long
+    /// for its speed goes slower.
     pub fn advance_while(
         &mut self,
         real_seconds: f64,
         mut has_time: impl FnMut() -> bool,
     ) -> Vec<Alert> {
+        /// How long it waits for the other Sectors before it looks at the time again.
+        const LOOKS_EVERY: Duration = Duration::from_micros(100);
         for _ in 0..self.clock.steps_for(real_seconds) {
+            while !self.front.others_are_ready() {
+                if !has_time() {
+                    return Vec::new();
+                }
+                thread::sleep(LOOKS_EVERY);
+            }
             let mut alerts = self.front.step();
             alerts.retain(|alert| !alert.can_wait());
             let hit_by = self.war().battle().player().wounds.hit_by;
@@ -219,6 +231,9 @@ impl Session {
 mod tests {
     use proptest::prelude::*;
 
+    use std::sync::mpsc;
+    use std::time::Instant;
+
     use super::*;
     use crate::day::DAY;
     use crate::{Rung, Speed};
@@ -250,6 +265,47 @@ mod tests {
         assert!(session.clock.paused());
         assert_eq!(session.war().player_relations().standing, 0);
         assert_eq!(session.advance(0.25), []);
+    }
+
+    proptest! {
+        // A failure takes five seconds, so it isn't made smaller.
+        #![proptest_config(ProptestConfig { cases: 12, max_shrink_iters: 0, ..Default::default() })]
+
+        /// The player sees the game go on while the other Sectors take their time.
+        #[test]
+        fn a_war_short_of_time_never_waits_for_the_other_sectors(
+            seed: u64, sectors in 2..4_usize, looks in 1..50_u32, frames in 1..20_usize,
+        ) {
+            let lands = vec![Land::summa(); sectors];
+            let mut session = Session::new(seed, Post::BranchGeneral);
+            *session.front = Front::of_many(seed, Post::BranchGeneral, &lands, 0);
+            let goes_on = session.front.other_sectors().unwrap().is_held_up();
+            // They go on when the test says so. Whoever waits for them before that gets there only after this long.
+            let (go_on, told) = mpsc::channel::<()>();
+            let holds_up = thread::spawn(move || {
+                let _ = told.recv_timeout(Duration::from_secs(5));
+                drop(goes_on);
+            });
+            let meeting = session.front.other_sectors().unwrap().next_meeting();
+            for _ in 0..frames {
+                session.clock.set_speed(crate::Speed::Fastest);
+                let mut left = looks;
+                session.advance_while(0.25, || {
+                    left = left.saturating_sub(1);
+                    left > 0
+                });
+                prop_assert!(session.sector().steps() < meeting);
+            }
+            // With enough time it gets right up to where they meet, and then past it once they are ready.
+            session.clock.set_speed(crate::Speed::Fastest);
+            let began = Instant::now();
+            session.advance_while(0.25, || began.elapsed() < Duration::from_millis(300));
+            prop_assert_eq!(session.sector().steps(), meeting - 1);
+            drop(go_on);
+            holds_up.join().unwrap();
+            session.advance(0.25);
+            prop_assert!(session.sector().steps() >= meeting);
+        }
     }
 
     proptest! {

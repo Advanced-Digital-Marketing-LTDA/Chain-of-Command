@@ -190,6 +190,12 @@ impl WholeFront {
         there.look().clone()
     }
 
+    /// Whether the player's Sector, which is at this step now, can take another one without having to wait
+    /// for the others.
+    pub(crate) fn is_ready_after(&self, steps: u64) -> bool {
+        steps + 1 < self.next_meeting || self.quarters.iter().flatten().all(|it| it.is_done())
+    }
+
     /// Follows the player's Sector, which has just taken a step. The others are always calculated up to
     /// the next meeting while it is still on its way there. Returns whether the Finns have lost a Strategic
     /// Point anywhere since they last met.
@@ -373,6 +379,23 @@ fn soviets_go_over(sectors: &mut [&mut Sector]) {
             let gone = sectors[from].goes_over(group, to);
             sectors[to].comes_over(from, gone);
         }
+    }
+}
+
+#[cfg(test)]
+impl WholeFront {
+    /// Somebody works on every other Sector until this is dropped.
+    pub(crate) fn is_held_up(&self) -> std::sync::mpsc::Sender<()> {
+        let (goes_on, may_go_on) = std::sync::mpsc::channel();
+        let may_go_on = Arc::new(std::sync::Mutex::new(may_go_on));
+        for quarter in self.quarters.iter().flatten() {
+            drop(quarter.look());
+            let may_go_on = Arc::clone(&may_go_on);
+            quarter.is_worked_on(&self.crew, move |_| {
+                let _ = may_go_on.lock().map(|it| it.recv());
+            });
+        }
+        goes_on
     }
 }
 
