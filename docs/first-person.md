@@ -1,6 +1,6 @@
 # First person
 
-Andrew's decisions of 28 December 2026 for the Squad Leader, and for the Platoon Leader in first person. Step 11 of the [pilot plan](pilot-plan.md) builds them. Terms are in the [glossary](../CONTEXT.md).
+Andrew's decisions of 28 December 2026 for the Squad Leader, and for the Platoon Leader in first person. Step 11 of the [pilot plan](pilot-plan.md) builds them. Terms are in the [glossary](../CONTEXT.md). [First person, closer to a real shooter](first-person-feel.md) has the plan for phase 4.5.
 
 ## What is built
 
