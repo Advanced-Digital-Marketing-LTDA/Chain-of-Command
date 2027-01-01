@@ -5,8 +5,6 @@ extends Control
 
 const TREE := Color(0.44, 0.57, 0.48)
 const REED := Color(0.5, 0.56, 0.42)
-const ROAD := Color(0.55, 0.4, 0.27)
-const RIVER := Color(0.42, 0.63, 0.8)
 const CONTOUR := Color(0.62, 0.45, 0.3)
 const INK := Color(0.12, 0.15, 0.2)
 const HOUSE := Color(0.35, 0.25, 0.2)
@@ -101,9 +99,9 @@ func _draw() -> void:
 		for part: float in [1.0, 0.65, 0.3]:
 			draw_arc(spot(hill.top), hill.reach * part * _scale(), 0.0, TAU, 48, CONTOUR, 1.5, true)
 	for river: PackedVector2Array in _terrain.rivers:
-		draw_polyline(_spots(river), RIVER, maxf(4.0, pixels(RIVER_WIDTH)), true)
+		draw_polyline(_spots(river), MapColors.of("river"), maxf(4.0, pixels(RIVER_WIDTH)), true)
 	for road: PackedVector2Array in _terrain.roads:
-		draw_polyline(_spots(road), ROAD, maxf(3.0, pixels(ROAD_WIDTH)), true)
+		draw_polyline(_spots(road), MapColors.of("road"), maxf(3.0, pixels(ROAD_WIDTH)), true)
 	_draw_houses()
 	if _scale() < SHOWS_TREES:
 		_draw_marks()

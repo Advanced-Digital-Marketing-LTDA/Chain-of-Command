@@ -12,7 +12,7 @@ const USUAL: Dictionary[String, Color] = {
 	"river": Color(0.42, 0.63, 0.8), "trench": Color(0.08, 0.22, 0.5), "border": Color(0.72, 0.16, 0.2),
 }
 const FOR_COLOR_BLIND: Dictionary[String, Color] = {
-	"woods": Color(0.55, 0.66, 0.62), "swamp": Color(0.9, 0.81, 0.45), "village": Color(0.62, 0.42, 0.36),
+	"woods": Color(0.5, 0.62, 0.58), "swamp": Color(0.93, 0.84, 0.42), "village": Color(0.86, 0.68, 0.5),
 	"road": Color(0.3, 0.21, 0.16), "border": Color(0.78, 0.1, 0.45),
 }
 ## Water that is open, that bears men and that bears tanks.
