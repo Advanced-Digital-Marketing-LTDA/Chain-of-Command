@@ -23,7 +23,10 @@ use crate::points::Holders;
 use crate::railways::Railways;
 use crate::supply::Books;
 use crate::war::steps_in;
-use crate::{Automation, General, Land, Roll, Sector, SeededRandom, Side, StrategicPoint, Victory};
+use crate::{
+    ArmyCommand, Automation, General, Land, Roll, Sector, SeededRandom, Side, StrategicPoint,
+    Victory,
+};
 
 /// How often neighbours learn where the others are, and Soviets can go over from one to the other.
 pub(crate) const MEETS_EVERY: u64 = steps_in(60);
@@ -298,6 +301,11 @@ impl WholeFront {
     /// What lies on the desk of the player, while they are the General of the Army.
     pub fn army_desk(&self) -> &ArmyDesk {
         &self.army_desk
+    }
+
+    pub(crate) fn command_army(&mut self, command: ArmyCommand, now: u64) {
+        let rolls: Vec<&Roll> = self.rolls.iter().collect();
+        self.army_desk.command(command, &rolls, now);
     }
 
     /// Who has won the War, and how, once it is over everywhere.

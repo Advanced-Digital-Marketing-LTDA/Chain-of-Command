@@ -908,10 +908,11 @@ impl Front {
 
     /// The player does something as the General of the Army. Nobody else can.
     pub fn command_army(&mut self, command: ArmyCommand) {
+        let now = self.sector.steps();
         if self.seat == Seat::ArmyGeneral
             && let Some(others) = &mut self.others
         {
-            others.army_desk.command(command);
+            others.command_army(command, now);
         }
     }
 

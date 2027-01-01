@@ -80,7 +80,8 @@ pub struct CorpsReport {
 pub struct CorpsTold {
     pub order: ArmyOrder,
     pub written_at: u64,
-    arrives_at: u64,
+    /// Nothing until the Staff has taken it up, within a minute.
+    arrives_at: Option<u64>,
     response: Option<Response>,
     /// When whoever puts it off begins.
     begins_at: Option<u64>,
@@ -129,7 +130,8 @@ pub struct Transfer {
     pub division: usize,
     /// None is the army's reserve.
     pub to: Option<String>,
-    counts_from: u64,
+    /// Nothing until the Staff has taken it up, within a minute.
+    counts_from: Option<u64>,
 }
 
 /// Everything on the desk of the General of the Army. It is empty while the player is someone else.
@@ -141,7 +143,8 @@ pub struct ArmyDesk {
     army: Option<String>,
     careers: BTreeMap<String, Career>,
     generals: BTreeMap<String, CorpsGeneral>,
-    commands: Vec<ArmyCommand>,
+    /// Every corps whose general has to go.
+    removals: BTreeSet<String>,
     transfers: Vec<Transfer>,
     /// Those on their way too, in the order in which they were written.
     reports: Vec<CorpsReport>,
@@ -167,7 +170,7 @@ impl ArmyDesk {
             army: None,
             careers: BTreeMap::new(),
             generals: BTreeMap::new(),
-            commands: Vec::new(),
+            removals: BTreeSet::new(),
             transfers: Vec::new(),
             reports: Vec::new(),
             main_effort: None,
@@ -287,9 +290,38 @@ impl ArmyDesk {
     }
 
     /// The player writes something. The Staff takes it up within a minute.
-    pub(crate) fn command(&mut self, command: ArmyCommand) {
-        if !self.commands.contains(&command) {
-            self.commands.push(command);
+    pub(crate) fn command(&mut self, command: ArmyCommand, rolls: &[&Roll], now: u64) {
+        let all = self.corps(rolls.iter().copied());
+        match command {
+            ArmyCommand::Order(corps, order) if all.contains(corps.as_str()) => {
+                self.known(&corps).told = Some(CorpsTold {
+                    order,
+                    written_at: now,
+                    arrives_at: None,
+                    response: None,
+                    begins_at: None,
+                });
+            }
+            ArmyCommand::Remove(corps) if all.contains(corps.as_str()) => {
+                self.removals.insert(corps);
+            }
+            ArmyCommand::MainEffort(corps)
+                if corps.as_ref().is_none_or(|it| all.contains(it.as_str())) =>
+            {
+                self.main_effort = corps;
+            }
+            ArmyCommand::Give(division, to) if self.can_give(division, to.as_deref(), rolls) => {
+                self.transfers.retain(|it| it.division != division);
+                // Whoever is to stay after all doesn't go anywhere.
+                if rolls[division].corps().map(|it| &it.leads) != to.as_ref() {
+                    self.transfers.push(Transfer {
+                        division,
+                        to,
+                        counts_from: None,
+                    });
+                }
+            }
+            _ => {}
         }
     }
 
@@ -309,7 +341,7 @@ impl ArmyDesk {
             sector.is_under_the_player = false;
         }
         self.army = army;
-        self.commands.clear();
+        self.removals.clear();
         self.transfers.clear();
         self.reports.clear();
         self.news.clear();
@@ -388,10 +420,19 @@ impl ArmyDesk {
         for corps in self.knows_its_generals(sectors) {
             self.gets_a_report(&corps, sectors, desk, Some(Word::TakesOver), now);
         }
-        for command in std::mem::take(&mut self.commands) {
-            self.is_carried_out(command, sectors, high_command, desk, now);
+        for corps in std::mem::take(&mut self.removals) {
+            self.is_removed(&corps, sectors, desk, now);
         }
-        for it in self.transfers.extract_if(.., |it| it.counts_from <= now) {
+        let army = high_command.players_army.as_mut();
+        army.expect("the player commands it")
+            .main_effort
+            .clone_from(&self.main_effort);
+        for it in &mut self.transfers {
+            it.counts_from
+                .get_or_insert_with(|| now + 2 * self.random.pick(STAFF_TAKES));
+        }
+        let counts = |it: &mut Transfer| it.counts_from.is_some_and(|from| from <= now);
+        for it in self.transfers.extract_if(.., counts) {
             high_command.ends_the_exchange_of(it.division);
             is_put_under(it.division, it.to, sectors);
         }
@@ -415,60 +456,19 @@ impl ArmyDesk {
         self.reports_arrive(now);
     }
 
-    fn is_carried_out(
-        &mut self,
-        command: ArmyCommand,
-        sectors: &mut [&mut Sector],
-        high_command: &mut HighCommand,
-        desk: &Desk,
-        now: u64,
-    ) {
-        let all = self.every_corps(sectors);
-        match command {
-            ArmyCommand::Order(corps, order) if all.contains(&corps) => {
-                let first = self.divisions_of(&corps, sectors)[0];
-                let arrives_at = now + self.takes(sectors[first].roll.above[0].skill);
-                self.known(&corps).told = Some(CorpsTold {
-                    order,
-                    written_at: now,
-                    arrives_at,
-                    response: None,
-                    begins_at: None,
-                });
-            }
-            ArmyCommand::Remove(corps) if all.contains(&corps) => {
-                let is_guilty = self.known(&corps).has_offended;
-                someone_else_leads(&corps, sectors);
-                for it in self.generals.values_mut() {
-                    it.regard
-                        .hears_of_a_punishment(Punishment::Removal, is_guilty);
-                }
-                self.knows_its_generals(sectors);
-                self.gets_a_report(&corps, sectors, desk, Some(Word::TakesOver), now);
-            }
-            ArmyCommand::MainEffort(corps) if corps.as_ref().is_none_or(|it| all.contains(it)) => {
-                self.main_effort.clone_from(&corps);
-                let army = high_command.players_army.as_mut();
-                army.expect("the player commands it").main_effort = corps;
-            }
-            ArmyCommand::Give(division, to) => {
-                let rolls: Vec<&Roll> = sectors.iter().map(|it| &it.roll).collect();
-                if !self.can_give(division, to.as_deref(), &rolls) {
-                    return;
-                }
-                self.transfers.retain(|it| it.division != division);
-                // Whoever is to stay after all doesn't go anywhere.
-                if rolls[division].corps().map(|it| &it.leads) != to.as_ref() {
-                    let counts_from = now + 2 * self.random.pick(STAFF_TAKES);
-                    self.transfers.push(Transfer {
-                        division,
-                        to,
-                        counts_from,
-                    });
-                }
-            }
-            ArmyCommand::Order(..) | ArmyCommand::Remove(_) | ArmyCommand::MainEffort(_) => {}
+    /// Someone else gets the corps, and every other Corps General hears of it.
+    fn is_removed(&mut self, corps: &str, sectors: &mut [&mut Sector], desk: &Desk, now: u64) {
+        if self.divisions_of(corps, sectors).is_empty() {
+            return;
         }
+        let is_guilty = self.known(corps).has_offended;
+        someone_else_leads(corps, sectors);
+        for it in self.generals.values_mut() {
+            it.regard
+                .hears_of_a_punishment(Punishment::Removal, is_guilty);
+        }
+        self.knows_its_generals(sectors);
+        self.gets_a_report(corps, sectors, desk, Some(Word::TakesOver), now);
     }
 
     fn takes(&mut self, skill: Mastery) -> u64 {
@@ -487,9 +487,14 @@ impl ArmyDesk {
         let Some(mut told) = self.known(corps).told else {
             return;
         };
+        if told.arrives_at.is_none() {
+            let first = self.divisions_of(corps, sectors)[0];
+            told.arrives_at = Some(now + self.takes(sectors[first].roll.above[0].skill));
+            self.known(corps).told = Some(told);
+        }
         let goal = told.order.goal();
         match (told.response, told.begins_at) {
-            (None, _) if told.arrives_at <= now => {
+            (None, _) if told.arrives_at <= Some(now) => {
                 let response = self.is_answered(corps, told.order, sectors);
                 told.response = Some(response);
                 let word = match response {
@@ -840,6 +845,11 @@ mod tests {
             self.sectors.iter().map(|it| &it.roll).collect()
         }
 
+        fn writes(&mut self, command: ArmyCommand) {
+            let rolls: Vec<&Roll> = self.sectors.iter().map(|it| &it.roll).collect();
+            self.desk.command(command, &rolls, self.now);
+        }
+
         fn every_corps(&self) -> Vec<String> {
             let all = self.desk.corps(self.rolls().into_iter());
             all.into_iter().map(str::to_owned).collect()
@@ -980,7 +990,7 @@ mod tests {
             it.known(&corps).regard = regard;
             let place = place.map(|place| it.any_place(place));
             let order = place.map_or(ArmyOrder::Hold(line), ArmyOrder::Attack);
-            it.desk.command(ArmyCommand::Order(corps.clone(), order));
+            it.writes(ArmyCommand::Order(corps.clone(), order));
             it.passes(1);
             let response = it.known(&corps).told.unwrap().response.expect("the Order has arrived");
             let does_it = |it: &Headquarters| -> Vec<(usize, Goal)> {
@@ -1121,7 +1131,7 @@ mod tests {
                 let can = it.desk.can_give(division, to.as_deref(), &it.rolls());
                 let is_leaving = it.desk.transfers().iter().any(|it| it.division == division);
                 prop_assert!(!can || is_leaving || before != to, "nobody goes where they are");
-                it.desk.command(ArmyCommand::Give(division, to.clone()));
+                it.writes(ArmyCommand::Give(division, to.clone()));
                 it.meets(None);
                 it.passes(waits);
                 prop_assert_eq!(it.every_corps(), all.clone());
@@ -1259,7 +1269,7 @@ mod tests {
             for _ in 0..times {
                 it.known(&corps).has_offended = is_guilty;
                 let before = it.desk.generals.clone();
-                it.desk.command(ArmyCommand::Remove(corps.clone()));
+                it.writes(ArmyCommand::Remove(corps.clone()));
                 it.meets(None);
                 let new = it.known(&corps).clone();
                 prop_assert!(!names.contains(&new.name) && !new.has_offended);
@@ -1315,9 +1325,10 @@ mod tests {
             let mut it = Headquarters::new(seed);
             for choice in choices {
                 let corps = choice.map(|which| it.some(which));
-                it.desk.command(ArmyCommand::MainEffort(corps.clone()));
+                it.writes(ArmyCommand::MainEffort(corps.clone()));
                 it.meets(None);
-                it.desk.command(ArmyCommand::MainEffort(Some("no corps".into())));
+                it.writes(ArmyCommand::MainEffort(Some("no corps".into())));
+                prop_assert_eq!(it.desk.main_effort(), corps.as_deref());
                 it.meets(None);
                 prop_assert_eq!(it.desk.main_effort(), corps.as_deref());
                 let army = it.high_command.players_army.as_ref().unwrap();
