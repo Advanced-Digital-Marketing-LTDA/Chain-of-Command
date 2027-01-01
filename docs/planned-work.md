@@ -1,60 +1,112 @@
 # Planned work
 
-Everything planned for the game that isn't finished, in one place. Each line links to the page with its rules. The [pilot plan](pilot-plan.md) has the steps of the pilot. Terms are in the [glossary](../CONTEXT.md).
+Everything planned for the game that isn't finished, in one place. Each line links to the page with its rules, if it has one, and names its task on the It's a Plan board. Everything new goes into both. Terms are in the [glossary](../CONTEXT.md).
 
-## The rest of the pilot
+## The pilot
 
-| Step | What is left |
+| What is left | Task |
 | --- | --- |
-| [14. Look and sound](pilot-plan.md#14-look-and-sound) | Checking the frame rate on Andrew's machine |
-| [15. Playtest](pilot-plan.md#15-playtest) | All of it |
+| [Step 15, the playtest](pilot-plan.md#15-playtest) | COC-12 |
+| "Branch General" becomes "Division General" in the game's texts | COC-62 |
+| "Chain of Command" becomes "Absolute Command" in the game's title and file names | COC-75 |
 
-The game's texts also change from "Branch General" to "Division General", and its title and file names from "Chain of Command" to "Absolute Command".
+## Phase 2: the full Winter War
 
-## After the pilot
+In the steps of [The full Winter War](winter-war-plan.md). Steps 2 to 5 are finished.
 
-[The command levels](command-levels.md#when-each-level-comes) has the phases.
+**Built, and waiting for Andrew to play them**
 
-**Phase 2**, in the steps of [The full Winter War](winter-war-plan.md)
+| What | Task |
+| --- | --- |
+| [Step 1:](sectors.md) 61 battles at once at the highest speed | COC-86 |
+| Step 6: [the long war](long-war.md) and [winning it](winning.md) | COC-17, COC-102, COC-103 |
 
-- **Soldier:** a first-person shooter as any Finnish soldier the player picks, with [tactics by skill](pilot-plan.md#later-tactics-by-skill-on-the-ground) for the AI ones.
-- **Corps General, Army General and Supreme Commander,** each with [its own view](command-levels.md#what-each-level-sees) of the map and its units.
-- **[Automation](command-levels.md#automation):** anyone can be automatic or manual, with everyone below them.
-- **[The whole front](whole-front.md):** the Isthmus first, with the numbers and arrival dates of the real war.
-- **Air force, anti-aircraft guns, weather and daylight:** [The whole front](whole-front.md#aircraft) has the rules.
-- **Aerial reconnaissance** for the generals.
-- **Logistics beyond trucks:** [trains, railheads, repair crews and raids](logistics.md).
-- **Real generals:** everyone from the Supreme Commander down to the Division Generals is a [real person](command-levels.md#real-people).
+**In [pull request 116](https://github.com/Advanced-Digital-Marketing-LTDA/Chain-of-Command/pull/116)**
 
-**Phase 3**
+| What | Task |
+| --- | --- |
+| [Step 7:](whole-front.md#weather) weather, daylight and ice | COC-64 |
+| [Step 8:](winter-war-plan.md#8-trains-railheads-and-raids) trains, railheads, repair crews and raids | COC-53, COC-55 |
+| [Step 9:](winter-war-plan.md#9-corps-general-and-army-general) the Corps General | COC-51 |
+| [Step 10:](whole-front.md#aircraft) Air Missions, aerial reconnaissance and anti-aircraft guns | COC-63, COC-39, COC-71 |
 
-- **Commanders of regiments, battalions and companies** who are simulated one by one, in place of the unseen Staff.
+**To be built**
 
-**Phase 4**
+| What | Task |
+| --- | --- |
+| [Step 8:](logistics.md#moving-it) horse sleds, which cross snow and frozen lakes | COC-107 |
+| [Step 9:](winter-war-plan.md#9-corps-general-and-army-general) the Army General, who splits the front between corps and picks the main effort | COC-50 |
+| [Step 9:](logistics.md#what-each-level-decides) Army and Corps Generals choose supply routes and depots | COC-108 |
+| [Step 11:](winter-war-plan.md#11-the-rest-of-the-border-and-the-way-to-helsinki) Ladoga Karelia, the north, and southern Finland as far as Helsinki | COC-89 |
+| [Step 12:](winter-war-plan.md#12-supreme-commander) the Supreme Commander, who splits men, Supply and aircraft, decides on big retreats, and can be [automatic or manual](command-levels.md#automation) | COC-20 |
+| [Step 13:](winter-war-plan.md#13-balance-and-playtest) balance over whole Wars, and a playtest | COC-90 |
+| [Between divisions:](sectors.md) guns hit units of other Sectors, and the player sees the neighbour's units in 3D | COC-109 |
 
-- **[Leader](leader.md):** production, imports, diplomacy, peace talks and public support. Men and equipment can run out. [Trade and production can be automated](leader.md#automation), war and peace never.
+## Phase 3: the commanders in between
 
-**After phase 4, once all eight command levels work**
+| What | Task |
+| --- | --- |
+| [Commanders of regiments, battalions and companies](command-levels.md#the-commanders-in-between) as people of their own, in place of the unseen Staff | COC-27 |
 
-- **[Better graphics and battle effects](pilot-plan.md#later-better-graphics-and-battle-effects):** land, light, vehicles and smoke at the level of War Thunder and men at the level of Easy Red 2, plus explosions, muzzle flashes, tracers and flare-lit nights, always at 60 frames per second or more and made with free tools. [Graphics that run on modest computers](graphics.md) has the steps.
-- **[A more detailed map](pilot-plan.md#later-a-more-detailed-map):** real villages, farms, roads, woods and trench systems in place of small houses dotted around a trench.
-- **[A command wheel for the squad](pilot-plan.md#later-a-command-wheel-for-the-squad):** one key opens a wheel with categories and the options inside them, in place of a long list of keys.
+## Phase 4: the country
 
-**Phase 5**
+| What | Task |
+| --- | --- |
+| [The Leader:](leader.md) diplomacy, peace talks, mobilization, commanders, public support and losing power | COC-21 |
+| [The economy:](leader.md#the-economy) every drafted man is one worker less, and men and equipment can run out | COC-23 |
+| [Production and imports](logistics.md#where-supply-comes-from) fill the national depots | COC-54 |
+| [Automation](leader.md#automation) of trade and production, never of war and peace | COC-94 |
+| [Endings:](leader.md#how-a-war-ends) a War can end early or run long, and is judged for the country and for the player's Post | COC-22 |
+| [Medical supplies, weapons](logistics.md#the-goods) and [the way back for the wounded](logistics.md#moving-it) | COC-110 |
 
-- **[Being seen and heard](phase-5.md#being-seen-and-heard):** cover, stance, movement, sound, weather, sun, moon and stars decide whether the AI notices a man.
-- **[Special missions](phase-5.md#special-missions):** commanders send small teams behind the lines, as each side really did.
-- **[Air command](phase-5.md#air-command):** strategic targets for the Supreme Commander, and tactical ones for the generals below.
-- **[Consequences on all eight levels](phase-5.md#consequences-on-all-eight-levels):** one system of Modifiers carries every success and loss up and down the chain of command.
-- **[Requesting defenses](phase-5.md#requesting-defenses):** every commander from the Supreme Commander down to the Squad Leader can ask for trenches, wire, bunkers and gun positions, which take a realistic time to build.
-- **[Captured supplies](phase-5.md#captured-supplies):** whoever overruns a depot, strong point, town or convoy takes what is really left there.
-- **[Motti and the war's other tactics](phase-5.md#motti-and-the-wars-other-tactics):** columns stuck on forest roads are blocked, cut into pieces, starved and finished one by one.
-- **Germany's invasion of the Soviet Union in 1941:** several fronts, and an economy in which single factories are built.
-- **After that,** all of Europe, then Asia and the rest of the world.
-- **A playable air force and the navy,** where a Theater needs them.
+## After phase 4: graphics, map and controls
 
-**No date**
+| What | Task |
+| --- | --- |
+| [Better graphics and battle effects:](pilot-plan.md#later-better-graphics-and-battle-effects) land, light, vehicles and smoke at the level of War Thunder and men at the level of Easy Red 2, at 60 frames per second or more, with free tools. [Graphics that run on modest computers](graphics.md) has the steps. | COC-80 |
+| [A more detailed map:](pilot-plan.md#later-a-more-detailed-map) real villages, farms, roads, woods and trench systems | COC-104 |
+| [A command wheel for the squad](pilot-plan.md#later-a-command-wheel-for-the-squad) in place of a long list of keys | COC-106 |
 
-- **The name:** Andrew chose Absolute Command on 28 December 2026. Steam and the trademark registers still have to be checked before release.
-- **Release:** Andrew handles it.
-- **Multiplayer** waits until Andrew brings it up again.
+## Phase 5: new ways to fight, and larger Wars
+
+| What | Task |
+| --- | --- |
+| [Being seen and heard:](phase-5.md#being-seen-and-heard) cover, stance, movement, sound, weather, sun, moon and stars decide whether the AI notices a man | COC-81 |
+| [Consequences on all eight levels:](phase-5.md#consequences-on-all-eight-levels) one system of Modifiers carries every success and loss up and down the chain of command | COC-82 |
+| [Special missions](phase-5.md#special-missions) behind the lines, as each side really did them | COC-83 |
+| [Air command:](phase-5.md#air-command) strategic targets for the Supreme Commander, and tactical ones for the generals below | COC-84 |
+| [Engineers who repair bunkers](phase-5.md#engineers-who-repair-bunkers), and can be seen at work | COC-85 |
+| [Requesting defenses:](phase-5.md#requesting-defenses) trenches, wire, bunkers and gun positions, in a realistic building time | COC-105 |
+| [Captured supplies:](phase-5.md#captured-supplies) whoever overruns a place or convoy takes what is really left there | COC-91 |
+| [Motti and the war's other tactics](phase-5.md#motti-and-the-wars-other-tactics) against columns stuck on forest roads | COC-92 |
+| Germany's invasion of the Soviet Union in 1941: several fronts, an economy in which single factories are built, and [diplomacy that can delay or prevent a war](leader.md#when-it-starts) | COC-30 |
+| A [playable air force](command-levels.md#air-force-and-navy) general, who decides which Air Missions are flown | COC-26 |
+| All of Europe, then Asia and the rest of the world | COC-73 |
+| A playable navy, where a Theater needs it | COC-31 |
+
+## Tests and tools
+
+| What | Task |
+| --- | --- |
+| The rest of the tests are rewritten to check core mechanics | COC-95 |
+| [Each system is switched off in turn](causes.md#still-to-come) to prove what it does | COC-112 |
+| test-lock, which stops tests from being loosened, is installed after the rewrite | COC-114 |
+
+## Before the game is sold
+
+Andrew handles the release.
+
+| What | Task |
+| --- | --- |
+| Check Steam and the trademark registers for the name Absolute Command | COC-32 |
+| [Permission for the Finnish maps](winter-war-plan.md#what-andrew-still-has-to-decide) that the ground is drawn from | COC-113 |
+| Release on Steam for Windows and Linux | COC-33 |
+
+## No date
+
+| What | Task |
+| --- | --- |
+| [A switch](winter-war-plan.md#6-the-war-on-the-isthmus) between the real dates of generals, units and new men, and a free War | COC-111 |
+| Multiplayer, which waits until Andrew brings it up again | COC-28, COC-29 |
+
+A playable Soviet side of the Winter War isn't planned.
