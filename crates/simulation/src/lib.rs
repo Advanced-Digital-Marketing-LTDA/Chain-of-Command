@@ -24,6 +24,8 @@ mod day;
 mod deserters;
 mod directives;
 mod dispatches;
+#[cfg(test)]
+mod drawn;
 mod elsewhere;
 mod expected;
 mod fieldworks;

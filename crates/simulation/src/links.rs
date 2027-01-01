@@ -260,6 +260,7 @@ mod tests {
 
     use super::*;
     use crate::battle::EDGE;
+    use crate::drawn::is_about;
 
     const FEW: u64 = 1_000_000;
 
@@ -285,13 +286,6 @@ mod tests {
             (0..repairs).for_each(|_| craft.repairs_something());
             craft
         })
-    }
-
-    /// Whether so many of all of them are about this share, further off than chance would ever have it.
-    fn is_about(many: usize, all: usize, share: f32) -> bool {
-        let (all, share) = (all as f32, share.clamp(0.0, 1.0));
-        let by_chance = 6.0 * (all * share * (1.0 - share)).sqrt();
-        (many as f32 - all * share).abs() <= by_chance + 1.0
     }
 
     proptest! {
