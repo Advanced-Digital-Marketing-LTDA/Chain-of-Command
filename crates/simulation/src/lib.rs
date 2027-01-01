@@ -139,8 +139,7 @@ pub use general::General;
 pub use ground::{Bunker, Cover, Works};
 pub use high_command::Effort;
 pub use isthmus::{
-    AirfieldSign, Extent, Far, Inks, Isthmus, Kind, Name, Paint, Piece, REGIONS, Sheet, Stands,
-    Surface, Walk,
+    Extent, Far, Inks, Isthmus, Kind, Name, Paint, Piece, REGIONS, Sheet, Stands, Surface, Walk,
 };
 pub use jobs::Trade;
 pub use links::{Carrier, Location, RadioHelp, wire};

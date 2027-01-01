@@ -309,7 +309,7 @@ func _check_the_reports() -> void:
 func _any_report() -> Dictionary:
 	var numbers := range(2, 99)
 	numbers.shuffle()
-	var toll := func() -> Dictionary: return {"men": numbers.pop_back(), "trucks": numbers.pop_back(), "goods": float(numbers.pop_back()), "cuts": numbers.pop_back()}
+	var toll := func() -> Dictionary: return {"men": numbers.pop_back(), "trucks": numbers.pop_back(), "goods": float(numbers.pop_back()), "cuts": numbers.pop_back(), "aircraft": numbers.pop_back(), "craters": numbers.pop_back()}
 	var told := {"finns": toll.call(), "soviets": toll.call(), "burns": randf() < 0.5, "places": numbers.pop_back(), "men": numbers.pop_back(), "tanks": numbers.pop_back(), "has_fought": true, "shot_down": numbers.pop_back()}
 	var sent: int = randi_range(1, 4)
 	return {"mission": WarText.AIR_MISSIONS.keys().pick_random(), "sent": sent, "came_back": randi_range(0, sent), "told": told}

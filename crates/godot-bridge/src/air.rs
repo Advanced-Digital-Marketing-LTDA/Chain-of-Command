@@ -261,14 +261,22 @@ impl WarSession {
         here.collect()
     }
 
-    /// The Finnish anti-aircraft guns around: where they stand, how large they are in millimetres, and how many.
+    /// The Finnish anti-aircraft guns of the division and of every airfield: where they stand, how large they are in millimetres, and how many.
     #[func]
     fn anti_aircraft_guns(&self) -> Array<VarDictionary> {
         let guns = self.session.sector().anti_aircraft_guns();
         let describe = |(at, mm, guns): (simulation::Place, u32, usize)| {
             vdict! { "at" => vector(at), "mm" => mm, "guns" => count(guns) }
         };
-        guns.map(describe).collect()
+        let now = self.session.sector().steps();
+        let others = self.session.front().other_sectors().into_iter();
+        let fields = others.flat_map(|it| it.airfields());
+        let fields = fields.filter(|it| it.side() == Side::Finns);
+        let at_airfields = fields.flat_map(|field| {
+            let there = field.guns().filter(|(_, _, from)| *from <= now);
+            there.map(|(mm, guns, _)| (field.place(), mm, guns))
+        });
+        guns.chain(at_airfields).map(describe).collect()
     }
 
     /// The aircraft of one side within so many metres of a drawn x and z, as the buffer of a MultiMesh, either

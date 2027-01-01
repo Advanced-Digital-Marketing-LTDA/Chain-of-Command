@@ -119,6 +119,12 @@ impl Airfield {
         all.map(new).collect()
     }
 
+    /// What every airfield is called, where it is and whose it is, in the same order.
+    pub fn on_the_map() -> impl Iterator<Item = (&'static str, Place, Side)> {
+        let all = records().airfields.iter();
+        all.map(|it| (it.name.as_str(), it.at, it.side))
+    }
+
     fn record(&self) -> &'static Record {
         &records().airfields[self.number]
     }
@@ -383,6 +389,16 @@ mod tests {
     }
 
     proptest! {
+        /// Every airfield of both sides has guns from the first day on that reach whatever bombs it.
+        #[test]
+        fn no_airfield_is_ever_without_guns(now in 0..110 * DAY) {
+            for airfield in Airfield::all() {
+                let bombers = a_flight(airfield.side().other(), AirMission::Strike, airfield.at());
+                let mut guns = airfield.flak.iter().filter(|it| it.is_there(now) && it.guns > 0);
+                prop_assert!(guns.any(|it| it.gun().reach > bombers.height()), "{}", airfield.name());
+            }
+        }
+
         /// Every airfield fires at every flight of the enemy that comes within reach, and at nothing else.
         #[test]
         fn guns_fire_at_enemies_within_reach(
