@@ -819,34 +819,43 @@ impl AirForce {
         let Some(another) = open.iter().copied().min_by_key(|it| left(self, *it)) else {
             return;
         };
-        for (division, corps) in before.iter().enumerate() {
+        let heir = |division: usize| {
+            let corps = before.get(division)?.as_ref()?;
             let is_open = open.contains(&division);
-            if corps.is_none() || is_open && self.corps[division] == *corps {
-                continue;
+            if is_open && self.corps[division].as_ref() == Some(corps) {
+                return None;
             }
-            let ally = open.iter().find(|it| self.corps[**it] == *corps);
-            let heir = match ally {
-                Some(ally) => *ally,
-                None if is_open => continue,
-                None => another,
-            };
-            let its = self.flights.iter_mut();
-            for flight in its.filter(|it| it.division == Some(division)) {
+            let mut allies = open.iter().copied();
+            let ally = allies.find(|it| self.corps[*it].as_ref() == Some(corps));
+            ally.or((!is_open).then_some(another))
+        };
+        // Divisions can change places with each other, so all of them go at once.
+        let heirs: Vec<Option<usize>> = (0..self.corps.len()).map(heir).collect();
+        for flight in &mut self.flights {
+            if let Some(heir) = flight.division.and_then(|it| heirs[it]) {
                 flight.division = Some(heir);
             }
-            for mission in AirMission::ALL {
-                let kind = mission as usize;
-                let goes_along = if is_open {
-                    let stay = self.allies(heir).map(|it| self.squadrons[it][kind].left);
-                    let all = stay.sum::<usize>() + self.squadrons[division][kind].left;
-                    all.saturating_sub(self.in_the_air(heir, mission))
+        }
+        for mission in AirMission::ALL {
+            let kind = mission as usize;
+            let had: Vec<usize> = self.squadrons.iter().map(|it| it[kind].left).collect();
+            // What a corps has for sure, whoever else comes to it.
+            let mut stay = had.clone();
+            for (division, _) in heirs.iter().enumerate().filter(|(_, it)| it.is_some()) {
+                stay[division] = 0;
+            }
+            for (division, heir) in heirs.iter().enumerate() {
+                let Some(heir) = *heir else { continue };
+                let goes_along = if open.contains(&division) {
+                    let there: usize = self.allies(heir).map(|it| stay[it]).sum();
+                    (there + had[division]).saturating_sub(self.in_the_air(heir, mission))
                 } else {
                     0
                 };
-                let had = &mut self.squadrons[division][kind].left;
-                let stays = had.saturating_sub(goes_along);
-                *had -= stays;
+                let stays = had[division].saturating_sub(goes_along);
+                self.squadrons[division][kind].left -= stays;
                 self.squadrons[heir][kind].left += stays;
+                stay[heir] += stays;
             }
         }
     }
@@ -1614,6 +1623,43 @@ mod tests {
                     let known: usize = fleets(&force, &sectors, now).values().map(|it| it.in_the_air).sum();
                     prop_assert_eq!(known, flying);
                 }
+            }
+        }
+
+        /// However many divisions change places at once, a flight stays with the corps that sent it, which still has
+        /// those aircraft. None appears or is gone.
+        #[test]
+        fn a_corps_keeps_its_flights_when_divisions_change_places(
+            seed: u64, asks in prop::collection::vec((0..6_usize, a_mission(), a_place()), 1..12),
+            from in prop::collection::vec(0..6_usize, 6),
+        ) {
+            let (mut sectors, mut force) = (front(seed, false), AirForce::new(seed));
+            let now = 11 * HOUR;
+            for (division, mission, at) in asks {
+                is_asked(&mut sectors[division], mission, at, 100, now);
+            }
+            meets(&mut force, now, &mut sectors);
+            let sent_by = |force: &AirForce| -> BTreeMap<u32, String> {
+                let ours = force.flights.iter().filter_map(|it| Some((it.id, force.corps[it.division?].clone()?)));
+                ours.collect()
+            };
+            let all = |force: &AirForce| AirMission::ALL.map(|mission| {
+                force.squadrons.iter().map(|it| it[mission as usize].left).sum::<usize>()
+            });
+            let (before, had) = (sent_by(&force), all(&force));
+            let above: Vec<_> = from.iter().map(|it| sectors[*it].roll.above.clone()).collect();
+            for (sector, above) in sectors.iter_mut().zip(above) {
+                sector.roll.above = above;
+            }
+            meets(&mut force, now + MEETS_EVERY, &mut sectors);
+            let after = sent_by(&force);
+            for (id, corps) in before {
+                let is_still_there = force.corps.iter().flatten().any(|it| *it == corps);
+                prop_assert!(!is_still_there || after[&id] == corps);
+            }
+            prop_assert_eq!(all(&force), had);
+            for fleet in fleets(&force, &sectors, now).values() {
+                prop_assert!(fleet.in_the_air <= fleet.left, "{fleet:?}");
             }
         }
 
