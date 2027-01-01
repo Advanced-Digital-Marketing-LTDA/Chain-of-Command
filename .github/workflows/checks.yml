@@ -89,8 +89,7 @@ jobs:
       matrix:
         group:
           - --workspace --lib
-          - --package simulation --test front
-          - --package simulation --test expected
+          - --package simulation --test front --test expected
           - --package simulation --test sector --test soviet_commander
           - --package simulation --test relations --test tanks --test trace
           - --package simulation --test links --test reports --test unit_battle --test battle
