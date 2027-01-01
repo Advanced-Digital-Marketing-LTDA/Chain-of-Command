@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::air::CUTS_WITHIN;
 use crate::convoys::weight;
 use crate::day::{DAY, HOUR};
+use crate::gun_positions::{LONG_GUNS_REACH, reaches};
 use crate::isthmus::Isthmus;
 use crate::points::Side;
 use crate::sector::{Mission, Sector};
@@ -78,9 +79,8 @@ const IS_BLOWN_UP: f32 = 0.1;
 const IS_SHELLED: f32 = 0.2;
 /// Those who go back blow up the track this far from the station that they leave.
 const BLOWN_UP_FROM: f32 = 600.0;
-/// The long Soviet guns reach this far behind the front, in metres. How often they fire at a railway there, how many
-/// shells they use, and how often that cuts it.
-const LONG_GUNS_REACH: f32 = 15_000.0;
+/// How often the long Soviet guns fire at a railway behind the front, how many shells they use, and how often that
+/// cuts it.
 const FIRE_AGAIN_AFTER: f32 = 16.0 * 60.0;
 const SHELLS_AT_A_TRACK: u64 = 100;
 const LONG_GUNS_HIT: f32 = 0.5;
@@ -664,9 +664,7 @@ impl Railways {
     /// The long guns of the Soviets fire at a track of the Finns that they reach, if they have the shells.
     fn long_guns_fire(&mut self, sector: &mut Sector) {
         const APART: f32 = 500.0;
-        let Some(from) = sector.army.middle() else {
-            return;
-        };
+        let guns = sector.soviet_gun_positions();
         let tracks = Network::get().sections.iter().enumerate();
         let tracks = tracks.filter(|(_, it)| !it.is_road);
         let all = tracks.flat_map(|(number, section)| {
@@ -675,7 +673,7 @@ impl Railways {
         });
         let is_near = |(section, metres): &(usize, f32)| {
             let at = point_on(&Network::get().sections[*section].way, *metres);
-            at.distance(from) <= LONG_GUNS_REACH && sector.land.is_behind_the_line(at)
+            reaches(&guns, LONG_GUNS_REACH, at) && sector.land.is_behind_the_line(at)
         };
         let targets: Vec<(usize, f32)> = all
             .filter(|on| self.holder_on(*on) == Side::Finns)

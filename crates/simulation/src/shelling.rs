@@ -125,6 +125,11 @@ impl Shelling {
         self.craters.push(Crater::new(now, spot, random));
     }
 
+    /// Whether the first shell of a barrage falls on this step, unless the guns can't reach.
+    pub fn begins_at(&self, now: u64) -> bool {
+        !self.underway() && now >= self.next_shell_at
+    }
+
     /// The craters stay where they are, measured from another piece of ground.
     pub fn is_measured_from(&mut self, from: &Site, to: &Site) {
         for crater in &mut self.craters {

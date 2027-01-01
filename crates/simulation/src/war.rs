@@ -491,6 +491,17 @@ impl War {
         self.battle.will_meet(self.steps + 1, soviets, there);
     }
 
+    /// Whether a barrage that isn't for an attack begins on the next step.
+    pub(crate) fn is_about_to_be_shelled(&self) -> bool {
+        self.shelling.begins_at(self.steps + 1)
+    }
+
+    /// The Soviet guns are too far away for the barrage that would begin now.
+    pub(crate) fn is_out_of_their_reach(&mut self) {
+        self.shelling
+            .is_lost_from_sight(self.steps + 1, &mut self.random);
+    }
+
     /// A shell of the Finnish guns lands here on the next step.
     pub(crate) fn our_shell_lands(&mut self, spot: Spot) {
         self.our_shell = Some(spot);

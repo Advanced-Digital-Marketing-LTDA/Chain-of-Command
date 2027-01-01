@@ -43,8 +43,8 @@ const PROMPTS: Dictionary[String, String] = {
 	"attack": "Choose where the %s should attack. Click, or use the arrow keys and Enter. Esc cancels.",
 	"withdraw_to": "Choose where the %s should withdraw to. Click, or use the arrow keys and Enter. Esc cancels.",
 	"patrol": "Choose where ten men of the %s should look for the enemy. Click, or use the arrow keys and Enter. Esc cancels.",
-	GUNS: "Choose where the guns should fire. They hit anyone who is there. Click, or use the arrow keys and Enter. Esc cancels.",
-	FORT: "Choose where the coastal fort should fire. It hits anyone who is there. Click, or use the arrow keys and Enter. Esc cancels.",
+	GUNS: "Choose where the guns should fire, inside one of the circles. They hit anyone who is there. Click, or use the arrow keys and Enter. Esc cancels.",
+	FORT: "Choose where the coastal fort should fire, inside its circle. It hits anyone who is there. Click, or use the arrow keys and Enter. Esc cancels.",
 	BURN: "Choose the houses that your men should burn. The nearest platoon lights them if it is within 800 m. Click, or use the arrow keys and Enter. Esc cancels.",
 	BUNKER: "Choose the trench where a concrete bunker should be built. It takes 146 days without a fight there. Click, or use the arrow keys and Enter. Esc cancels.",
 	MEND: "Choose the cut in a railway or road that the repair crews should mend first. Click, or use the arrow keys and Enter. Esc cancels.",
@@ -54,6 +54,7 @@ const PROMPTS: Dictionary[String, String] = {
 }
 ## Why nothing can be done at the place that was picked.
 const NOT_THERE: Dictionary[String, String] = {
+	GUNS: "That is too far for our guns. Choose a place inside one of the circles.",
 	FORT: "No fort can fire there now. It has to be within reach, held by the Finns, and done with its last mission.",
 	BUNKER: "Bunkers are built in the trenches of the map, where one is missing. Choose a place closer to one.",
 	MEND: "Nothing that we hold is cut there. Choose a place closer to one of the crosses.",
@@ -853,12 +854,13 @@ func _show_choices() -> void:
 func _show_guns(guns: Dictionary) -> void:
 	var button := _place_buttons[GUNS]
 	button.text = "Guns, %d shells" % guns.shells
-	button.disabled = guns.shells < guns.shells_a_mission
+	button.disabled = guns.shells < guns.shells_a_mission or guns.positions.is_empty()
 	if button.disabled and _picking == GUNS:
 		pick_a_place_for("")
 	for task in _place_buttons:
 		_place_buttons[task].set_pressed_no_signal(task == _picking)
 	_desk.show_prompt(_picking != "")
+	_map.aims_with = _picking
 	if _picking:
 		var prompt := PROMPTS[_picking]
 		_prompt.text = prompt if _picking in FOR_THE_DIVISION else prompt % _name_of_the_chosen()
@@ -893,6 +895,7 @@ func _latest_orders(orders: Array[Dictionary]) -> String:
 func _pick(place: Vector2i) -> void:
 	match _picking:
 		GUNS:
+			_is_not_there = not _war.guns_reach(place)
 			_war.shell(place)
 		FORT:
 			_is_not_there = not _war.a_fort_can_fire_at(place)

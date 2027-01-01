@@ -3,7 +3,7 @@
 use godot::prelude::*;
 use simulation::{
     BATTALION, CALLED_OFF_AFTER, Claim, Dug, Feature, Fieldworks, Fort, Mission, Order, Point,
-    SectorCommand, Side, StrategicPoint, Strength, Task, Temperament, Unit, Victory,
+    Sector, SectorCommand, Side, StrategicPoint, Strength, Task, Temperament, Unit, Victory,
 };
 
 use crate::map::{place, vector};
@@ -239,6 +239,12 @@ impl WarSession {
         self.session.command_sector(SectorCommand::Shell(place(at)));
     }
 
+    /// Whether the division's guns reach this place from where they stand now.
+    #[func]
+    fn guns_reach(&self, at: Vector2i) -> bool {
+        self.session.sector().guns_reach(place(at))
+    }
+
     /// Asks the coastal fort with the biggest guns that can fire at this place to do so.
     #[func]
     fn ask_a_fort(&mut self, at: Vector2i) {
@@ -332,8 +338,8 @@ impl WarSession {
         }
     }
 
-    /// The shells that are left today, how many each mission takes, and the missions that are still
-    /// to be fired.
+    /// The shells that are left today, how many each mission takes, how far from the middle they land, the missions
+    /// that are still to be fired, where the guns can fire from now, and how far they reach from there.
     #[func]
     fn guns(&self) -> VarDictionary {
         let sector = self.session.sector();
@@ -344,11 +350,15 @@ impl WarSession {
             }
         };
         let missions = sector.guns().missions().iter().map(describe);
+        let positions = sector.gun_positions().into_iter();
+        let positions = positions.map(|at| vector(at.into()));
         vdict! {
             "shells" => count(sector.guns().shells()),
             "shells_a_mission" => count(Mission::SHELLS),
             "reach" => Mission::REACH,
             "missions" => &missions.collect::<Array<_>>(),
+            "positions" => &positions.collect::<Array<Vector2i>>(),
+            "range" => Sector::GUNS_REACH,
         }
     }
 

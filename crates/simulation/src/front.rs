@@ -1300,6 +1300,9 @@ impl Front {
             let others = self.others(1.0).into_iter();
             self.war.battle.others = others.map(|it| it.formation).collect();
         }
+        if self.war.is_about_to_be_shelled() && !self.sector.soviet_guns_reach(self.site.line()) {
+            self.war.is_out_of_their_reach();
+        }
         alerts.extend(self.with_the_trace(War::step));
         self.player_shots_arrive();
         for hit in std::mem::take(&mut self.war.battle.hits_away) {
@@ -2173,6 +2176,26 @@ mod tests {
             for next in front.way.iter().chain(&front.own_way) {
                 prop_assert!(bears_them(*next, Mover::Skis, Frozen::OPEN));
             }
+        }
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig { cases: 6, ..Default::default() })]
+
+        /// The Soviets shell the player's platoon on quiet days too, but not without guns that reach it.
+        #[test]
+        fn only_guns_that_reach_the_platoon_shell_it(seed: u64) {
+            let shelled = |holder: Side| {
+                let mut front = Front::new(seed);
+                front.sector.army.groups.clear();
+                let guns = Point::from(Land::summa().soviets.guns);
+                let own = front.sector.holders.clone();
+                front.sector.holders.are_known_from(|at| if at == guns { holder } else { own.holder_at(at) });
+                let alerts = (0..20 * 16 * 60).flat_map(|_| front.step());
+                alerts.filter(|it| *it == Alert::ShellingBegan).count() > 0
+            };
+            proptest::prop_assert!(shelled(Side::Soviets));
+            proptest::prop_assert!(!shelled(Side::Finns));
         }
     }
 

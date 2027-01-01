@@ -171,7 +171,7 @@ func _check_the_front() -> void:
 	check(not "{" in history, "in plain words")
 
 
-## A general can have villages burnt anywhere, and hears why no fort fires or no bunker is built at a place.
+## A general can have villages burnt anywhere, and hears why no gun fires or no bunker is built at a place.
 func _check_the_defenses(divisions: Array) -> void:
 	var war: WarSession = game.war
 	game.take_post("general")
@@ -190,7 +190,8 @@ func _check_the_defenses(divisions: Array) -> void:
 	await frames(2)
 	check(own in war.fieldworks().to_burn, "a village is burnt where the general says")
 	var tasks: Dictionary[String, Callable] = {
-		GeneralScreen.FORT: war.a_fort_can_fire_at, GeneralScreen.BUNKER: war.can_build_a_bunker_at,
+		GeneralScreen.GUNS: war.guns_reach, GeneralScreen.FORT: war.a_fort_can_fire_at,
+		GeneralScreen.BUNKER: war.can_build_a_bunker_at,
 		GeneralScreen.MEND: war.can_mend_at,
 	}
 	var fort: Vector2i = war.forts()[0].at
