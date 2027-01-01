@@ -21,8 +21,8 @@ No single trick does it. War Thunder draws little at a time, reuses work, and le
 | War Thunder | This game today | What to do |
 | --- | --- | --- |
 | Settings for weak and strong computers | None | Add them, with a test that picks |
-| Several versions of each model | Two for men (change at 70 m) and trees (at 130 m). Godot makes simpler houses and vehicles by itself. | A third for men and trees |
-| Pictures of distant trees | None. Every tree within about 660 m is a model. | Make them with a script |
+| Several versions of each model | Two for men (change at 70 m) and trees (at 130 m in first person). Godot also makes simpler trees, houses and vehicles by itself. | A third for men and trees |
+| Pictures of distant trees | None. Every tree is a model, up to about 500 m at Summa and 660 m on the Isthmus. | Make them with a script |
 | Skips what is hidden | Only what is outside the view | Try it in villages and behind hills |
 | Many copies drawn at once | Yes, for men, trees, tanks and trucks | Keep |
 | Stored shadows | Shadows are redrawn, up to 130 m in first person | Fewer and simpler shadows |
@@ -39,7 +39,7 @@ Andrew added on 31 December 2026 that the game will have airplanes too. [Phase 2
 
 - **Seen from the ground,** they cost little: there are few of them, and they get simpler with distance like everything else. They stay visible as far away as a man could really see them.
 - **Seen from the cockpit,** the whole land lies open. No house or hill hides what is behind it, and the haze is much further off. So distant woods, villages and ground have to be cheap by themselves, which is what the pictures of trees and the joined villages of step 2 are for.
-- **The furthest woods** aren't single trees any more, but a dark, rough surface on the ground, as they already are beyond about 660 m.
+- **The furthest woods** aren't single trees any more, but a dark, rough surface on the ground, as they already are on the Isthmus beyond about 660 m.
 - **Trees below the airplane stay:** War Thunder now measures the distance to trees [along the ground](https://warthunder.com/en/news/10336-development-eagles-shadow-new-rendering-part-3-en), because they used to vanish under high airplanes. This game does the same.
 - **Speed over the ground:** land has to load faster than an airplane flies, and coarse land comes first, so that there is never a hole.
 - **Shadows** close by are fine ones. Those of distant woods and villages are painted into the ground, because War Thunder's way of drawing them [starts at its High setting](https://warthunder.com/en/news/10336-development-eagles-shadow-new-rendering-part-3-en).
@@ -71,7 +71,7 @@ Each step ends with a build and starts only when Andrew says so. Speed comes bef
 - **Villages:** a distant group of houses becomes [one model](https://docs.godotengine.org/en/stable/tutorials/3d/visibility_ranges.html).
 - **Shadows:** [less distance and fewer layers](https://docs.godotengine.org/en/stable/tutorials/3d/lights_and_shadows.html) on Low.
 
-**Done when:** all four scenes reach the target on both computers, with room left for step 4.
+**Done when:** all four scenes hold 60 frames per second on both computers as the game looks then, with room left for step 4.
 
 ### 3. Settings
 
@@ -88,7 +88,7 @@ In this order, from the most effect for the least cost:
 1. **Light:** contrast, colors, [shading in corners](https://godotengine.org/releases/4.8/) and small [contact shadows](https://godotengine.org/releases/4.8/), which came with Godot 4.8.
 2. **Ground:** textures for snow, ice, bark, wood, earth and steel. Many objects share one texture. Tracks, craters and trodden snow are painted onto the ground once and kept.
 3. **Models:** much more detail close by for vehicles, buildings and trees, now that distant ones are cheap, and some more for men.
-4. **Battle effects:** smoke that spreads and drifts, flashes that fit each gun, and tracers. Each setting has a fixed limit on lights and smoke, and the closest come first.
+4. **Battle effects:** smoke that spreads and drifts, flashes that fit each gun, and tracers. Each setting has a fixed limit on lights and on how finely smoke is drawn, and the closest come first. Smoke hides the same on every setting.
 
 Textures are [loaded by distance](https://godotengine.org/releases/4.8/), also new in Godot 4.8, so that they fit on a modest card. They come from CC0 libraries such as [Poly Haven](https://polyhaven.com/license), and models from [scripts in this repo](assets.md).
 
