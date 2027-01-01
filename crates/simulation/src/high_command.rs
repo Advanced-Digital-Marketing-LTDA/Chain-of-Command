@@ -23,7 +23,7 @@ const MISCOUNTS: f32 = 0.3;
 /// So many evenings in a row with the enemy behind the line are too many, if there are this many enemies for
 /// each Finn.
 const EVENINGS_TO_HOLD: u32 = 4;
-const TOO_STRONG: f32 = 1.2;
+const TOO_STRONG: f32 = 1.8;
 /// With fewer enemies than this for each Finn, a division takes back what it has lost.
 const CAN_TAKE_BACK: f32 = 0.6;
 /// With fewer enemies than this for each Finn, the line can move forward.

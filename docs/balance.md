@@ -36,12 +36,13 @@ Played with the same seeds before and after, from 1 to 2 January 2027:
 | --- | --- | --- | --- |
 | Skill of the Finnish leaders | 60% | 75% | The Finns lost one man for two Soviets |
 | Skill of the Soviet leaders | 30% | 20% | The same. Everyone gains 1% a day, so by February they are far better |
-| A Finnish division goes back to the next line | After two evenings with Soviets behind its line | After four | The main line was left in December in 2 of 3 Wars. The real order came [four days after the breakthrough of 11 February](https://fi.wikipedia.org/wiki/Mannerheim-linja) |
+| A Finnish division goes back to the next line | After two evenings with Soviets behind its line, from 1.2 of them for each Finn | After four, from 1.8 | The main line was left in December in 2 of 3 Wars. The real order came [four days after the breakthrough of 11 February](https://fi.wikipedia.org/wiki/Mannerheim-linja) |
 | A Finnish division takes back what it has lost | Under 1.2 Soviets for each Finn | Under 0.6 | One day of such attacks cost a division 1,350 men |
 | A Finnish division goes ahead to the line before | Under 0.5 Soviets for each Finn | Under 0.2 | Divisions left the main line in December |
 | Soviet attacks that take nothing | Went on every day | Are called off for eight days, and then twice as long each further time | One division lost 5,000 Soviets in a day. The real Soviets prepared from late December to February |
 | When they are called off | Never | After losing 3% of their men with the worst leaders, 23% with the best | So that the attack of February goes on for longer than those of December |
 | Pace on mined roads before the main line | 35% | 15% | The covering groups were gone by 4 December |
 | An enemy close to a truck stops it, each minute | 30% | 10% | One division had 2 of 36 trucks left on 18 December, and up to 650 of its men fell sick in a day |
+| Lost trucks that are replaced each night | One | A twelfth of all trucks, so three of 36 | The same |
 | Trucks keep away from where others were lost | Never | For a day | The same |
 | Fuel for each truck and day | 100 kg | 350 kg | Trucks stood still on the long roads |

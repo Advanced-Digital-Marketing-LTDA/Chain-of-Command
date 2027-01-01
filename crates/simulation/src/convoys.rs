@@ -52,6 +52,8 @@ const WRITES_AT: u64 = 6 * HOUR;
 const SHELLS_KEPT: [f32; 2] = [2_400.0, 4_000.0];
 /// Fire rations for each man that come each midnight.
 const FIRE_RATIONS_A_DAY: f32 = 2.0;
+/// It takes so many nights to replace all trucks of a side.
+const REPLACED_WITHIN: usize = 12;
 /// Fuel for each truck that comes each midnight, in kg.
 const FUEL_FOR_A_TRUCK: f32 = 350.0;
 
@@ -390,7 +392,8 @@ impl Convoys {
         (0..self.depots.len()).filter(holds).collect()
     }
 
-    /// What the country sends to a side at midnight, as far as it gets through: goods, `men` and a truck.
+    /// What the country sends to a side at midnight, as far as it gets through: goods, `men` and some trucks
+    /// for those that were lost.
     /// Returns how many men and shells came.
     fn arrive(&mut self, side: Side, holders: &Holders, men: usize) -> (usize, usize) {
         let held = self.held_by(side, holders);
@@ -418,14 +421,11 @@ impl Convoys {
             depot.men += men / held.len() + usize::from(place < men % held.len());
         }
         let trucks = self.trucks.iter().filter(|truck| truck.side == side);
-        let enough = match side {
-            Side::Finns => holders.land().finns.trucks,
-            Side::Soviets => holders.land().soviets.trucks,
-        };
-        if trucks.count() < enough {
-            let at = self.depots[held[0]].at;
-            self.trucks.push(Truck::waiting(held[0], side, at));
-        }
+        let enough = trucks_of(holders.land(), side);
+        let lacks = enough.saturating_sub(trucks.count());
+        let new = Truck::waiting(held[0], side, self.depots[held[0]].at);
+        let come = lacks.min(enough.div_ceil(REPLACED_WITHIN));
+        self.trucks.extend(std::iter::repeat_n(new, come));
         (men, (came[Good::Shells] / A_SHELL_WEIGHS).round() as usize)
     }
 
@@ -1340,6 +1340,36 @@ mod tests {
                 minutes += 10;
                 prop_assert!(minutes < 24 * 60, "nobody gets there within a day");
             }
+        }
+
+        /// Lost trucks are replaced over some nights, and a side never gets more than it began with.
+        #[test]
+        fn lost_trucks_are_replaced_little_by_little(
+            division in 0..6_usize, left in 0..40_usize, more in 0..40_usize, is_finnish: bool,
+        ) {
+            let land = Land::isthmus()[division];
+            let side = if is_finnish { Side::Finns } else { Side::Soviets };
+            let holders = Holders::at_first(land);
+            let all = trucks_of(land, side);
+            let after = |left: usize, nights: usize| {
+                let mut convoys = Convoys::at_first(land);
+                let mut kept = 0;
+                convoys.trucks.retain(|it| {
+                    kept += usize::from(it.side == side);
+                    it.side == side && kept <= left
+                });
+                for _ in 0..nights {
+                    convoys.arrive(side, &holders, 0);
+                }
+                convoys.trucks.iter().filter(|it| it.side == side).count()
+            };
+            let left = left.min(all);
+            let night = after(left, 1);
+            prop_assert_eq!(night > left, left < all);
+            prop_assert!(night <= all);
+            prop_assert!(after((left + more).min(all), 1) >= night);
+            prop_assert!(after(0, 1) < all);
+            prop_assert_eq!(after(left, all), all);
         }
 
         /// The Staff doesn't know before it misses the truck, and tries the way again later.
