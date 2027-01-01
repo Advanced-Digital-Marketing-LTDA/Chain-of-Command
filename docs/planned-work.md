@@ -35,6 +35,7 @@ In the steps of [The full Winter War](winter-war-plan.md). Steps 2 to 5 are fini
 | [Step 9:](logistics.md#what-each-level-decides) Army and Corps Generals choose supply routes and depots | COC-108 |
 | [Step 11:](winter-war-plan.md#11-the-rest-of-the-border-and-the-way-to-helsinki) Ladoga Karelia, the north, and southern Finland as far as Helsinki | COC-89 |
 | [Step 12:](winter-war-plan.md#12-supreme-commander) the Supreme Commander, who splits men, Supply and aircraft, decides on big retreats, and can be [automatic or manual](command-levels.md#automation) | COC-20 |
+| [Step 12:](supreme-commander.md#objectives) the Supreme Commander marks objectives for all Corps Generals or for chosen ones, to attack at once or to capture between two dates | COC-20 |
 | [Step 13:](winter-war-plan.md#13-balance-and-playtest) balance over whole Wars, and a playtest | COC-90 |
 | [Between divisions:](sectors.md) guns hit units of other Sectors, and the player sees the neighbour's units in 3D | COC-109 |
 
@@ -86,7 +87,7 @@ Andrew named this phase on 1 January 2027. It comes after phase 4.
 | [Captured supplies:](phase-5.md#captured-supplies) whoever overruns a place or convoy takes what is really left there | COC-91 |
 | [Motti and the war's other tactics](phase-5.md#motti-and-the-wars-other-tactics) against columns stuck on forest roads | COC-92 |
 | [Supply from the air](cut-off-supply.md#supply-from-the-air) for units that are cut off, with a number of supply aircraft for each side and War that can be 0 | COC-122 |
-| Germany's invasion of the Soviet Union in 1941: several fronts, an economy in which single factories are built, and [diplomacy that can delay or prevent a war](leader.md#when-it-starts) | COC-30 |
+| Germany's invasion of the Soviet Union in 1941: [several fronts](supreme-commander.md#several-fronts), for which the Supreme Commander decides what each gets and goes after, an economy in which single factories are built, and [diplomacy that can delay or prevent a war](leader.md#when-it-starts) | COC-30 |
 | A [playable air force](command-levels.md#air-force-and-navy) general, who decides which Air Missions are flown | COC-26 |
 | All of Europe, then Asia and the rest of the world | COC-73 |
 | A playable navy, where a Theater needs it | COC-31 |
