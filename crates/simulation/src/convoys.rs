@@ -155,6 +155,16 @@ impl Truck {
         }
     }
 
+    /// Sets out on the way back to this depot, if its side still has one.
+    fn leaves_for(&mut self, home: Option<(usize, Vec<Point>)>) {
+        self.doing = Doing::Returning;
+        self.way.clear();
+        if let Some((depot, way)) = home {
+            self.depot = depot;
+            self.way = way;
+        }
+    }
+
     pub fn side(&self) -> Side {
         self.side
     }
@@ -976,12 +986,17 @@ impl Sector {
     }
 
     fn goes_home(&self, truck: &mut Truck) {
-        truck.doing = Doing::Returning;
-        truck.way.clear();
-        let held = self.convoys.held_by(truck.side, &self.holders);
-        let away = |index: &usize| self.convoys.depots[*index].at.distance(truck.at);
+        let home = self.way_home(truck.side, truck.at);
+        truck.leaves_for(home);
+    }
+
+    /// The depot that trucks of a side go back to from here, and the way there. There is no way if enemies or
+    /// the ground are between them.
+    fn way_home(&self, side: Side, from: Point) -> Option<(usize, Vec<Point>)> {
+        let held = self.convoys.held_by(side, &self.holders);
+        let away = |index: &usize| self.convoys.depots[*index].at.distance(from);
         // There is nothing at the others.
-        let chosen = self.convoys.stations[number(truck.side)];
+        let chosen = self.convoys.stations[number(side)];
         let is_chosen = |index: &usize| Some(self.convoys.depots[*index].at) == chosen;
         let station = held.iter().copied().find(is_chosen);
         let nearest = || {
@@ -989,25 +1004,17 @@ impl Sector {
                 .copied()
                 .min_by(|a, b| away(a).total_cmp(&away(b)))
         };
-        let Some(depot) = station.or_else(nearest) else {
-            return;
-        };
-        truck.depot = depot;
+        let depot = station.or_else(nearest)?;
         let ground = &self.land.ground;
-        let enemies = ground.squares_near(&self.avoided_by(truck.side), AVOIDS_WITHIN);
-        let (from, to) = (truck.at, self.convoys.depots[depot].at);
+        let enemies = ground.squares_near(&self.avoided_by(side), AVOIDS_WITHIN);
+        let to = self.convoys.depots[depot].at;
         let is_avoided =
             |at: Point| at.distance(from) > AVOIDS_WITHIN && ground.is_in_one_of(at, &enemies);
-        if let Some(mut way) = self.land.ground.route_around(
-            from,
-            to,
-            mover_of(truck.side),
-            self.land.ice(self.steps),
-            is_avoided,
-        ) {
-            way.reverse();
-            truck.way = way;
-        }
+        let ice = self.land.ice(self.steps);
+        let way = ground.route_around(from, to, mover_of(side), ice, is_avoided);
+        let mut way = way.unwrap_or_default();
+        way.reverse();
+        Some((depot, way))
     }
 
     /// Whatever it still has goes back into the depot, and the Staff hears what it has delivered.
@@ -1127,6 +1134,7 @@ impl Sector {
     fn sends_trucks(&mut self, side: Side) {
         // Whoever has nothing to send from a depot now has nothing for the next truck there either.
         let mut has_nothing = vec![false; self.convoys.depots.len()];
+        let mut homes = Vec::new();
         for truck in 0..self.convoys.trucks.len() {
             let trucks = &self.convoys.trucks;
             let from = trucks[truck].depot;
@@ -1142,9 +1150,14 @@ impl Sector {
                 }
             }
             if waits && has_nothing[from] && self.supplies_come_elsewhere(side, from) {
-                let mut leaves = self.convoys.trucks[truck].clone();
-                self.goes_home(&mut leaves);
-                self.convoys.trucks[truck] = leaves;
+                // All who leave together take the same way, which takes long to find.
+                let at = self.convoys.trucks[truck].at;
+                let known = homes.iter().position(|(from, _)| *from == at);
+                let known = known.unwrap_or_else(|| {
+                    homes.push((at, self.way_home(side, at)));
+                    homes.len() - 1
+                });
+                self.convoys.trucks[truck].leaves_for(homes[known].1.clone());
             }
         }
     }
@@ -2175,3 +2188,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod rules;

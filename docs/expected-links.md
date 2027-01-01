@@ -4,7 +4,7 @@ What should lead to what, and whether it has in 35 battles. The "times" say how 
 
 This file is written by `cargo test --release -p simulation --test expected -- --ignored`.
 
-## Without effect: 115
+## Without effect: 117
 
 The cause happened, but nothing came of it.
 
@@ -14,6 +14,8 @@ The cause happened, but nothing came of it.
 | Branch General: the guns fire | Squad: loses men or Morale to its own guns | 0 of 1845 |
 | Branch General: the guns fire | Platoon: a wire is cut by its own guns | 0 of 1845 |
 | Branch General: reads a Report | Company: no truck gets through | 0 of 70248 |
+| Branch General: the day ends | Soviet commander: the supplies come to a closer station | 0 of 143 |
+| Branch General: the day ends | Branch General: the depots are filled at midnight | 0 of 143 |
 | Platoon: takes a Strategic Point | Branch General: the supplies come to another station | 0 of 53 |
 | Platoon: takes a Strategic Point | Soviet commander: the supplies come to another station | 0 of 53 |
 | Soviet group: take a Strategic Point | Soviet commander: the supplies come to another station | 0 of 129 |
@@ -185,7 +187,7 @@ The cause didn't happen in any of these battles.
 | Soviet commander: a new division arrives | Soviet commander: is told what to do | 0 of 0 |
 | Branch General: a snowstorm begins | Branch General: the snowstorm is over | 0 of 0 |
 
-## Working: 436
+## Working: 437
 
 Something came of it at least once.
 
@@ -242,6 +244,7 @@ Something came of it at least once.
 | Branch General: a truck is loaded | Branch General: the truck is lost | 91 of 3833 |
 | Branch General: a day begins | Branch General: the supplies come to a closer station | 10 of 157 |
 | Branch General: a day begins | Soviet commander: the supplies come to a closer station | 2 of 157 |
+| Branch General: the day ends | Branch General: the supplies come to a closer station | 1 of 143 |
 | Soviet group: take a Strategic Point | Branch General: the supplies come to another station | 12 of 129 |
 | Branch General: a truck is lost | Company: runs short | 15 of 109 |
 | Branch General: the War begins | Soviet commander: makes a plan | 43 of 43 |
