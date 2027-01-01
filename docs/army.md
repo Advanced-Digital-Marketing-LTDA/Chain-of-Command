@@ -5,6 +5,7 @@ The General of the Army commands the corps of the Isthmus from a map. They know 
 ## What they see
 
 - **The map** shows each corps where its last Report said it was, the line it said it holds, and the Strategic Points it said it has lost or taken. Divisions straight under the army have a sign of their own, because nobody stands between them and the player.
+- **Aircraft** of both sides are on the map as they fly, and the Air tab counts those of every corps. [The air](air.md#who-decides) has the rules.
 - **Reports** come from each corps every six hours, and within the hour when something has gone wrong.
 - **A Report** has the line of the division furthest back, all men who are left, the losses of the day, the enemies, and one word about it all.
 

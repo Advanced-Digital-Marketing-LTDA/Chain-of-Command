@@ -109,8 +109,15 @@ func show_tab(title: String) -> void:
 		count_the_news(title, _news[title])
 
 
+## Some battles have nothing to show in a tab.
+func offer_tab(title: String, is_offered: bool) -> void:
+	_openers[title].visible = is_offered
+	if title == _shown and not is_offered:
+		show_the_next_tab()
+
+
 func show_the_next_tab() -> void:
-	var titles := _tabs.keys()
+	var titles := _tabs.keys().filter(func(title: String) -> bool: return title == _shown or _openers[title].visible)
 	show_tab(titles[(titles.find(_shown) + 1) % titles.size()])
 
 

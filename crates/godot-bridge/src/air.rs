@@ -4,8 +4,8 @@ use std::f32::consts::PI;
 
 use godot::prelude::*;
 use simulation::{
-    AirAnswer, AirMission, CorpsCommand, Flight, Point, Railways, Refusal, SectorCommand, Side,
-    Site,
+    AirAnswer, AirMission, CorpsCommand, Flight, Point, Railways, Refusal, Roll, SectorCommand,
+    Side, Site,
 };
 
 use crate::land::{drawn, facing, point_under};
@@ -107,7 +107,7 @@ impl WarSession {
         else {
             return VarDictionary::new();
         };
-        let (desk, rolls, now) = (others.desk(), front.rolls(), self.steps());
+        let (desk, rolls) = (others.desk(), front.rolls());
         let waits = others
             .air_requests()
             .iter()
@@ -121,20 +121,7 @@ impl WarSession {
                 "asked_at" => self.time_at(it.asked_at),
             }
         });
-        let flights = self.session.sector().flights().iter().filter_map(|it| {
-            let division = it
-                .division
-                .filter(|number| desk.commands(&rolls[*number]))?;
-            Some(vdict! {
-                "division" => rolls[division].name.as_str(),
-                "mission" => mission_name(it.mission),
-                "at" => vector(it.target),
-                "aircraft" => count(it.aircraft),
-                "phase" => phase(it, now),
-                "arrives_at" => self.time_at(it.arrives_at()),
-                "lands_at" => self.time_at(it.lands_at()),
-            })
-        });
+        let flights = self.describe_flights(|roll| desk.commands(roll));
         let sent = desk.air_missions().iter();
         let sent = sent.map(
             |(mission, at)| vdict! { "mission" => mission_name(*mission), "at" => vector(*at) },
@@ -150,10 +137,33 @@ impl WarSession {
         vdict! {
             "fleets" => &self.describe_fleets(corps),
             "requests" => &requests.collect::<Array<VarDictionary>>(),
-            "flights" => &flights.collect::<Array<VarDictionary>>(),
+            "flights" => &flights,
             "sent" => &sent.collect::<Array<VarDictionary>>(),
             "orders" => &orders.take(NEWEST).collect::<Array<VarDictionary>>(),
         }
+    }
+
+    /// Every Finnish flight that gets ready or is on its way, whichever corps has sent it, for the generals who
+    /// don't decide about them.
+    #[func]
+    fn air_missions(&self) -> Array<VarDictionary> {
+        self.describe_flights(|_| true)
+    }
+
+    /// The name of the corps that the player's division is under, or of the army if it is straight under that.
+    #[func]
+    fn own_corps(&self) -> GString {
+        let above = &self.session.sector().roll().above;
+        above
+            .first()
+            .map_or_else(GString::new, |it| (&it.leads).into())
+    }
+
+    /// The aircraft of each kind that fly for this corps, or for the divisions straight under the army if this
+    /// is its name.
+    #[func]
+    fn aircraft_of(&self, corps: GString) -> Array<VarDictionary> {
+        self.describe_fleets(&corps.to_string())
     }
 
     /// Sends aircraft of the player's corps to a place.
@@ -282,6 +292,27 @@ impl WarSession {
             "arrives_at" => it.answer.map_or(0, |arrives_at| self.time_at(arrives_at)),
             "refusal" => it.answer.err().map(refusal_name).unwrap_or_default(),
         }
+    }
+
+    /// The Finnish flights for these divisions.
+    fn describe_flights(&self, whose: impl Fn(&Roll) -> bool) -> Array<VarDictionary> {
+        let (rolls, now) = (self.session.front().rolls(), self.steps());
+        let flights = self.session.sector().flights().iter().filter_map(|it| {
+            let roll = &rolls[it.division?];
+            whose(roll).then(|| {
+                vdict! {
+                    "division" => roll.name.as_str(),
+                    "corps" => roll.above.first().map_or("", |it| it.leads.as_str()),
+                    "mission" => mission_name(it.mission),
+                    "at" => vector(it.target),
+                    "aircraft" => count(it.aircraft),
+                    "phase" => phase(it, now),
+                    "arrives_at" => self.time_at(it.arrives_at()),
+                    "lands_at" => self.time_at(it.lands_at()),
+                }
+            })
+        });
+        flights.collect()
     }
 
     fn describe_fleets(&self, corps: &str) -> Array<VarDictionary> {

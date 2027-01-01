@@ -133,6 +133,8 @@ var _is_not_there := false
 var _relief: Button
 ## What the corps has answered last.
 var _air: Label
+var _flights: Flights
+var _air_overview: AirOverview
 var _automate: Button
 var _for_the_isthmus: Array[Control] = []
 ## The minute of the war whose fieldworks are on the map.
@@ -145,11 +147,14 @@ func _ready() -> void:
 	_map = SituationMap.new()
 	_map.mark_pressed.connect(_choose_mark)
 	_map.place_pressed.connect(_pick)
+	_flights = Flights.new(_map.spot, _map.key)
+	_map.add_child(_flights)
 	_prompt = _desk.show_map(_map)
 	_build_support(_desk.bottom)
 	_build_unit(_desk.add_tab(Desk.ORDERS))
 	_reports = ReportList.new(Desk.TEXT_WIDTH)
 	_desk.add_tab(Desk.REPORTS).add_child(_reports)
+	_air_overview = AirOverview.new(_desk.add_tab(Desk.AIR))
 	_build_overview(_desk.add_tab(Desk.OVERVIEW))
 	_divisions = DropDown.new(_division)
 	add_child(_divisions)
@@ -376,6 +381,7 @@ func begin(war: WarSession, walk: IsthmusWalk) -> void:
 	_rules.text = RULES_OF_THE_ISTHMUS if WarText.is_the_isthmus else RULES
 	_rules.hide()
 	_division.visible = WarText.is_the_isthmus
+	_desk.offer_tab(Desk.AIR, WarText.is_the_isthmus)
 	_leader.visible = WarText.is_the_isthmus
 	_generals.visible = WarText.is_the_isthmus
 	_order_from.visible = WarText.is_the_isthmus
@@ -552,6 +558,7 @@ func show_war() -> void:
 	_map.show_cut_roads(_war.cut_roads())
 	_map.show_sector(_marks(units), _war.known_enemies(), _war.strategic_points(), guns, _war.unix_time())
 	_map.show_tank_guns(_war.known_tank_guns())
+	_flights.show_flights(_war.flights_in_the_air())
 	if WarText.is_the_isthmus:
 		_map.show_lines(_war.lines())
 		_show_the_order_from_above()
@@ -601,6 +608,7 @@ func _show_the_defenses() -> void:
 		_air.text = WarText.air_answer(answers[-1])
 	_map.show_the_air(answers.filter(func(answer: Dictionary) -> bool: return answer.refusal == "" and answer.arrives_at > _war.unix_time()), _war.anti_aircraft_guns())
 	_automate.set_pressed_no_signal(_war.is_air_automatic())
+	_air_overview.show_war(_war, [_war.own_corps()], _war.strategic_points())
 	for fleet: Dictionary in _war.air_support():
 		_offer_aircraft(fleet)
 	var relief := _war.relief()

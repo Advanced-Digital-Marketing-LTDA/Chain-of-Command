@@ -89,6 +89,12 @@ static func section(stack: VBoxContainer, title: String) -> VBoxContainer:
 	return made
 
 
+static func clear(box: Container) -> void:
+	for old in box.get_children():
+		box.remove_child(old)
+		old.queue_free()
+
+
 static func background(parent: Node) -> void:
 	_fill(parent, BACKGROUND)
 
