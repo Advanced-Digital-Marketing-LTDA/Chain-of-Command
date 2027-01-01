@@ -264,6 +264,12 @@ func spot(at: Vector2) -> Vector2:
 	return _ground.spot(at)
 
 
+## Moves the map so that this place is in the middle, unless it is in sight already.
+func brings_into_view(at: Vector2) -> void:
+	_ground.brings_into_view(at)
+	queue_redraw()
+
+
 func _gui_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key and key.pressed and picks_a_place:

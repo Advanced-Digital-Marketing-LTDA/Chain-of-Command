@@ -10,8 +10,17 @@
     "reconnaissance": {"aircraft": 1, "bombs": 0, "bomb_kg": 0, "speed": 80, "height": 600, "turns": 2, "radius": 1500},
     "bombers": {"aircraft": 9, "bombs": 6, "bomb_kg": 100, "speed": 90, "height": 800, "turns": 0, "radius": 2000}
   },
-  "finnish_airfields": [[33000, 133000], [123700, 236700], [-97300, 730700]],
-  "soviet_airfields": [[104000, 4000], [309400, 212900], [143500, 574900], [197300, 976700]],
+  "airfields": [
+    {"name": "Suur-Merijoki", "side": "Finns", "at": [16000, 77200], "guns": [{"mm": 8, "guns": 2, "from": "1939-11-30"}]},
+    {"name": "Immola", "side": "Finns", "at": [33000, 133000], "guns": [{"mm": 8, "guns": 2, "from": "1939-11-30"}]},
+    {"name": "Ruokolahti", "side": "Finns", "at": [28600, 137900], "is_on_ice": true, "guns": [{"mm": 8, "guns": 2, "from": "1939-11-30"}]},
+    {"name": "Värtsilä", "side": "Finns", "at": [124000, 238600], "guns": [{"mm": 8, "guns": 2, "from": "1939-11-30"}, {"mm": 40, "guns": 2, "from": "1939-12-09"}]},
+    {"name": "Rovaniemi", "side": "Finns", "at": [-97300, 730700], "guns": [{"mm": 8, "guns": 2, "from": "1939-11-30"}]},
+    {"name": "Levashovo", "side": "Soviets", "at": [104000, 4000], "guns": [{"mm": 40, "guns": 4, "from": "1939-11-30"}]},
+    {"name": "Besovets", "side": "Soviets", "at": [309400, 212900], "guns": [{"mm": 40, "guns": 4, "from": "1939-11-30"}]},
+    {"name": "Ukhta", "side": "Soviets", "at": [143500, 574900], "guns": [{"mm": 40, "guns": 4, "from": "1939-11-30"}]},
+    {"name": "Murmashi", "side": "Soviets", "at": [197300, 976700], "guns": [{"mm": 40, "guns": 4, "from": "1939-11-30"}]}
+  ],
   "finnish_aircraft": {
     "strike": {"sorties_a_day": 0.65, "come": [
       {"from": "1939-11-30", "aircraft": 15},
@@ -39,6 +48,7 @@
   "fighters_for_each_kill": 23,
   "finns_for_each_loss": 122,
   "guns": {
+    "8": {"shots_for_each_kill": 4000, "shots_a_minute": 250, "shells_a_day": 3000, "reach": 1000},
     "20": {"shots_for_each_kill": 474, "shots_a_minute": 120, "shells_a_day": 13, "reach": 2200},
     "40": {"shots_for_each_kill": 392, "shots_a_minute": 80, "shells_a_day": 17, "reach": 5000}
   },

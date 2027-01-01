@@ -50,7 +50,12 @@ pub struct Bunker {
     pub(crate) cache: Kit,
     pub(crate) charges: u32,
     pub spot: Spot,
+    /// Nobody can fight from it any more.
     pub destroyed: bool,
+    /// Whether someone with charges did that, and not a tank.
+    pub(crate) is_blown_up: bool,
+    /// Whether the sector knows that it is lost.
+    pub(crate) is_known: bool,
     pub(crate) ready_at: u64,
     /// Its fire gives it away to the tanks until then.
     pub(crate) seen_until: u64,
@@ -138,6 +143,8 @@ impl Works {
             charges: CACHED_CHARGES,
             spot,
             destroyed: false,
+            is_blown_up: false,
+            is_known: false,
             ready_at: 0,
             seen_until: 0,
         };
@@ -178,10 +185,30 @@ impl Works {
         &self.bunkers
     }
 
-    /// Engineers rebuild one bunker in a night.
-    pub(crate) fn rebuild_a_bunker(&mut self) {
-        if let Some(bunker) = self.bunkers.iter_mut().find(|bunker| bunker.destroyed) {
-            bunker.destroyed = false;
+    /// How many bunkers have been shot to pieces and blown up since the last time someone asked.
+    pub(crate) fn newly_lost(&mut self) -> (usize, usize) {
+        let news = self.bunkers.iter_mut();
+        let news = news.filter(|it| it.destroyed && !it.is_known);
+        let (mut damaged, mut destroyed) = (0, 0);
+        for bunker in news {
+            bunker.is_known = true;
+            if bunker.is_blown_up {
+                destroyed += 1;
+            } else {
+                damaged += 1;
+            }
+        }
+        (damaged, destroyed)
+    }
+
+    /// Engineers have repaired some, or others were lost in a fight that nobody saw from here: now this many are.
+    pub(crate) fn has_lost(&mut self, lost: usize) {
+        let known = self.bunkers.iter().filter(|it| it.destroyed).count();
+        let is_more = lost > known;
+        let wrong = self.bunkers.iter_mut().filter(|it| it.destroyed != is_more);
+        for bunker in wrong.take(lost.abs_diff(known)) {
+            bunker.destroyed = is_more;
+            (bunker.is_known, bunker.is_blown_up) = (is_more, false);
         }
     }
 
@@ -190,6 +217,7 @@ impl Works {
         let lost = self.bunkers.len().saturating_sub(left);
         for (index, bunker) in self.bunkers.iter_mut().enumerate() {
             bunker.destroyed = index < lost;
+            (bunker.is_known, bunker.is_blown_up) = (bunker.destroyed, false);
         }
     }
 
@@ -533,16 +561,27 @@ mod tests {
         }
 
         #[test]
-        fn engineers_rebuild_one_bunker_at_a_time(left in 0..5_usize) {
+        fn bunkers_are_lost_and_repaired_as_the_sector_counts_them(left in 0..5_usize, blown_up: [bool; 2], lost in 0..=2_usize) {
             let standing = |works: &Works| works.bunkers().iter().filter(|it| !it.destroyed).count();
             let mut works = Works::new();
             for left in [left, 0, left] {
                 works.has_bunkers(left);
                 prop_assert_eq!(standing(&works), left.min(BUNKERS.len()));
             }
-            let before = standing(&works);
-            works.rebuild_a_bunker();
-            prop_assert_eq!(standing(&works), (before + 1).min(BUNKERS.len()));
+            // What the sector has told is no news, and what happens here is news once.
+            prop_assert_eq!(works.newly_lost(), (0, 0));
+            works.has_lost(0);
+            for (bunker, is_blown_up) in works.bunkers_mut().iter_mut().zip(blown_up) {
+                (bunker.destroyed, bunker.is_blown_up) = (true, is_blown_up);
+            }
+            let many = blown_up.iter().filter(|it| **it).count();
+            prop_assert_eq!(works.newly_lost(), (BUNKERS.len() - many, many));
+            prop_assert_eq!(works.newly_lost(), (0, 0));
+            for lost in [lost, 2, lost] {
+                works.has_lost(lost);
+                prop_assert_eq!(standing(&works), BUNKERS.len() - lost);
+                prop_assert_eq!(works.newly_lost(), (0, 0));
+            }
         }
 
         #[test]

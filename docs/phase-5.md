@@ -160,7 +160,7 @@ Andrew added this on 29 December 2026.
 - Engineers come from Headquarters to a bunker that was destroyed, just as they come to a cut telephone wire.
 - The player sees them walk to it, work there for as long as the repair takes, and walk back to Headquarters.
 - Until then, bunkers are rebuilt out of sight.
-- Phase 3 already makes [repairs](repairs.md#repairs) automatic, with realistic times and a fixed number of engineers. This adds seeing them at work.
+- [Repairs](repairs.md#repairs) are already automatic, with realistic times and a fixed number of engineers. Phase 5 adds seeing them at work.
 
 ## Requesting defenses
 

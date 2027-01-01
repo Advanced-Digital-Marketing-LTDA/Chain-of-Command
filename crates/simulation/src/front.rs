@@ -17,7 +17,7 @@ use crate::ranks::{Held, Rank, left_in};
 use crate::skill::Skills;
 use crate::soldier::SoldierPost;
 use crate::terrain::{Mover, Point, Strongpoint};
-use crate::trace::{Thing, Who};
+use crate::trace::{Thing, What, Who};
 use crate::war::{Parted, steps_in};
 use crate::water::Frozen;
 use crate::whole_front::WholeFront;
@@ -1149,6 +1149,7 @@ impl Front {
 
     /// Leads a platoon that the sector has led until now.
     fn leads_another(&mut self, platoon: (usize, usize), someone: Option<Someone>) {
+        self.bunkers_are_shared();
         self.leaves_works(self.war.battle().works().clone());
         // Nothing is left of the last fight but what is written down here.
         let last = self.war.battle().clone();
@@ -1792,6 +1793,7 @@ impl Front {
 
     /// The platoon stays where it is, and the ground around it becomes this one.
     fn goes_to(&mut self, to: Site) {
+        self.bunkers_are_shared();
         // It may be the same strongpoint, which stays as damaged as it is.
         self.leaves_works(self.war.battle().works().clone());
         let works = if to.is_built {
@@ -1805,6 +1807,7 @@ impl Front {
         self.war.is_measured_from(&self.site, &to, works);
         self.war.has_a_tank_gun(tank_gun);
         self.site = to;
+        self.bunkers_are_shared();
         let metres = to
             .line()
             .distance(self.sector.land.ground.headquarters.into()) as u32;
@@ -1827,8 +1830,34 @@ impl Front {
         works
     }
 
+    /// The sector hears of the bunkers that were lost around the player's platoon, and the platoon sees those that
+    /// engineers have repaired.
+    fn bunkers_are_shared(&mut self) {
+        if !self.site.is_built {
+            return;
+        }
+        let (line, works) = (self.site.line(), &mut self.war.battle.works);
+        let (damaged, destroyed) = works.newly_lost();
+        if damaged + destroyed > 0 {
+            let all = self.sector.trace.all();
+            let lost = all.filter(|(_, it)| it.what == What::BunkerIsLost);
+            let why = lost.last().map(|(id, _)| id);
+            self.sector
+                .bunkers_are_lost(line, (damaged, destroyed), why);
+        }
+        works.has_lost(self.sector.bunkers_lost_at(line));
+    }
+
     /// The player's platoon sees what has just been dug or burnt around it.
     fn finds_what_has_changed(&mut self) {
+        if self
+            .sector
+            .steps()
+            .is_multiple_of(crate::sector::LOOKS_EVERY)
+        {
+            self.bunkers_are_shared();
+            self.repairs_wait_for_the_player();
+        }
         let count = self.sector.fieldworks().count();
         if count != self.fieldworks_known {
             self.fieldworks_known = count;
@@ -2051,6 +2080,7 @@ impl Front {
             self.sector.platoon(self.platoon).morale,
             usual_morale(&relations, &self.sector, unit),
         );
+        self.bunkers_are_shared();
         let left = self.war.battle().works().clone();
         self.leaves_works(left);
         self.war = War::in_the_sector(

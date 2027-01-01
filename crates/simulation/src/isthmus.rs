@@ -84,12 +84,12 @@ struct ByHand {
     roads: Vec<Vec<Place>>,
     /// Water that is too narrow to be seen on the maps at this size, but that nobody wades through.
     straits: Vec<Vec<Place>>,
-    airfields: Vec<Airfield>,
+    airfields: Vec<AirfieldSign>,
 }
 
 /// Where aircraft start and land.
 #[derive(Debug, Deserialize)]
-pub struct Airfield {
+pub struct AirfieldSign {
     pub name: String,
     pub at: Place,
     /// Whose it was on the first day.
@@ -342,7 +342,7 @@ impl Isthmus {
         (outside == 0.0).then_some(there)
     }
 
-    pub fn airfields(&self) -> &[Airfield] {
+    pub fn airfields(&self) -> &[AirfieldSign] {
         &self.by_hand.airfields
     }
 

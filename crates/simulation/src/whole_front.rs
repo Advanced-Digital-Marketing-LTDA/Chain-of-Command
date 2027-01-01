@@ -13,7 +13,8 @@ use crate::army_desk::ArmyDesk;
 use crate::border::{Area, Beyond, Prey};
 use crate::corps::Desk;
 use crate::crew::{Crew, Look, Shared};
-use crate::day::DAY;
+use crate::day::{DAY, HOUR};
+use crate::engineers::ArmyEngineers;
 use crate::forts::forts_are_shared;
 use crate::front::ENOUGH_TO_LEAD;
 use crate::high_command::HighCommand;
@@ -24,8 +25,8 @@ use crate::railways::Railways;
 use crate::supply::Books;
 use crate::war::steps_in;
 use crate::{
-    AirMission, AirOrder, AirReport, AirRequest, ArmyCommand, Automation, Fleet, General, Land,
-    Roll, Sector, SeededRandom, Side, StrategicPoint, Victory,
+    AirMission, AirOrder, AirReport, AirRequest, Airfield, ArmyCommand, Automation, Fleet, General,
+    Land, Place, Repair, Roll, Sector, SeededRandom, Side, StrategicPoint, Victory,
 };
 
 /// How often neighbours learn where the others are, and Soviets can go over from one to the other.
@@ -63,6 +64,7 @@ pub struct WholeFront {
     high_command: HighCommand,
     outcome: Outcome,
     railways: Railways,
+    engineers: ArmyEngineers,
     air_force: AirForce,
     /// Of the player, while they are a Corps General.
     pub(crate) desk: Desk,
@@ -81,6 +83,7 @@ struct Saved {
     high_command: HighCommand,
     outcome: Outcome,
     railways: Railways,
+    engineers: ArmyEngineers,
     air_force: AirForce,
     desk: Desk,
     army_desk: ArmyDesk,
@@ -97,20 +100,29 @@ pub struct Taken {
     pub by: Side,
 }
 
-/// Who is left in a division.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// Anti-aircraft guns of a division that can be moved: the number that an Order names, where they are, how large they
+/// are in millimetres, and how many.
+pub type GunsToMove = (usize, Place, u32, usize);
+
+/// What everyone can ask of a division at any time.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Left {
     pub anyone: bool,
     /// Whether there is a platoon with enough men for the player to lead.
     pub a_platoon: bool,
+    /// What is broken there.
+    pub repairs: Vec<Repair>,
+    pub guns: Vec<GunsToMove>,
 }
 
 impl Left {
-    fn of(sector: &Sector) -> Self {
+    fn of(sector: &Sector, number: usize, railways: &Railways) -> Self {
         let strongest = sector.platoon(sector.strongest_platoon());
         Self {
             anyone: sector.has_anyone_left(),
             a_platoon: strongest.everyone() >= ENOUGH_TO_LEAD,
+            repairs: railways.all_repairs(number, sector),
+            guns: sector.guns_to_move().collect(),
         }
     }
 }
@@ -180,6 +192,7 @@ impl WholeFront {
             high_command: HighCommand::new(lands.len(), random.next_u64()),
             outcome: Outcome::default(),
             railways: Railways::new(random.next_u64()),
+            engineers: ArmyEngineers::new(),
             air_force: AirForce::new(random.next_u64()),
             desk: Desk::new(random.next_u64()),
             army_desk: ArmyDesk::new(random.next_u64()),
@@ -191,9 +204,10 @@ impl WholeFront {
 
     fn of(saved: Saved, crew: Arc<Crew>) -> Self {
         let quarters = saved.quarters.iter();
-        let left = quarters.map(|it| {
-            it.as_ref()
-                .map_or_else(Left::default, |it| Left::of(&it.sector))
+        let left = quarters.enumerate().map(|(number, it)| {
+            it.as_ref().map_or_else(Left::default, |it| {
+                Left::of(&it.sector, number, &saved.railways)
+            })
         });
         let left = left.collect();
         let shared = |quarter: Option<Quarter>| quarter.map(|it| Arc::new(Shared::new(it)));
@@ -207,6 +221,7 @@ impl WholeFront {
             high_command: saved.high_command,
             outcome: saved.outcome,
             railways: saved.railways,
+            engineers: saved.engineers,
             air_force: saved.air_force,
             desk: saved.desk,
             army_desk: saved.army_desk,
@@ -230,6 +245,21 @@ impl WholeFront {
         &self.left
     }
 
+    /// What was broken in this division when all Sectors last met. Nobody has to wait for it.
+    pub fn repairs(&self, number: usize) -> &[Repair] {
+        &self.left[number].repairs
+    }
+
+    /// The anti-aircraft guns that this division had then.
+    pub fn guns_to_move(&self, number: usize) -> &[GunsToMove] {
+        &self.left[number].guns
+    }
+
+    /// Every airfield of both sides.
+    pub fn airfields(&self) -> &[Airfield] {
+        self.air_force.airfields()
+    }
+
     /// How many Sectors there are, with the player's.
     pub fn sectors(&self) -> usize {
         self.lands.len()
@@ -250,7 +280,7 @@ impl WholeFront {
     pub(crate) fn changes_places(&mut self, mut left: Quarter, to: usize) -> Quarter {
         let from = self.own().expect("the player has a Sector");
         left.goes_on(self.next_meeting);
-        self.left[from] = Left::of(&left.sector);
+        self.left[from] = Left::of(&left.sector, from, &self.railways);
         self.quarters[from] = Some(Arc::new(Shared::new(left)));
         let there = self.quarters[to].take().expect("it isn't the player's");
         there.look().clone()
@@ -372,10 +402,10 @@ impl WholeFront {
     }
 
     fn who_is_left(&self, own: Option<&Sector>) -> Vec<Left> {
-        let quarters = self.all().into_iter();
-        let left = quarters.map(|it| match it {
-            Some(quarter) => Left::of(&quarter.sector),
-            None => own.map_or_else(Left::default, Left::of),
+        let quarters = self.all().into_iter().enumerate();
+        let left = quarters.map(|(number, it)| {
+            let sector = it.as_ref().map(|it| &it.sector).or(own);
+            sector.map_or_else(Left::default, |it| Left::of(it, number, &self.railways))
         });
         left.collect()
     }
@@ -445,6 +475,9 @@ impl WholeFront {
                 plans.as_deref(),
             );
             self.railways.go_on(self.next_meeting, &mut sectors);
+            if self.next_meeting.is_multiple_of(HOUR) {
+                self.engineers.go_on(&mut sectors);
+            }
             stations_are_watched(&mut sectors);
             forts_are_shared(&mut sectors);
             works_are_shared(&mut sectors);
@@ -580,6 +613,7 @@ impl Clone for WholeFront {
             high_command: self.high_command.clone(),
             outcome: self.outcome,
             railways: self.railways.clone(),
+            engineers: self.engineers.clone(),
             air_force: self.air_force.clone(),
             desk: self.desk.clone(),
             army_desk: self.army_desk.clone(),
@@ -605,6 +639,7 @@ impl PartialEq for WholeFront {
             && self.high_command == other.high_command
             && self.outcome == other.outcome
             && self.railways == other.railways
+            && self.engineers == other.engineers
             && self.air_force == other.air_force
             && self.desk == other.desk
             && self.army_desk == other.army_desk
@@ -625,13 +660,14 @@ impl Serialize for WholeFront {
             .flatten()
             .map(|quarter| quarter.sector.trace.puts_away())
             .collect();
-        let mut save = to.serialize_struct("WholeFront", 11)?;
+        let mut save = to.serialize_struct("WholeFront", 12)?;
         save.serialize_field("lands", &self.lands)?;
         save.serialize_field("rolls", &self.rolls)?;
         save.serialize_field("holders", &self.holders)?;
         save.serialize_field("high_command", &self.high_command)?;
         save.serialize_field("outcome", &self.outcome)?;
         save.serialize_field("railways", &self.railways)?;
+        save.serialize_field("engineers", &self.engineers)?;
         save.serialize_field("air_force", &self.air_force)?;
         save.serialize_field("desk", &self.desk)?;
         save.serialize_field("army_desk", &self.army_desk)?;
@@ -658,7 +694,6 @@ mod tests {
 
     use super::*;
     use crate::Unit;
-    use crate::day::HOUR;
     use crate::soviets::Doing;
     use crate::supply::Good;
     use crate::terrain::Point;
@@ -851,7 +886,7 @@ mod tests {
             let text = serde_json::to_string(&front).unwrap();
             let loaded: WholeFront = serde_json::from_str(&text).unwrap();
             for number in (0..3).filter(|it| *it != own) {
-                prop_assert_eq!(loaded.left()[number], change(&front, number, |it| Left::of(it)));
+                prop_assert_eq!(&loaded.left()[number], &change(&front, number, |it| Left::of(it, number, &front.railways)));
             }
         }
 

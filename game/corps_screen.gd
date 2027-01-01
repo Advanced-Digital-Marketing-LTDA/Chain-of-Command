@@ -31,6 +31,9 @@ var _desk: Desk
 var _strip: OrderStrip
 var _air: AirDesk
 var _flights: Flights
+var _repairs := RepairList.new()
+## Around what the player has chosen in the list of repairs.
+var _marker: MarkedPlace
 ## One button for every corps on the front.
 var _every_corps := HBoxContainer.new()
 ## How each division is, in a line or two.
@@ -64,6 +67,8 @@ func _ready() -> void:
 	var overview := _desk.add_tab(Desk.OVERVIEW)
 	_divisions = VBoxContainer.new()
 	overview.add_child(_divisions)
+	_repairs.chosen.connect(func(at: Vector2i) -> void: _marker.mark(at))
+	Ui.section(overview, "Repairs").add_child(_repairs)
 	Ui.section(overview, "Rules").add_child(Ui.paragraph(RULES, Desk.TEXT_WIDTH, &"QuietLabel"))
 	var request := HBoxContainer.new()
 	_ask = Ui.button("Ask the army for a division", func() -> void: _war.corps_asks_for_a_division())
@@ -122,6 +127,7 @@ func begin(war: WarSession, walk: IsthmusWalk) -> void:
 	_map.picked.connect(pick)
 	_flights = Flights.new(_map.spot, _map.key)
 	_map.add_child(_flights)
+	_marker = MarkedPlace.new(_map)
 	_prompt = _desk.show_map(_map)
 	_desk.forget_the_news()
 	_air.begin(war)
@@ -156,6 +162,7 @@ func show_war() -> void:
 	var corps := _war.corps()
 	_map.shows_the_corps(corps, _chosen)
 	_flights.show_flights(_war.flights_in_the_air())
+	_repairs.show_repairs(_war, corps.points)
 	_desk.count_the_arrivals(Desk.AIR, _air.show_war(corps))
 	if corps == _shown:
 		return

@@ -35,6 +35,7 @@ pub(crate) fn refusal_name(refusal: Refusal) -> &'static str {
         Refusal::InTheAir => "in_the_air",
         Refusal::OthersFirst => "others_first",
         Refusal::CorpsRefuses => "corps_refuses",
+        Refusal::NoAirfield => "no_airfield",
     }
 }
 
@@ -67,6 +68,8 @@ fn describe_toll(toll: &Toll) -> VarDictionary {
         "trucks" => count(toll.trucks),
         "goods" => toll.goods,
         "cuts" => count(toll.cuts),
+        "craters" => count(toll.craters),
+        "aircraft" => count(toll.aircraft),
     }
 }
 

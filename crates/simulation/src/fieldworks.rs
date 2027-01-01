@@ -660,7 +660,7 @@ mod tests {
             let at = *part.get(&parts);
             let mut sector = only_one_platoon_at(land, at, seed);
             prop_assert_eq!(sector.can_build_a_bunker_at(at.into()), sector.bunkers_lost_at(at) > 0);
-            sector.lost_bunkers.push((at, 1));
+            sector.bunkers_are_lost(at, (1, 0), None);
             let lacks = sector.bunkers_lost_at(at);
             prop_assert!(sector.can_build_a_bunker_at(at.into()));
             sector.begins_a_bunker(at.into());

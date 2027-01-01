@@ -28,6 +28,13 @@ impl Replacements {
         std::mem::take(&mut self.waiting)
     }
 
+    /// At most this many of those who wait go somewhere else. Returns how many do.
+    pub fn leave(&mut self, men: usize) -> usize {
+        let gone = men.min(self.waiting);
+        self.waiting -= gone;
+        gone
+    }
+
     pub fn waiting(&self) -> usize {
         self.waiting
     }

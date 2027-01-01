@@ -28,7 +28,7 @@ Andrew's decisions of 1 January 2027:
 - **[Weather](weather.md)** grounds both sides alike. Nobody flies to a place where clouds cover more than half of the sky, where one sees less than 3 km, in a storm, or below -40 °C.
 - **Standing:** if the AI decides, a general with 50 or more gets aircraft as long as any are left. Below that, some are kept for the others, and with a Standing of 0 only the first of the day are granted.
 - **The AI's Corps General** sends fighters to where bombs fell in the last hour, as long as half of the day's flights are left for the divisions. From the middle of the day on, bombers that no division has asked for go for a supply point of the Soviets.
-- **They start** from the airfield closest to the target. The Finns have Suur-Merijoki, [Värtsilä](https://www.geocities.ws/finnmilpge/fmp_faf_lelv16.html) and [Rovaniemi](https://www.geocities.ws/finnmilpge/fmp_faf_f19.html), and the Soviets Levashovo, [Besovets and Murmashi](https://slon-76.livejournal.com/5822.html), and [Ukhta](https://slon-76.livejournal.com/11424.html).
+- **They start** from the open airfield closest to the target, which has [guns, and can be bombed](repairs.md#guns-at-airfields). The Finns have Suur-Merijoki, Immola, Ruokolahti, [Värtsilä](https://www.geocities.ws/finnmilpge/fmp_faf_lelv16.html) and [Rovaniemi](https://www.geocities.ws/finnmilpge/fmp_faf_f19.html), and the Soviets Levashovo, [Besovets and Murmashi](https://slon-76.livejournal.com/5822.html), and [Ukhta](https://slon-76.livejournal.com/11424.html).
 - **On the map,** a mission on its way has an orange ring with the time of arrival.
 - **The player's men hear and see them,** from above and in first person, and see the bombs fall.
 
@@ -93,7 +93,7 @@ The country had [about 40 Fokker D.XXI, 15 Blenheims and 60 aircraft for reconna
 Andrew hasn't confirmed these.
 
 - The limits for clouds and for how far one sees. Only the cold is from a source, which says that [flights stopped at -40 to -42 °C](https://uchzap.petrsu.ru/).
-- That the Finns have three airfields and the Soviets four
+- That the Finns have five airfields and the Soviets four
 - How many aircraft fly together, how fast and how high, and that Soviet bombers fly in nines
 - Bombs of 100 kg that fall up to 300 m from the place
 - 2 guns at each place, and the chance of a 40 mm gun for the Soviet ones

@@ -20,6 +20,7 @@ var _fleets: VBoxContainer
 var _requests: VBoxContainer
 var _flights: VBoxContainer
 var _reports := AirReports.new()
+var _airfields := AirfieldList.new(true)
 var _orders: VBoxContainer
 ## The last decision, where the player has just pressed a button.
 var _last := Ui.paragraph("", 0.0, &"SmallLabel")
@@ -32,6 +33,7 @@ func _init(tab: VBoxContainer, bottom: VBoxContainer, pick_for: Callable) -> voi
 	_flights = Ui.section(tab, "Air Missions now")
 	Ui.section(tab, "Back from Air Missions").add_child(_reports)
 	_fleets = Ui.section(tab, "Aircraft of the corps")
+	Ui.section(tab, "Airfields").add_child(_airfields)
 	_orders = Ui.section(tab, "Decided today")
 	bottom.add_child(_last)
 	var row := HFlowContainer.new()
@@ -66,6 +68,7 @@ func begin(war: WarSession) -> void:
 func show_war(corps: Dictionary) -> Array:
 	var air := _war.corps_air()
 	_automate.set_pressed_no_signal(_war.is_air_automatic())
+	_airfields.show_airfields(_war)
 	if air != _shown:
 		_shown = air
 		_show_the_requests(air.requests, corps.points)

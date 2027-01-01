@@ -762,8 +762,15 @@ impl Sector {
         let depot = depots.find(|it| it.side == side && it.at == station);
         let depot = depot.expect("supplies come there");
         depot.goods += goods;
-        depot.men += men;
         self.convoys.books[number(side)].came += goods;
+        let to_engineers = if side == Side::Finns {
+            self.engineers_get_some_of(men)
+        } else {
+            0
+        };
+        let mut depots = self.convoys.depots.iter_mut();
+        let depot = depots.find(|it| it.side == side && it.at == station);
+        depot.expect("it has just come").men += men - to_engineers;
         if side == Side::Finns {
             self.convoys.rail.came += 1;
             let shells = (goods[Good::Shells] / A_SHELL_WEIGHS).round() as usize;

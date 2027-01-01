@@ -21,6 +21,8 @@ func play() -> void:
 	await _check_an_order_to_hold()
 	await _check_orders_on_the_map()
 	await _check_the_aircraft()
+	await _check_the_airfields()
+	await _check_the_repairs()
 	await _check_a_request()
 	await _check_a_removal()
 	await _check_the_night()
@@ -241,6 +243,51 @@ func _check_the_aircraft() -> void:
 	await press_key(KEY_U)
 	await release_key(KEY_U)
 	check(war.is_air_automatic() == was_automatic, "and not any more")
+
+
+## The player reads how each airfield is, and guns that are sent from one place are missing there.
+func _check_the_airfields() -> void:
+	var war: WarSession = game.war
+	war.set_paused(true)
+	_screen._desk.show_tab(Desk.AIR)
+	await frames(2)
+	for field in war.airfields():
+		check(reads(WarText.airfield(field)), "%s is on the list" % field.name)
+	var guns: Dictionary = war.corps_guns().pick_random()
+	var to: Dictionary = war.airfields().pick_random()
+	var at_divisions := _count_of(war.corps_guns(), guns.mm)
+	var there := _count_of(to.guns, guns.mm)
+	var choices := _screen._air._airfields.find_children("*", "OptionButton", true, false)
+	var choice: OptionButton = choices[war.corps_guns().find(guns)]
+	for item in choice.item_count:
+		if to.name in choice.get_item_text(item):
+			choice.item_selected.emit(item)
+	await fast_forward_until(func() -> bool: return _count_of(war.corps_guns(), guns.mm) < at_divisions, 60)
+	war.set_paused(true)
+	await frames(2)
+	var now: Dictionary = war.airfields().filter(func(field: Dictionary) -> bool: return field.number == to.number)[0]
+	check(_count_of(now.guns, guns.mm) == there + guns.guns and reads(WarText.airfield(now)), "the guns are on their way to the airfield")
+	check(_count_of(war.corps_guns(), guns.mm) == at_divisions - guns.guns, "and gone from where they were")
+
+
+func _count_of(all: Array, mm: int) -> int:
+	return all.filter(func(guns: Dictionary) -> bool: return guns.mm == mm).reduce(func(sum: int, guns: Dictionary) -> int: return sum + guns.guns, 0)
+
+
+## Everything that is broken is on the list, and a press marks it on the map.
+func _check_the_repairs() -> void:
+	var war: WarSession = game.war
+	_screen._desk.show_tab(Desk.OVERVIEW)
+	await fast_forward_until(func() -> bool: return not war.repairs().is_empty())
+	war.set_paused(true)
+	await frames(2)
+	var points: Array = war.corps().points
+	for repair in war.repairs().slice(0, RepairList.NEWEST):
+		var text := WarText.repair(repair, points, war.unix_time())
+		check(offers(text), "a broken %s is on the list" % repair.what)
+		await press_button(text)
+		var spot: Vector2 = _screen._map.spot(repair.at)
+		check(_screen._marker.is_visible_in_tree() and Rect2(Vector2.ZERO, _screen._map.size).has_point(spot), "and a press shows it on the map")
 
 
 ## Once aircraft are back, the player reads what each of their Air Missions did. The weather can keep all of them
