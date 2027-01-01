@@ -931,6 +931,8 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(ProptestConfig { cases: 1024, ..Default::default() })]
+
         /// A tank drives straight to where it wants to be, with its turret turned as it was. It stays
         /// where it is if it can't drive or was told to stay, and under fire while it waits for its
         /// infantry. Whoever is back in the woods is gone, and whoever is past the line drives about there.
