@@ -76,6 +76,14 @@ impl Frozen {
         self.0[water as usize]
     }
 
+    /// The same for men who have tanks with them: ice that bears only the men is no way for them.
+    pub(crate) fn for_tanks(self) -> Self {
+        Self(
+            self.0
+                .map(|ice| if ice == Ice::Tanks { ice } else { Ice::None }),
+        )
+    }
+
     /// Below `WAYS`, and different for each way.
     pub(crate) fn number(self) -> usize {
         let each = self.0.into_iter();

@@ -12,6 +12,7 @@ use crate::terrain::{Mover, Point};
 use crate::trace::{EventId, Who};
 use crate::unit::{PLATOONS, Unit};
 use crate::war::steps_in;
+use crate::water::Frozen;
 use crate::{Feature, Ground, Place, Sector, SeededRandom, Side, StrategicPoint, UnitBattle};
 
 /// What a truck of the time carries, in kg, and what a man weighs with everything he has on him.
@@ -676,6 +677,18 @@ impl Sector {
         trucks.filter(waits).count()
     }
 
+    /// Trucks whose way leads over ice that doesn't bear them any more stop on firm ground, and look for
+    /// another way from there.
+    pub(crate) fn trucks_plan_again(&mut self, (before, ice): (Frozen, Frozen)) {
+        let ground = &self.land.ground;
+        for truck in &mut self.convoys.trucks {
+            let mover = mover_of(truck.side);
+            if ground.has_thawed(&truck.way, mover, before, ice) {
+                truck.way = ground.way_ashore(truck.at, mover, ice);
+            }
+        }
+    }
+
     /// Where they really are, if anyone is left.
     fn receivers_at(&self, truck: &Truck) -> Option<Point> {
         match (truck.to, truck.side) {
@@ -1178,7 +1191,9 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::terrain::tests::{bears_them, on_the_water};
     use crate::trace::What;
+    use crate::water::tests::ever_more_frozen;
     use crate::weather::tests::before_and_in_a_storm;
     use crate::{Claim, Group, SectorCommand};
 
@@ -1314,6 +1329,25 @@ mod tests {
 
     proptest! {
         #![proptest_config(ProptestConfig { cases: 24, ..Default::default() })]
+
+        /// From firm ground it looks for another way.
+        #[test]
+        fn a_truck_leaves_ice_that_thaws(
+            at in on_the_water(), which in any::<prop::sample::Index>(),
+            (ice, before) in ever_more_frozen(),
+        ) {
+            let mut sector = Sector::at(Land::isthmus()[0], 1);
+            let truck = which.index(sector.convoys.trucks.len());
+            let truck = &mut sector.convoys.trucks[truck];
+            (truck.at, truck.way) = (at, vec![at]);
+            let (mover, way) = (mover_of(truck.side), truck.way.clone());
+            let thaws = bears_them(at, mover, before) && !bears_them(at, mover, ice);
+            let number = which.index(sector.convoys.trucks.len());
+            sector.everyone_plans_again((before, ice));
+            let now = &sector.convoys.trucks[number].way;
+            prop_assert_eq!(*now == way, !thaws);
+            prop_assert!(!thaws || now.len() == 1 && bears_them(now[0], mover, ice));
+        }
 
         #[test]
         fn a_snowstorm_stops_every_truck(seed: u64, which in any::<prop::sample::Index>(), on_the_move: bool) {

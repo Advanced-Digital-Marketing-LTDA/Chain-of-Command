@@ -13,6 +13,7 @@ use crate::tactics::{FinnishDrill, SovietDrill};
 use crate::tank::{GUN_AIM, GUN_RELOAD, SEES_ALONE_WITHIN};
 use crate::terrain::{Mover, Point};
 use crate::unit_battle::{LONE_TANK_DESTROYED, Odds, Scene, hits, metres, rounds, shots};
+use crate::water::Frozen;
 use crate::weather::Sight;
 use crate::{Land, Place, SeededRandom, UnitBattle};
 
@@ -279,6 +280,11 @@ impl Platoon {
         let ground = &self.land.ground;
         self.way = ground.way_for_men(self.at, to, Mover::Skis, self.land.ice(now));
         self.way.reverse();
+    }
+
+    pub(crate) fn plans_again(&mut self, ice: (Frozen, Frozen)) {
+        let ground = &self.land.ground;
+        ground.plans_again(&mut self.way, self.at, Mover::Skis, ice);
     }
 
     pub(crate) fn moves(&mut self, now: u64, seconds: f32) {

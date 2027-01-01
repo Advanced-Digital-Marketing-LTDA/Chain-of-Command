@@ -59,6 +59,14 @@ impl Mover {
     fn has_bridges(self) -> bool {
         matches!(self, Self::Skis | Self::Trucks)
     }
+
+    /// The ice that bears them. A truck weighs almost as much as a light tank.
+    fn needs(self) -> Ice {
+        match self {
+            Self::Skis | Self::Foot => Ice::Men,
+            Self::Tanks | Self::Trucks | Self::SovietTrucks => Ice::Tanks,
+        }
+    }
 }
 
 /// An area of one kind of ground, with straight sides.
@@ -682,7 +690,7 @@ impl Terrain {
     /// Whether they can stand here and get away again. Only some have bridges, so for the others even a narrow
     /// river is no place to go to.
     fn is_firm(&self, square: usize, mover: Mover, ice: Frozen) -> bool {
-        let bears = |water: Water| ice.bears(water) > Ice::None;
+        let bears = |water: Water| ice.bears(water) >= mover.needs();
         let is_bridged = mover.has_bridges() && self.known.grounds[square] != Ground::Ice;
         if !is_bridged && !self.water_in(square).is_none_or(bears) {
             return false;
@@ -726,8 +734,8 @@ impl Terrain {
         unreachable!("no map is all water")
     }
 
-    /// The way for men, or none at all if they can't get there. Whoever is sent onto open water only goes
-    /// as far as the shore.
+    /// The way there, or none at all if they can't get there. Whoever is sent onto open water only goes as
+    /// far as the shore.
     pub(crate) fn way_for_men(
         &self,
         from: Point,
@@ -739,7 +747,52 @@ impl Terrain {
         way.unwrap_or_default()
     }
 
-    /// The same, without any place that has to be avoided.
+    /// Whether the ice on this way bore them before, and doesn't any more.
+    pub(crate) fn has_thawed(
+        &self,
+        way: &[Point],
+        mover: Mover,
+        before: Frozen,
+        ice: Frozen,
+    ) -> bool {
+        let [before, now] = [before, ice].map(|ice| GroundSteps::of(mover, ice));
+        let squares = way.iter().map(|at| self.known.squares.square_at(*at));
+        let mut squares = squares.map(|it| [&before, &now].map(|steps| self.step_into(it, steps)));
+        squares.any(|[before, now]| before.is_some() && now.is_none())
+    }
+
+    /// The way off ice that doesn't bear them, or none at all if they stand on firm ground.
+    pub(crate) fn way_ashore(&self, from: Point, mover: Mover, ice: Frozen) -> Vec<Point> {
+        let ashore = self.shore_for(from, mover, ice);
+        if ashore == from {
+            Vec::new()
+        } else {
+            vec![ashore]
+        }
+    }
+
+    /// Plans this way again once the ice doesn't bear them any more, with the next point last. Whoever stands
+    /// on that ice gets ashore first, and stays there if there is no other way.
+    pub(crate) fn plans_again(
+        &self,
+        way: &mut Vec<Point>,
+        from: Point,
+        mover: Mover,
+        (before, ice): (Frozen, Frozen),
+    ) {
+        let has_thawed = |way: &[Point]| self.has_thawed(way, mover, before, ice);
+        if !has_thawed(way) && !has_thawed(&[from]) {
+            return;
+        }
+        let to = way.first().copied().unwrap_or(from);
+        let ashore = self.way_ashore(from, mover, ice);
+        let starts = ashore.first().copied().unwrap_or(from);
+        *way = self.way_for_men(starts, to, mover, ice);
+        way.reverse();
+        way.extend(ashore);
+    }
+
+    /// The fastest way there that leads past every place that has to be avoided.
     pub(crate) fn route_around(
         &self,
         from: Point,
@@ -945,16 +998,10 @@ const fn steps_at(pace: f32) -> [u32; 2] {
 impl GroundSteps {
     fn of(mover: Mover, ice: Frozen) -> Self {
         let over = |ground: Ground| ground.pace(mover).map(steps_at);
-        let over_water = Water::ALL.map(|water| {
-            let bears = ice.bears(water);
-            match mover {
-                _ if bears == Ice::None => None,
-                Mover::Tanks if bears == Ice::Tanks => over(Ground::Open),
-                Mover::Tanks => None,
-                // A truck weighs almost as much as a light tank.
-                Mover::Trucks | Mover::SovietTrucks if bears != Ice::Tanks => None,
-                _ => over(Ground::Ice),
-            }
+        let over_water = Water::ALL.map(|water| match mover {
+            _ if ice.bears(water) < mover.needs() => None,
+            Mover::Tanks => over(Ground::Open),
+            _ => over(Ground::Ice),
         });
         let over = Ground::ALL.map(over);
         let all = over.iter().chain(&over_water).flatten();
@@ -1259,7 +1306,7 @@ pub(crate) fn along(line: &[Point], point: Point) -> (f32, f32) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use proptest::prelude::*;
 
     use super::*;
@@ -1306,8 +1353,23 @@ mod tests {
         })
     }
 
+    /// Somewhere on a lake, a river or the sea.
+    pub(crate) fn on_the_water() -> impl Strategy<Value = Point> {
+        let ground = Terrain::of_the_isthmus();
+        let (wide, deep) = ground.size();
+        let anywhere = (0..wide, 0..deep).prop_map(|(east, north)| Place { east, north }.into());
+        anywhere.prop_filter("it is water", move |at| ground.ground(*at) == Ground::Ice)
+    }
+
+    /// Whether the ice or a bridge bears them here.
+    pub(crate) fn bears_them(at: Point, mover: Mover, ice: Frozen) -> bool {
+        let ground = Terrain::of_the_isthmus();
+        let has_a_bridge = mover.has_bridges() && ground.ground(at) != Ground::Ice;
+        ground.bears(at, ice) >= mover.needs() || has_a_bridge
+    }
+
     /// Another place that is this far from it at most.
-    fn close_to(from: Point, (east, north): (f32, f32)) -> Point {
+    pub(crate) fn close_to(from: Point, (east, north): (f32, f32)) -> Point {
         let ground = Terrain::of_the_isthmus();
         let there = Point {
             east: from.east + east,
@@ -1326,7 +1388,7 @@ mod tests {
         ])
     }
 
-    fn aside() -> impl Strategy<Value = (f32, f32)> {
+    pub(crate) fn aside() -> impl Strategy<Value = (f32, f32)> {
         (-6_000.0f32..6_000.0, -6_000.0f32..6_000.0)
     }
 
@@ -1340,17 +1402,40 @@ mod tests {
         ) {
             let ground = Terrain::of_the_isthmus();
             let way = ground.route(from, close_to(from, aside), mover, ice);
-            let needs = match mover {
-                Mover::Skis | Mover::Foot => Ice::Men,
-                Mover::Tanks | Mover::Trucks | Mover::SovietTrucks => Ice::Tanks,
-            };
             let mut before = from;
             for at in way.into_iter().flatten() {
-                let has_a_bridge = mover.has_bridges() && ground.ground(at) != Ground::Ice;
-                prop_assert!(ground.bears(at, ice) >= needs || has_a_bridge, "{:?}", at);
+                prop_assert!(bears_them(at, mover, ice), "{:?}", at);
                 // It goes from one square to the next.
                 prop_assert!(before.distance(at) <= 2.0 * SQUARE as f32 * std::f32::consts::SQRT_2);
                 before = at;
+            }
+        }
+
+        /// Nobody else changes their way, and whoever can still get there does.
+        #[test]
+        fn whoever_was_on_ice_that_thaws_gets_off_it_and_goes_around(
+            at in on_the_water(), stands_on_ice: bool, goes: bool, aside in aside(), mover in a_mover(),
+            (ice, before) in ever_more_frozen(),
+        ) {
+            let ground = Terrain::of_the_isthmus();
+            let from = if stands_on_ice { at } else { close_to(at, (0.0, 0.0)) };
+            let to = close_to(at, aside);
+            let planned = ground.route(from, to, mover, before).filter(|_| goes);
+            let mut planned = planned.unwrap_or_default();
+            planned.reverse();
+            let mut way = planned.clone();
+            ground.plans_again(&mut way, from, mover, (before, ice));
+            let bears = |at: &Point| bears_them(*at, mover, ice);
+            if planned.iter().chain([&from]).all(bears) {
+                prop_assert_eq!(way, planned);
+            } else if bears_them(from, mover, before) {
+                prop_assert!(way.iter().all(bears));
+                let there = way.first().copied().unwrap_or(from);
+                prop_assert!(bears(&there));
+                let ashore = ground.shore_for(from, mover, ice);
+                if !planned.is_empty() && ground.route(ashore, to, mover, ice).is_some() {
+                    prop_assert!(there == ground.shore_for(to, mover, ice));
+                }
             }
         }
 

@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::Land;
 use crate::battle::{PLATOON, SQUADS, can_be_a_man_of};
 use crate::close_by::{CLOSE_BY, CloseBy};
+use crate::day::DAY;
 use crate::elsewhere::LeftBehind;
 use crate::ground::LINE;
 use crate::morale::Morale;
@@ -17,6 +18,7 @@ use crate::soldier::SoldierPost;
 use crate::terrain::{Mover, Point, Strongpoint};
 use crate::trace::{Thing, Who};
 use crate::war::{Parted, steps_in};
+use crate::water::Frozen;
 use crate::whole_front::WholeFront;
 use crate::{
     Alert, Automation, Band, Command, Dead, Fighter, Formation, General, Look, Mission, Neighbour,
@@ -506,12 +508,20 @@ impl Front {
 
     /// Whoever leads the platoon or marches without it stays where they are.
     fn stops_marching(&mut self) {
-        let stand = Spot::new(0.0, 0.0);
         if self.is_led_by_the_ai() {
             self.own_way.clear();
-            self.war.player_marches(None, stand);
+            self.stands_still();
         } else if !self.way.is_empty() {
             self.way.clear();
+            self.stands_still();
+        }
+    }
+
+    fn stands_still(&mut self) {
+        let stand = Spot::new(0.0, 0.0);
+        if self.is_led_by_the_ai() {
+            self.war.player_marches(None, stand);
+        } else {
             self.war.command(Command::Walk(stand));
         }
     }
@@ -1390,7 +1400,33 @@ impl Front {
         }
         self.goes_with_the_sector();
         self.finds_what_has_changed();
+        self.plans_its_way_again();
         self.others_go_along()
+    }
+
+    /// The platoon and the player don't march over ice that has become too thin for them.
+    fn plans_its_way_again(&mut self) {
+        let (land, now) = (self.sector.land, self.sector.steps());
+        if !now.is_multiple_of(DAY) {
+            return;
+        }
+        self.marches_around((land.ice(now - 1), land.ice(now)));
+    }
+
+    fn marches_around(&mut self, ice: (Frozen, Frozen)) {
+        let land = self.sector.land;
+        let (platoon, player) = (self.within(self.leader_at()), self.player_place().into());
+        let again = |way: &[Point], from: Point| {
+            let mut way = way.to_vec();
+            land.ground.plans_again(&mut way, from, Mover::Skis, ice);
+            way
+        };
+        let (way, own_way) = (again(&self.way, platoon), again(&self.own_way, player));
+        let marched = self.marches_to().is_some();
+        (self.way, self.own_way) = (way, own_way);
+        if marched && self.marches_to().is_none() {
+            self.stands_still();
+        }
     }
 
     /// The sector knows where the platoon is, and how many are left on both sides.
@@ -1902,12 +1938,15 @@ impl Front {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
 
     /// The platoon by the main road, in the company in front of Summa.
     const PLATOON: (usize, usize) = (4, 0);
-    use crate::Role;
     use crate::platoon::Attackers;
+    use crate::terrain::tests::{bears_them, on_the_water};
+    use crate::{Role, Water};
 
     #[test]
     fn a_leader_goes_on_with_what_is_left_of_the_platoon() {
@@ -1922,6 +1961,28 @@ mod tests {
         assert_eq!(platoon.at, front.sector.units()[4].post(0));
         assert_eq!(front.at, platoon.at);
         assert_eq!(front.war.battle().alive(), platoon.men());
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 16, ..Default::default() })]
+
+        /// Whoever leads the platoon.
+        #[test]
+        fn nobody_marches_on_over_ice_that_thaws(
+            at in on_the_water(), leads: bool, division in 0..Land::isthmus().len(),
+        ) {
+            let post = if leads { Post::PlatoonLeader } else { Post::SquadLeader };
+            let mut front = Front::of_many(1, post, Land::isthmus(), division);
+            let home = front.within(front.leader_at());
+            (front.way, front.own_way) = (vec![home, at], vec![home, at]);
+            let thick = Frozen::of([100.0; Water::ALL.len()]);
+            front.marches_around((thick, thick));
+            prop_assert!(front.way.contains(&at) && front.own_way.contains(&at));
+            front.marches_around((thick, Frozen::OPEN));
+            for next in front.way.iter().chain(&front.own_way) {
+                prop_assert!(bears_them(*next, Mover::Skis, Frozen::OPEN));
+            }
+        }
     }
 
     /// A front whose guns fire at a place this far from the platoon for a whole mission, with what the

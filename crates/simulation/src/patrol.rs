@@ -4,6 +4,7 @@ use crate::soviets::advance;
 use crate::terrain::{Mover, Point};
 use crate::unit_battle::hits;
 use crate::war::steps_in;
+use crate::water::Frozen;
 use crate::{Land, Place, SeededRandom, Sighting};
 
 pub(crate) const MEN: usize = 10;
@@ -147,6 +148,16 @@ impl Patrol {
             Doing::ComingBack => self.turns_back(company, now),
         }
         false
+    }
+
+    #[cfg(test)]
+    pub(crate) fn goes_to(&self) -> Option<Point> {
+        self.way.last().copied()
+    }
+
+    pub(crate) fn plans_again(&mut self, ice: (Frozen, Frozen)) {
+        let ground = &self.land.ground;
+        ground.plans_again(&mut self.way, self.at, Mover::Skis, ice);
     }
 
     fn turns_back(&mut self, company: Point, now: u64) {

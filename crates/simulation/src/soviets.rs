@@ -14,6 +14,7 @@ use crate::tactics::SovietDrill;
 use crate::terrain::{Mover, Point};
 use crate::unit_battle::hits;
 use crate::war::steps_in;
+use crate::water::Frozen;
 use crate::{Land, Place, SeededRandom};
 
 /// How long a detachment gathers in the woods before it attacks.
@@ -434,8 +435,11 @@ impl Group {
         }
     }
 
-    /// Goes straight at these Finns.
+    /// Goes straight at these Finns, but not in a snowstorm.
     pub(crate) fn close_in(&mut self, on: Point, now: u64, seconds: f32) {
+        if self.is_in_a_storm(now) {
+            return;
+        }
         let mut way = vec![on];
         self.at = advance(self.land, self.at, &mut way, Mover::Foot, now, seconds);
         // Whatever comes after the fight begins from here.
@@ -487,8 +491,19 @@ impl Group {
         self.set_out(to, now);
     }
 
+    /// This ice, as far as it bears all of them.
+    fn borne_by(&self, ice: Frozen) -> Frozen {
+        if self.tanks > 0 { ice.for_tanks() } else { ice }
+    }
+
+    pub(crate) fn plans_again(&mut self, (before, now): (Frozen, Frozen)) {
+        let ice = (self.borne_by(before), self.borne_by(now));
+        let ground = &self.land.ground;
+        ground.plans_again(&mut self.way, self.at, Mover::Foot, ice);
+    }
+
     fn set_out(&mut self, to: Point, now: u64) {
-        let (terrain, ice) = (&self.land.ground, self.land.ice(now));
+        let (terrain, ice) = (&self.land.ground, self.borne_by(self.land.ice(now)));
         // Tanks that followed their men in among the trees go back out the same way.
         let drives = (self.tanks > 0)
             .then(|| terrain.route(self.at, to, Mover::Tanks, ice))
@@ -535,7 +550,9 @@ mod tests {
 
     use super::*;
     use crate::supply::{Good, Goods};
+    use crate::terrain::tests::{aside, close_to, on_the_water};
     use crate::weather::tests::before_and_in_a_storm;
+    use crate::{Ice, Water};
 
     #[test]
     fn an_order_to_defend_reaches_a_group_that_attacks_and_waits_for_the_end_of_its_fight() {
@@ -633,6 +650,45 @@ mod tests {
             let [calm, storm] = before_and_in_a_storm(seed, at);
             prop_assert!(goes(Doing::Attacking, calm) && !goes(Doing::Attacking, storm));
             prop_assert!(goes(Doing::Retreating, calm) && goes(Doing::Retreating, storm));
+        }
+
+        #[test]
+        fn nobody_closes_in_on_finns_in_a_snowstorm(
+            seed: u64, men in 1..200_usize, metres in 1.0..1_000.0_f32, seconds in 1.0..60.0_f32,
+        ) {
+            let land = Land::summa().in_the_winter_of(seed);
+            let at = Point::from(land.ground.towns[0]);
+            let finns = Point { north: at.north + metres, ..at };
+            let closes_in = |now: u64| {
+                let mut group = Group::arriving(land, men, 0, at);
+                group.close_in(finns, now, seconds);
+                group.at.distance(finns) < at.distance(finns)
+            };
+            prop_assert_eq!(before_and_in_a_storm(seed, at).map(closes_in), [true, false]);
+        }
+
+        /// Ice that bears only its men is no way for a group with tanks.
+        #[test]
+        fn a_group_only_goes_over_ice_that_bears_all_of_it(
+            seed: u64, at in on_the_water(), aside in aside(), tanks in 0..3_usize, day in 0..100_u64,
+        ) {
+            let land = Land::isthmus()[0].in_the_winter_of(seed);
+            let needs = if tanks > 0 { Ice::Tanks } else { Ice::Men };
+            let shore = land.ground.shore(at, Frozen::OPEN);
+            let mut group = Group::arriving(land, 50, tanks, shore);
+            group.set_out(close_to(at, aside), day * DAY);
+            let ice = land.ice(day * DAY);
+            prop_assert!(group.way.iter().all(|it| land.ground.bears(*it, ice) >= needs));
+
+            let [thick, thin] = [100.0, 20.0].map(|thick| Frozen::of([thick; Water::ALL.len()]));
+            (group.at, group.way) = (at, vec![shore]);
+            group.plans_again((thick, thin));
+            let next = group.way.last().expect("it goes on");
+            prop_assert!(land.ground.bears(*next, thin) >= needs);
+            group.at = at;
+            group.way.clear();
+            group.plans_again((thick, thin));
+            prop_assert_eq!(group.way.is_empty(), tanks == 0);
         }
 
         #[test]

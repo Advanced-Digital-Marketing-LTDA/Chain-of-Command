@@ -91,11 +91,23 @@ func _check_the_weather() -> void:
 	for water: Dictionary in war.ice():
 		if water.has("days"):
 			check(reads(WarText.days(water.days)), "and is told when %s freeze" % water.name)
+	_check_the_ice_on_the_map(war.ice())
+	for time in 20:
+		var ice: Array[Dictionary] = []
+		for water in randi_range(2, 6):
+			ice.append({"bears": randi_range(0, 2)})
+		IsthmusPicture.freeze(ice)
+		_check_the_ice_on_the_map(ice)
+	IsthmusPicture.freeze(war.ice())
+
+
+## The more the ice bears, the paler it is. Open water is the darkest.
+func _check_the_ice_on_the_map(ice: Array[Dictionary]) -> void:
 	var waters := IsthmusPicture.waters
-	var ice := war.ice()
 	for one in ice.size():
 		for other in ice.size():
-			check((waters[one] == waters[other]) == (ice[one].bears == ice[other].bears), "the map shows whom the ice bears")
+			var paler := signf(waters[one].get_luminance() - waters[other].get_luminance())
+			check(paler == signf(ice[one].bears - ice[other].bears), "the map shows whom the ice bears")
 
 
 ## Every regiment gets Orders of its own, and so does the group that covers the main line.

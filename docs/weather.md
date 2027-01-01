@@ -20,7 +20,7 @@ Every War has a winter of its own. Its random seed decides the weather of each d
 ## What it does
 
 - **Sight:** snow, fog and darkness shorten how far everyone sees, on both sides, from a patrol to a tank gun. Nobody sees further than the air lets him.
-- **Snowstorm:** it snows, the wind blows at 10 m/s or more, and one sees 500 m at most. Soviets who attack stop where they are until it is over, and nobody sets out to attack. Trucks of both sides stand still. Whoever goes back goes on. Everyone else moves at 60% of the usual pace.
+- **Snowstorm:** it snows, the wind blows at 10 m/s or more, and one sees 500 m at most. Soviets who attack stop where they are until it is over, also right in front of the Finns, and nobody sets out to attack. Trucks of both sides stand still. Whoever goes back goes on. Everyone else moves at 60% of the usual pace.
 - **Plans:** the Soviet commander waits with an attack for a day if Headquarters expects three hours of storm in its daylight. The Finnish general sends nobody to strike back or to raid in a storm.
 - **Snow on the ground** slows men on foot, tanks and trucks away from the roads, the more the deeper it lies. Roads are kept clear. Men on skis need 10 cm of it.
 - **Cold** makes men use up their winter goods faster, up to two and a half times as fast as at -10 °C. In houses they need half as much, as long as the houses stand.
@@ -28,7 +28,7 @@ Every War has a winter of its own. Its random seed decides the weather of each d
 
 ## Ice
 
-Nobody crosses open water. Cold makes ice, and a thaw takes it away again. It bears men from 10 cm and tanks and trucks from 40 cm. A frozen lake is a way like any other, for both sides.
+Nobody crosses open water. Cold makes ice, and a thaw takes it away again. It bears men from 10 cm and tanks and trucks from 40 cm. A frozen lake is a way like any other, for both sides. A Soviet group with tanks only crosses ice that bears its tanks. When a thaw takes the ice away, everyone whose way leads over it plans another one, and whoever stands on it goes ashore first.
 
 | Water | Bore men in the war | Bore tanks in the war |
 | --- | --- | --- |

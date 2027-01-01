@@ -33,11 +33,12 @@ use crate::soviets::{Doing, Group};
 use crate::supply::{A_SHELL_WEIGHS, Rations};
 use crate::tactics::{Mastery, SovietDrill};
 use crate::tank::SEES_ALONE_WITHIN;
-use crate::terrain::{Around, Point};
+use crate::terrain::{Around, Mover, Point};
 use crate::trace::{EventId, FightResult, Thing, Trace, What, Who};
 use crate::unit::{Lines, PLATOONS, Stance};
 use crate::unit_battle::{LONE_TANK_DESTROYED, Odds, hits};
 use crate::war::steps_in;
+use crate::water::Frozen;
 use crate::weather::Sight;
 use crate::{
     Alert, Answer, Battle, Carrier, Claim, Effort, Ending, Hit, Isthmus, Officer, Order, Place,
@@ -990,6 +991,24 @@ impl Sector {
             };
             let because = self.trace.why(Thing::Day);
             self.happens(Who::General, what, because);
+        }
+        self.everyone_plans_again((before, after));
+    }
+
+    /// Nobody goes on over ice that has become too thin for them.
+    pub(crate) fn everyone_plans_again(&mut self, ice: (Frozen, Frozen)) {
+        for unit in &mut self.units {
+            unit.platoons.iter_mut().for_each(|it| it.plans_again(ice));
+            unit.patrols.iter_mut().for_each(|it| it.plans_again(ice));
+        }
+        self.army
+            .groups
+            .iter_mut()
+            .for_each(|it| it.plans_again(ice));
+        self.trucks_plan_again(ice);
+        let ground = &self.land.ground;
+        for its in &mut self.tank_companies {
+            ground.plans_again(&mut its.way, its.at, Mover::Tanks, ice);
         }
     }
 
@@ -3161,6 +3180,7 @@ mod tests {
     use crate::supply::{Goods, Stores};
     use crate::tactics::FinnishDrill;
     use crate::tactics::SovietTactics;
+    use crate::terrain::tests::{bears_them, on_the_water};
 
     /// Summa's telephones.
     const TELEPHONES: usize = 13;
@@ -3191,6 +3211,34 @@ mod tests {
 
     proptest! {
         #![proptest_config(ProptestConfig { cases: 64, ..Default::default() })]
+
+        #[test]
+        fn everyone_gets_off_ice_that_thaws(
+            at in on_the_water(), unit in 0..9_usize, index in 0..PLATOONS, tanks in 1..20_usize,
+        ) {
+            let land = Land::isthmus()[0];
+            let mut sector = Sector::at(land, 1);
+            let company = sector.is_lent_tanks(tanks, at.into());
+            let company = &mut sector.tank_companies[company];
+            (company.at, company.way) = (at, vec![at]);
+            sector.army.groups = vec![Group::arriving(land, 50, 0, at)];
+            let its = &mut sector.units[unit];
+            its.platoons[index].at = at;
+            its.patrols = vec![Patrol::new(land, at, at.into(), 0)];
+            let thick = Frozen::of([100.0; Water::ALL.len()]);
+            sector.everyone_plans_again((thick, Frozen::OPEN));
+            let its = &sector.units[unit];
+            let everyone = [
+                (sector.tank_companies.last().unwrap().way.last().copied(), Mover::Tanks),
+                (sector.army.groups[0].goes_to(), Mover::Foot),
+                (its.platoons[index].way.last().copied(), Mover::Skis),
+                (its.patrols[0].goes_to(), Mover::Skis),
+            ];
+            for (next, mover) in everyone {
+                let next = next.expect("they leave");
+                prop_assert!(bears_them(next, mover, Frozen::OPEN), "{:?}", mover);
+            }
+        }
 
         #[test]
         fn the_general_hears_of_every_trouble_once_an_hour(
