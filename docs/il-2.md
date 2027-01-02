@@ -22,6 +22,19 @@ Every Air Mission that the player doesn't fly is decided by the [rules of today]
 | Ways: take-off, route, attack, landing | The airfield where they stand, and the target |
 | Enemy aircraft | The Soviets who are in the air there at that hour |
 | Guns, trucks, trains and parked aircraft | What stands at the target |
+| The front line and the troops on both sides of it | [Who holds what at that hour](#the-ground-war-below) |
+
+## The ground war below
+
+Andrew asked for this on 2 January 2027: the front line and the units on the ground are where they are in this game, and the player sees them fight. The number of units can be smaller than the real one.
+
+- **The front line** is drawn on IL-2's map along the whole front, from the line that each side holds at that hour.
+- **Troops stand where they stand here:** infantry, machine guns, anti-tank guns, artillery and tanks, each on its own side and facing the enemy.
+- **Fewer of them:** one gun, tank or group of men in IL-2 stands for several here. The sector that the aircraft fly over gets the most, and the rest of the front a thin line.
+- **Attacks move.** Where this game has an attack at that hour, tanks drive at the line in waves and the guns on both sides fire. A quiet sector stays quiet.
+- **What counts:** what the aircraft destroy is lost here too, multiplied by how many each one stands for. What the troops in IL-2 do to each other is only to be seen, because this game decides the battle on the ground. The log names who destroyed what, so the two can be told apart.
+
+Both maps are one to one. Six towns that are on both, from Koivisto to Kuokkala, fit within 1.6 km of each other, so positions from this game can be used in IL-2.
 
 ## What comes back
 
@@ -44,7 +57,7 @@ For the Finns, the player flies fighters: patrols, interceptions and the escort 
 
 ## Steps
 
-1. **One test mission, written by hand:** an escort over the Isthmus. It is written and waits for Andrew to fly it. It answers the questions below.
+1. **One test mission, written by hand:** an escort over the battle at Summa on 19 December 1939, with the front line of the whole Isthmus and 258 guns, tanks and groups of men along it. It is written and waits for Andrew to fly it. It answers the questions below.
 2. **Writing the file** from a planned Air Mission
 3. **Reading the log** and applying it
 4. **The button** in the Air tab and the screens around it
@@ -69,13 +82,15 @@ The map covers the whole Isthmus, from Helsinki to Leningrad.
 ## What the test has to answer
 
 - Does IL-2 load the file as it is written?
+- Do the troops on the ground shoot at each other, face the right way and stand on dry ground?
+- How many of them can there be before IL-2 slows down?
 
 - Does a mission for one player write all of the events into the log? They are documented for the server that runs missions for several players.
 - Does it run on Andrew's PC, which has Linux?
 
 ## Chosen by Claude
 
-Andrew hasn't confirmed these: the clock stops while the player flies, only the Corps General can choose to fly, and the player can leave a mission to the rules if there is no log.
+Andrew hasn't confirmed these: the battle on the ground in IL-2 doesn't count, only what aircraft destroy there, the clock stops while the player flies, only the Corps General can choose to fly, and the player can leave a mission to the rules if there is no log.
 
 ## The wider war
 
