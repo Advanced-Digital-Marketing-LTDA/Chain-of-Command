@@ -77,6 +77,7 @@ Still to do before the Winter War is finished: [the balance over whole wars](doc
 - [Cut-off Supply, and Supply from the air](docs/cut-off-supply.md): what happens to units behind enemy lines, and how Supply is dropped to them, with what really happened in the Winter War
 - [Repairs, and guns at airfields](docs/repairs.md): crews that repair by themselves, with real repair times
 - [The Leader](docs/leader.md): the plan for running the country
+- [Starting in any month of the war](docs/start-dates.md): the plan for choosing a month and year, with the front of that time
 - [Logistics](docs/logistics.md): how trucks, sleds and trains bring Supply, and what is still planned
 - [Morale](docs/morale.md): when men run, and who is blamed
 - [Skill and experience](docs/skill-and-experience.md): how commanders and soldiers get better

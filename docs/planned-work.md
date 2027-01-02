@@ -106,6 +106,17 @@ Andrew named this phase on 1 January 2027. It comes after phase 4. On 2 January 
 | [Endings:](leader.md#how-a-war-ends) a War can end early or run long, and is judged for the country and for the player's Post | COC-22 |
 | [Medical supplies, weapons](logistics.md#the-goods) and [the way back for the wounded](logistics.md#moving-it) | COC-110 |
 
+## Phase 5.5: start in any month
+
+Andrew added this phase on 2 January 2027. It comes before the wider wars, because it needs much research and tuning.
+
+| What | Task |
+| --- | --- |
+| [Choosing the month and year](start-dates.md) in which a War starts, with the front, units and supplies of that time. First the Winter War, from December 1939 to March 1940 | COC-140 |
+| [Research:](start-dates.md#what-has-to-be-found) the front and every unit on 1 January, 1 February and 1 March 1940 | COC-141 |
+| [The starts](start-dates.md#how-a-later-start-is-made) and the choice on the first screen | COC-142 |
+| [Tuning](start-dates.md#tuning) of each start | COC-143 |
+
 ## Phase 6: war on the sea
 
 | What | Task |

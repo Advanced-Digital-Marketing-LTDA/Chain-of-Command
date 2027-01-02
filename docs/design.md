@@ -33,7 +33,7 @@ The [pilot plan](pilot-plan.md) breaks this into steps.
 1. **Phase 2:** the Soldier, then the Corps General, the Army General and the Supreme Commander, with the whole front, the air force, weather and daylight
 2. **Phase 3:** commanders of regiments, battalions and companies who are simulated one by one
 3. **Phase 4:** [stealth, special missions, raids, motti in any weather, extreme cold, air command and their consequences](new-ways-to-fight.md), then phase 4.5 with better first person, graphics and maps
-4. **Phase 5:** the Leader with the full economy and peace talks
+4. **Phase 5:** the Leader with the full economy and peace talks, then phase 5.5 with [a start in any month of the war](start-dates.md)
 5. **Phase 6:** [war on the sea](war-on-the-sea.md)
 6. **Phase 7:** Operation Barbarossa, Germany's invasion of the Soviet Union in 1941, with several fronts and a deeper economy
 7. **Phase 8:** all of Europe
