@@ -93,7 +93,7 @@ fn seen_along(bearing: f32, from: Point, to: Point) -> (f32, f32) {
     (sin * east + cos * north, cos * east - sin * north)
 }
 
-fn beside(at: Point, bearing: f32, ahead: f32, right: f32) -> Point {
+pub(crate) fn beside(at: Point, bearing: f32, ahead: f32, right: f32) -> Point {
     let (sin, cos) = bearing.sin_cos();
     Point {
         east: at.east + sin * ahead + cos * right,

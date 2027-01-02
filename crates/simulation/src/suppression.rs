@@ -4,7 +4,7 @@
 use crate::Site;
 use crate::battle::{Battle, Fighter, Role, STORM, Spot, pace};
 use crate::bullet::Bullet;
-use crate::footwork::{Stance, cover_near};
+use crate::footwork::{Stance, beside, cover_near};
 use crate::neighbours::Stranger;
 use crate::skill::grown;
 use crate::war::steps_in;
@@ -152,7 +152,8 @@ impl Battle {
         }
     }
 
-    /// The nearest place to hide from someone who fires from there, if nobody else is behind it.
+    /// A place to hide from someone who fires from there, if nobody else is behind it. Nobody runs towards
+    /// the enemy for it, except for his foxhole.
     fn cover_from(&self, index: usize, enemy: Spot) -> Option<(Spot, Stance)> {
         let site = self.works.site()?;
         let man = &self.fighters[index];
@@ -161,7 +162,15 @@ impl Battle {
         let (bearing, ground) = (Site::bearing(here, there), &site.land().ground);
         let foxhole = self.works.foxhole_near(man.spot, COVER_WITHIN);
         let place = foxhole.map(|spot| (spot, Stance::Up)).or_else(|| {
-            let cover = cover_near(ground, here, bearing, COVER_WITHIN, &self.holes, who);
+            let behind = beside(here, bearing, -COVER_WITHIN / 2.0, 0.0);
+            let cover = cover_near(
+                ground,
+                behind,
+                bearing,
+                COVER_WITHIN / 2.0,
+                &self.holes,
+                who,
+            );
             cover.map(|(place, stance)| (site.spot(place), stance))
         });
         let (spot, stance) = place?;
@@ -417,6 +426,7 @@ mod tests {
             };
             prop_assert!(!by_hand);
             prop_assert!(cover.distance(FROM) <= COVER_WITHIN + 0.01);
+            prop_assert!(cover.distance(enemy) >= FROM.distance(enemy) - 0.01);
             let behind = cover.between(enemy, 0.8 / cover.distance(enemy));
             prop_assert!(battle.is_by_a_trunk(behind, 0.1) || !battle.is_by_a_trunk(cover, 1.0));
             // Once he is there, he keeps behind it, and the next man has to find another place.

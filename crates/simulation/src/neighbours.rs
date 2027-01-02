@@ -434,6 +434,7 @@ impl Neighbour {
             let closes_in = (there.z + shoots_from(battle.sight(now))).min(LINE);
             battle.squads_attack(closes_in);
         } else {
+            battle.has_dug(underway.dug);
             battle.will_be_attacked(now, underway.soviets);
         }
         battle.step(now, random);
@@ -993,7 +994,8 @@ mod tests {
         random: &mut SeededRandom,
     ) -> Neighbour {
         let men = platoon.men();
-        let underway = platoon.fight.as_mut().unwrap().is_watched(men);
+        let dug = platoon.digging.foxholes(Land::summa(), platoon.at);
+        let underway = platoon.fight.as_mut().unwrap().is_watched(men, dug);
         let nerves = Nerves::new(platoon.morale, 0);
         let battle = Battle::in_the_sector(men, platoon.morale, nerves, random);
         let its = ((0, 0), 0, site);
@@ -1308,7 +1310,8 @@ mod tests {
             platoon.fights_on(piece * UnitBattle::PIECE, Odds::EVEN, &mut random);
         }
         let men = platoon.men();
-        let underway = platoon.fight.as_mut().unwrap().is_watched(men);
+        let dug = platoon.digging.foxholes(Land::summa(), platoon.at);
+        let underway = platoon.fight.as_mut().unwrap().is_watched(men, dug);
         assert!(underway.distance < ATTACKS_START_AT - 10.0);
         let morale = platoon.morale;
         let battle = Battle::in_the_sector(men, morale, Nerves::new(morale, 0), &mut random);

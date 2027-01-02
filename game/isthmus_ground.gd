@@ -287,6 +287,16 @@ static func far_material(corner: Vector2i, picture: Image, drifts: Texture2D) ->
 	return material
 
 
+## The pieces so close to a place on the map, and where their north-western corners are drawn, as x and z.
+func pieces_near(here: Vector2, within: float) -> Dictionary[MeshInstance3D, Vector2]:
+	var near: Dictionary[MeshInstance3D, Vector2] = {}
+	for corner in _pieces:
+		if _from_square(corner, IsthmusWalk.side(), here) < within + IsthmusWalk.side():
+			var at := _pieces[corner].position
+			near[_pieces[corner]] = Vector2(at.x, at.z + IsthmusWalk.side())
+	return near
+
+
 func _add_piece(made: Dictionary) -> void:
 	var corner: Vector2i = made.corner
 	var piece := _ground(made, _uvs, _indices, LandMesh.material(made.picture))

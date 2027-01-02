@@ -2788,8 +2788,9 @@ impl Sector {
     /// This fight is fought man by man from now on.
     pub(crate) fn watches(&mut self, (unit, index): (usize, usize)) -> Underway {
         let platoon = &mut self.units[unit].platoons[index];
+        let dug = platoon.digging.foxholes(self.land, platoon.at);
         let fight = platoon.fight.as_mut().expect("it fights");
-        fight.is_watched(platoon.men)
+        fight.is_watched(platoon.men, dug)
     }
 
     pub(crate) fn whom_it_fights(&self, which: (usize, usize)) -> usize {

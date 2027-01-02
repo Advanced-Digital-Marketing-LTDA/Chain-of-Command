@@ -174,6 +174,8 @@ pub(crate) struct Underway {
     /// How far apart both sides are, in metres.
     pub distance: f32,
     pub bunkers: usize,
+    /// How deep the holes are that the platoon has dug for itself, from 0 to 1.
+    pub dug: f32,
 }
 
 /// A platoon closing in on Soviets who stay where they are.
@@ -696,7 +698,7 @@ impl Fight {
     }
 
     /// The player watches it from now on.
-    pub fn is_watched(&mut self, finns: usize) -> Underway {
+    pub fn is_watched(&mut self, finns: usize, dug: f32) -> Underway {
         let scene = self.scene().expect("someone still fights");
         let underway = Underway {
             attacks: self.is_an_attack(),
@@ -704,6 +706,7 @@ impl Fight {
             left: self.soviets_left(),
             distance: scene.distance,
             bunkers: self.bunkers(),
+            dug,
         };
         self.kind = Kind::Watched(Watched {
             attacks: underway.attacks,
@@ -924,6 +927,8 @@ mod tests {
         let attack = |seed| {
             let random = &mut SeededRandom::new(seed);
             let mut platoon = Platoon::new(Land::summa(), PLATOON, at, Morale::usual(50, 1.0));
+            // In foxholes they are as safe anywhere.
+            platoon.digging = Digging::default();
             platoon.is_attacked_by(0, Attackers::new(50, 0), 0, true, POOR, random);
             let mut now = 0;
             while platoon.fights_on(now, Odds::EVEN, random).is_none() {

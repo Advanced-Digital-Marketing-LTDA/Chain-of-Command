@@ -59,6 +59,7 @@ var sight := INF
 ## The hulls and turrets of the tanks that run and of the wrecks: whether it is a T-28, a turret and a wreck.
 var _tanks: Dictionary[Array, MultiMeshInstance3D] = {}
 var _blood := MultiMeshInstance3D.new()
+var _foxholes := Foxholes.new()
 ## The pieces of ground that are loaded, by their south-western corners on the map.
 var _pieces: Dictionary[Vector2i, MeshInstance3D] = {}
 ## The trenches and the houses of Summa.
@@ -115,7 +116,7 @@ func _ready() -> void:
 	_blood.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_wire.mesh = ImmediateMesh.new()
 	_wire.material_override = _glowing(WIRE)
-	for shown: Node3D in [_wire, _cuts, _bursts, _gunfire, _house_fires, _tank_guns, _blood]:
+	for shown: Node3D in [_wire, _cuts, _bursts, _gunfire, _house_fires, _tank_guns, _blood, _foxholes]:
 		add_child(shown)
 	var ground := PlaneMesh.new()
 	ground.size = Vector2.ONE * SNOW_REACHES
@@ -271,6 +272,7 @@ func show_moving(war: WarSession, chosen_squads: Array[int], around: Vector2, sh
 		_people[kind].show_men(_who_is_seen(war, kind, around, [0.0, close], in_first_person), _who_is_seen(war, kind, around, [close, PEOPLE_WITHIN], in_first_person), war.seconds())
 	_people["leader"].visible = not (in_first_person and war.post() == "platoon_leader")
 	_fill(_blood.multimesh, war.blood(around, PEOPLE_WITHIN))
+	_foxholes.show_holes(war.foxholes(around, Foxholes.WITHIN), _pieces_near(around))
 	var chosen: Array[Transform3D] = []
 	for squad: int in [] if in_first_person else chosen_squads:
 		for man in war.squad_transforms(squad):
@@ -291,6 +293,17 @@ func _show_fieldworks(war: WarSession, around: Vector2) -> void:
 		_works_of = minute
 		_isthmus.show_fieldworks(war.fieldworks())
 	_house_fires.show_fires(_isthmus.burning_houses(), around, war.seconds())
+
+
+## The pieces of ground where holes can show, and where their north-western corners are drawn.
+func _pieces_near(around: Vector2) -> Dictionary[MeshInstance3D, Vector2]:
+	if walk != null:
+		return _isthmus.pieces_near(WarSession.place_under(around), Foxholes.WITHIN)
+	var near: Dictionary[MeshInstance3D, Vector2] = {}
+	for corner in _pieces:
+		if _from_piece(corner, Vector2(-around.x, around.y)) < Foxholes.WITHIN + LandMesh.SIDE:
+			near[_pieces[corner]] = Vector2(-corner.x, corner.y + LandMesh.SIDE)
+	return near
 
 
 ## How far a place on the map is from the middle of a piece.

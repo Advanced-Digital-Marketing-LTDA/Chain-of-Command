@@ -15,7 +15,7 @@ Bullets and shells that only just miss trouble everyone they pass, on both sides
 | --- | --- |
 | The first near miss | He aims up to 60% worse and opens fire up to 40% less far |
 | 15% | He lies down when he stands still in the open, and is hit 40% less often |
-| 15%, with cover close by | He looks for a foxhole, a shell hole, a tree or the corner of a house within 8 metres, on the side away from whoever fired. Only one man hides at each tree. |
+| 15%, with cover close by | He looks for a foxhole, a shell hole, a tree or the corner of a house within 8 metres, on the side away from whoever fired. Nobody runs towards the enemy for it. Only one man hides at each tree. |
 | 60% | He goes no further than that cover, or lies where he is |
 
 - Whoever holds a place runs for cover within 10 metres of it, and stays there until the fight is over.
