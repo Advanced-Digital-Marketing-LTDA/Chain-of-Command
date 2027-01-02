@@ -150,7 +150,8 @@ const NO_AIRCRAFT: Dictionary[String, String] = {
 	"lost": "the corps has none",
 	"in_the_air": "all of them are in the air",
 	"corps_refuses": "the Corps General didn't allow it",
-	"no_airfield": "no airfield that they could leave from is open",
+	"on_the_move": "all of them are moving to another airfield",
+	"no_airfield": "the airfield where they stand is closed, or has no fuel and bombs",
 }
 const AIRCRAFT: Dictionary[String, String] = {
 	"bombers": "bomber",
@@ -415,10 +416,47 @@ static func planned_mission(planned: Dictionary, points: Array) -> String:
 	return text
 
 
+## Where the aircraft of a division stand, as `WarSession.air_stations()` describes them.
+static func air_station(station: Dictionary) -> String:
+	var kind := "reconnaissance aircraft" if station.aircraft == "scouts" else AIRCRAFT[station.aircraft] + ("" if station.many == 1 else "s")
+	var text := "%d %s of the %s, at %s." % [station.many, kind, station.name, station.at]
+	if station.has("to"):
+		text += " Moving to %s, ready at %s, %s." % [station.to, clock(station.ready_at), date(station.ready_at)]
+	return text
+
+
+## What the map writes at an airfield with fighters, as `WarSession.air_covers()` describes it.
+static func cover(its: Dictionary) -> String:
+	return "%s: in time inside this line" % its.name if its.edge else "%s: never in time" % its.name
+
+
+## A time in seconds, in words.
+static func how_long(seconds: int) -> String:
+	var minutes := ceili(seconds / 60.0)
+	if minutes < 120:
+		return "%d %s" % [minutes, "minute" if minutes == 1 else "minutes"]
+	return "%d h %d min" % [minutes / 60, minutes % 60] if minutes % 60 else "%d h" % (minutes / 60)
+
+
+## Whether fighters that wait on the ground are at a place before bombers.
+static func race(outlook: Dictionary) -> String:
+	var ours := "The fighters need %s from %s" % [how_long(outlook.fighters_need), outlook.from]
+	if not outlook.has("bombers_need"):
+		return ours + ". Every Soviet airfield is closed."
+	var theirs := ", bombers %s from their closest airfield. " % how_long(outlook.bombers_need)
+	if outlook.fighters_need <= outlook.bombers_need:
+		return ours + theirs + "They get there in time."
+	return ours + theirs + "That is too late, so they would stay on the ground. Guard a place closer to them, or move them to a closer airfield."
+
+
 ## What Headquarters expects of an Air Mission, as `WarSession.air_outlook()` describes it.
 static func air_outlook(mission: String, outlook: Dictionary) -> String:
 	var lines: PackedStringArray = []
 	var bombs := FLOWN_BY[mission] == "bombers"
+	if outlook.has("fighters_need"):
+		lines.append(race(outlook))
+	else:
+		lines.append("They start from %s." % outlook.from)
 	if bombs and outlook.target in TARGETS:
 		var text := "They go for %s there." % TARGETS[outlook.target]
 		if outlook.has("destroys"):

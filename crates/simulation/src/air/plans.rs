@@ -10,7 +10,7 @@ use super::{
     AirForce, AirMission, AirOutlook, Aircraft, Flight, Refusal, Target, chance_in, is_good_to_fly,
     kind, never_flies_in, on_day, reach_of, records,
 };
-use crate::airfields::{Airfield, part_on_the_strip};
+use crate::airfields::part_on_the_strip;
 use crate::calendar::Day;
 use crate::day::{DAY, HOUR};
 use crate::terrain::Point;
@@ -19,11 +19,12 @@ use crate::whole_front::MEETS_EVERY;
 use crate::{Land, Place, Sector, Side};
 
 /// Fighters that wait on the ground do so for this long, take off this long after they have heard of enemies who go
-/// to a place this close to the one they guard, in metres, and only if they get there at most this late.
+/// to a place this close to the one they guard, in metres, and get there this much earlier. They stay on the ground if
+/// the bombers would be there first.
 const WAITS_FOR: u64 = 12 * HOUR;
-const TAKES_OFF_IN: u64 = steps_in(3 * 60);
-const GUARDS_WITHIN: f32 = 30_000.0;
-const LATE_AT_MOST: u64 = steps_in(2 * 60);
+pub(super) const TAKES_OFF_IN: u64 = steps_in(3 * 60);
+pub const GUARDS_WITHIN: f32 = 30_000.0;
+pub(super) const STAYS_AHEAD: u64 = steps_in(60);
 
 /// What aircraft do if the weather is bad when they should fly.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,6 +84,8 @@ pub struct PlannedMission {
     pub over_at: u64,
     /// How often the weather has put it off.
     pub put_off: u32,
+    /// The number of the airfield that they start from.
+    pub base: usize,
 }
 
 /// The same, with what only the air force needs.
@@ -186,12 +189,13 @@ impl AirForce {
         }
     }
 
-    /// How many aircraft of this kind the corps could send out then, for so long, if it planned nothing with the
-    /// number `but`. Or why it has none.
+    /// How many aircraft of this kind the corps could send out from this airfield then, for so long, if it planned
+    /// nothing with the number `but`. Or why it has none.
     pub(super) fn free(
         &self,
         corps: &str,
         aircraft: Aircraft,
+        base: usize,
         (from, until): (u64, u64),
         but: Option<u32>,
         now: u64,
@@ -200,28 +204,47 @@ impl AirForce {
         if fleet.left == 0 {
             return Err(Refusal::Lost);
         }
+        let there = self.based_at(corps, aircraft, base, from);
+        if there == 0 {
+            return Err(Refusal::OnTheMove);
+        }
+        // What an airfield can send today says nothing about another day.
+        let airfield = &self.airfields[base];
+        let fuelled = if Day::at(from) > Day::at(now) {
+            usize::MAX
+        } else if airfield.can_send(1) {
+            airfield.loads()
+        } else {
+            return Err(Refusal::NoAirfield);
+        };
         let others = || self.plans_of(corps).filter(|it| Some(it.it.id) != but);
         let (can_fly, _) = self.on_that_day(corps, aircraft, from, but, now);
         if can_fly == 0 {
             return Err(Refusal::NoneLeft);
         }
-        let set_aside = others().filter(|it| it.overlaps(from, until));
+        let set_aside = others().filter(|it| it.it.base == base && it.overlaps(from, until));
         let set_aside: usize = set_aside.map(|it| it.of(aircraft)).sum();
         let flying = self.flights.iter().filter(|it| {
             it.division
                 .is_some_and(|it| self.corps[it].as_deref() == Some(corps))
+                && it.from == airfield.place()
                 && it.lands_at() >= from
         });
         let flying: usize = flying.map(|it| it.of(aircraft)).sum();
-        match fleet.left.saturating_sub(set_aside + flying) {
+        match there.saturating_sub(set_aside + flying) {
             0 => Err(Refusal::InTheAir),
-            there => Ok(there),
+            there => Ok(there.min(fuelled)),
         }
     }
 
     /// What Headquarters expects if this corps sends them now.
     pub fn outlook(&self, corps: &str, plan: AirPlan, land: Land, now: u64) -> AirOutlook {
-        let flight = self.way_of(plan);
+        let wanted = (plan.mission.aircraft(), plan.aircraft);
+        let soon = plan.over_at.unwrap_or(now).max(now);
+        let at_once = (soon, soon + HOUR);
+        let best = self.base_for(corps, wanted, plan.at, at_once, None, now);
+        let base = best.map_or_else(|_| self.closest_base(corps, plan), |it| it.0);
+        let flight = self.route_from(base, (plan.mission, plan.at), 0, plan.aircraft);
         let soonest = now + *crate::dispatches::STAFF_TAKES.end() + flight.arrives_at();
         let over_at = plan.over_at.map_or(soonest, |it| it.max(soonest));
         let planned = Planned::new(
@@ -232,20 +255,14 @@ impl AirForce {
                 plan,
                 over_at,
                 put_off: 0,
+                base,
             },
             &flight,
         );
-        // What the airfields can send today says nothing about another day.
-        let is_today = Day::at(planned.from) == Day::at(now);
-        let what = (Side::Finns, plan.mission, plan.at);
-        let fuelled = self
-            .route(what, now, usize::MAX)
-            .map_or(0, |it| it.aircraft);
-        let free = |aircraft| {
-            let when = (planned.from, planned.until);
-            let free = self.free(corps, aircraft, when, None, now).unwrap_or(0);
-            if is_today { free.min(fuelled) } else { free }
-        };
+        let when = (planned.from, planned.until);
+        let most = (plan.mission.aircraft(), usize::MAX);
+        let most = self.base_for(corps, most, plan.at, when, None, now);
+        let with = self.free(corps, Aircraft::Fighters, base, when, None, now);
         let weather = land.expects(plan.at.into(), now, over_at);
         let is_dark = land.is_dark(over_at);
         let target = Target::of(land, plan);
@@ -269,12 +286,14 @@ impl AirForce {
             bombs: bombs.round() as usize,
             craters: (target == Target::Airfield).then(|| bombs * part_on_the_strip(reach)),
             destroys: destroys(target, bombs, reach).filter(|_| bombs > 0.0),
-            free: free(plan.mission.aircraft()),
+            free: most.map_or(0, |(_, free)| free),
             free_escort: if plan.mission.can_have_an_escort() {
-                free(Aircraft::Fighters)
+                with.unwrap_or(0)
             } else {
                 0
             },
+            base,
+            race: (plan.mission == AirMission::Interception).then(|| self.race_to(base, plan.at)),
         }
     }
 
@@ -289,7 +308,10 @@ impl AirForce {
     ) -> Result<u64, Refusal> {
         let corps = self.corps[division].clone().ok_or(Refusal::Lost)?;
         let soonest = now + self.random.pick(crate::dispatches::STAFF_TAKES);
-        let flight = self.way_of(plan);
+        let wanted = (plan.mission.aircraft(), plan.aircraft);
+        let soon = plan.over_at.unwrap_or(soonest).max(soonest);
+        let (base, _) = self.base_for(&corps, wanted, plan.at, (soon, soon + HOUR), None, now)?;
+        let flight = self.route_from(base, (plan.mission, plan.at), 0, plan.aircraft);
         let soonest_there = if plan.mission == AirMission::Interception {
             soonest
         } else {
@@ -307,18 +329,19 @@ impl AirForce {
                     .over_at
                     .map_or(soonest_there, |it| it.max(soonest_there)),
                 put_off: 0,
+                base,
             },
             &flight,
         );
         let when = (planned.from, planned.until);
-        let free = self.free(&corps, plan.mission.aircraft(), when, None, now)?;
+        let free = self.free(&corps, plan.mission.aircraft(), base, when, None, now)?;
         let (left, all) =
             self.on_that_day(&corps, plan.mission.aircraft(), planned.from, None, now);
         if standing.is_some_and(|it| !super::is_served(it, left, all)) {
             return Err(Refusal::OthersFirst);
         }
         let with = self
-            .free(&corps, Aircraft::Fighters, when, None, now)
+            .free(&corps, Aircraft::Fighters, base, when, None, now)
             .unwrap_or(0);
         planned.it.plan.aircraft = plan.aircraft.min(free);
         planned.it.plan.escort = if plan.mission.can_have_an_escort() {
@@ -361,7 +384,7 @@ impl AirForce {
                     put_off: planned.it.put_off + 1,
                     ..planned.it
                 },
-                &self.way_of(plan),
+                &self.route_from(planned.it.base, (plan.mission, plan.at), 0, plan.aircraft),
             );
             self.planned.push(tomorrow);
             return Ok(tomorrow.it.over_at);
@@ -372,16 +395,14 @@ impl AirForce {
         }
         let corps = self.corps[division].as_deref().ok_or(Refusal::Lost)?;
         let when = (planned.from, planned.until);
-        let free = |aircraft| self.free(corps, aircraft, when, Some(id), now);
-        let aircraft = plan.aircraft.min(free(plan.mission.aircraft())?);
-        let escort = plan.escort.min(free(Aircraft::Fighters).unwrap_or(0));
-        let what = (Side::Finns, plan.mission, plan.at);
-        let route = self
-            .route(what, 0, aircraft + escort)
-            .ok_or(Refusal::NoAirfield)?;
+        let (kind, base) = (plan.mission.aircraft(), planned.it.base);
+        let free = self.free(corps, kind, base, when, Some(id), now)?;
+        let with = self.free(corps, Aircraft::Fighters, base, when, Some(id), now);
+        let route = self.route_from(base, (plan.mission, plan.at), 0, plan.aircraft.min(free));
+        let aircraft = route.aircraft;
         // The bombers come first if there isn't fuel for everyone.
-        let aircraft = aircraft.min(route.aircraft);
-        let escort = escort.min(route.aircraft - aircraft);
+        let fuelled = self.airfields[base].loads() - aircraft;
+        let escort = plan.escort.min(with.unwrap_or(0)).min(fuelled);
         let target = Target::of(sector.land, plan);
         let flight = Flight {
             // An airfield that is farther away than the one they were to leave makes them late.
@@ -408,24 +429,23 @@ impl AirForce {
         self.departs(flight);
     }
 
-    /// The way from the airfield that could send them now, or else from the closest one.
-    fn way_of(&self, plan: AirPlan) -> Flight {
-        let what = (Side::Finns, plan.mission, plan.at);
-        self.route(what, 0, plan.aircraft + plan.escort)
-            .unwrap_or_else(|| {
-                let away = |it: &&Airfield| it.at().distance(plan.at.into());
-                let own = self.airfields.iter().filter(|it| it.side() == Side::Finns);
-                let nearest = own.min_by(|a, b| away(a).total_cmp(&away(b)));
-                Flight::new(
-                    0,
-                    what,
-                    0,
-                    nearest.expect("the Finns have airfields").place(),
-                )
-            })
+    /// The airfield closest to the target where this corps has aircraft for it, even if none of them can go.
+    fn closest_base(&self, corps: &str, plan: AirPlan) -> usize {
+        let away = |it: &usize| self.airfields[*it].at().distance(plan.at.into());
+        let own = (0..self.airfields.len()).filter(|it| self.airfields[*it].side() == Side::Finns);
+        let its = self.stations(corps);
+        let has_some = |it: &usize| {
+            let mut its = its.iter();
+            its.any(|its| its.at == *it && its.aircraft == plan.mission.aircraft())
+        };
+        let closest = own.min_by(|a, b| {
+            let first = has_some(b).cmp(&has_some(a));
+            first.then(away(a).total_cmp(&away(b)))
+        });
+        closest.expect("the Finns have airfields")
     }
 
-    /// Whoever was planned for now sets out. A general hears of it if they don't.
+    /// Whoever has to leave by this time sets out. A general hears of it if they don't.
     pub(super) fn plans_go_on(&mut self, sectors: &mut [&mut Sector], now: u64) {
         // Those who wait on the ground set out only once somebody comes.
         let is_due = |it: &Planned| it.from < now + MEETS_EVERY && !it.waits_at(now);
@@ -453,16 +473,17 @@ impl AirForce {
                 id, division, plan, ..
             } = planned.it;
             let guarded = Point::from(plan.at);
+            let travels = |to: Place| {
+                let way = self.route_from(planned.it.base, (plan.mission, to), 0, plan.aircraft);
+                way.arrives_at()
+            };
             let can_catch = |it: &&Flight| {
                 let to = Point::from(it.target);
-                let what = (Side::Finns, plan.mission, it.target);
-                let ours = self.route(what, leaves_at, plan.aircraft);
                 it.side == Side::Soviets
                     && it.all() > 0
                     && it.mission.aircraft() == Aircraft::Bombers
-                    && now < it.arrives_at()
                     && guarded.distance(to) <= GUARDS_WITHIN
-                    && ours.is_some_and(|ours| ours.arrives_at() <= it.arrives_at() + LATE_AT_MOST)
+                    && leaves_at + travels(it.target) + STAYS_AHEAD <= it.arrives_at()
             };
             // Whoever is hunted by others already is left to them.
             let is_hunted = |target: Place| {
@@ -479,15 +500,23 @@ impl AirForce {
             let corps = self.corps[division].as_deref();
             let free = corps.and_then(|corps| {
                 let when = (leaves_at, planned.until);
-                let free = self.free(corps, Aircraft::Fighters, when, Some(id), now);
+                let free = self.free(
+                    corps,
+                    Aircraft::Fighters,
+                    planned.it.base,
+                    when,
+                    Some(id),
+                    now,
+                );
                 free.ok()
             });
             let Some(free) = free.filter(|_| !never_flies_in(weather)) else {
                 continue;
             };
-            let what = (Side::Finns, plan.mission, enemy.target);
-            let route = self.route(what, leaves_at, plan.aircraft.min(free));
-            let route = route.expect("it was fast enough");
+            // They don't wait in the air for bombers who are far away still.
+            let leaves_at = enemy.arrives_at() - travels(enemy.target) - STAYS_AHEAD;
+            let what = (plan.mission, enemy.target);
+            let route = self.route_from(planned.it.base, what, leaves_at, plan.aircraft.min(free));
             self.planned.retain(|it| it.it.id != id);
             self.leaves(Flight {
                 division: Some(division),
@@ -508,11 +537,13 @@ impl AirForce {
 mod tests {
     use proptest::prelude::*;
 
+    use super::super::AirCover;
     use super::super::tests::{
         a_place, air_is_automatic, can_fly, front, leads_the_corps_of, meets_with,
     };
     use super::*;
     use crate::SeededRandom;
+    use crate::airfields::Airfield;
     use crate::corps::{CorpsCommand, Desk};
 
     /// How often an airfield is attacked to see what comes of it on the whole, and how many aircraft stand there.
@@ -578,6 +609,13 @@ mod tests {
                 meets_with(&mut self.desk, &mut self.force, self.now, &mut self.sectors);
                 self.now += MEETS_EVERY;
             }
+        }
+
+        /// How they would fly, from the airfield where all aircraft of the corps stand.
+        fn way_of(&self, plan: AirPlan) -> Flight {
+            let base = self.force.closest_base(&self.name(), plan);
+            self.force
+                .route_from(base, (plan.mission, plan.at), 0, plan.aircraft)
         }
 
         fn own_flights(&self) -> Vec<Flight> {
@@ -654,7 +692,7 @@ mod tests {
         ) {
             let mut corps = Corps::on_the_isthmus(seed, false, 0);
             let over_at = days * DAY + steps_in(60 * minute);
-            let travel = corps.force.way_of(plan).arrives_at();
+            let travel = corps.way_of(plan).arrives_at();
             let soonest = corps.now + *crate::dispatches::STAFF_TAKES.end() + travel + 2 * MEETS_EVERY;
             prop_assume!(over_at > soonest);
             let plan = AirPlan { over_at: Some(over_at), ..plan };
@@ -666,11 +704,12 @@ mod tests {
             let kind = plan.mission.aircraft();
             prop_assert_eq!(corps.fleet(kind).planned >= planned[0].plan.aircraft, true);
             let name = corps.name();
+            let base = planned[0].base;
             let free = |corps: &Corps| {
                 let when = (over_at, over_at + HOUR);
-                corps.force.free(&name, kind, when, None, corps.now).unwrap_or(0)
+                corps.force.free(&name, kind, base, when, None, corps.now).unwrap_or(0)
             };
-            let but_for_it = corps.force.free(&name, kind, (over_at, over_at + HOUR), Some(planned[0].id), corps.now);
+            let but_for_it = corps.force.free(&name, kind, base, (over_at, over_at + HOUR), Some(planned[0].id), corps.now);
             prop_assert!(free(&corps) < but_for_it.unwrap());
             if is_called_off {
                 corps.orders(CorpsCommand::CallOffAircraft(planned[0].id));
@@ -702,7 +741,7 @@ mod tests {
         ) {
             let over_at = hour * HOUR;
             let mut corps = Corps::on_the_isthmus(seed, true, 0);
-            let travel = corps.force.way_of(plan).arrives_at();
+            let travel = corps.way_of(plan).arrives_at();
             let plan = AirPlan { over_at: Some(over_at), in_bad_weather: choice, ..plan };
             corps.orders(CorpsCommand::SendAircraft(plan));
             prop_assume!(!corps.own_plans().is_empty());
@@ -724,12 +763,130 @@ mod tests {
             prop_assert!(goes || corps.own_flights().is_empty());
         }
 
+        /// Aircraft that move are somewhere all the time, but fly nowhere until their trucks are at the new airfield,
+        /// which takes longer the further it is. Nobody else has to wait for them.
+        #[test]
+        fn aircraft_take_their_time_to_move(
+            seed: u64, which: prop::sample::Index, mission in prop::sample::select(vec![AirMission::Interdiction, AirMission::Patrol]),
+            at in a_place(), to in 0..5_usize,
+        ) {
+            let mut corps = Corps::on_the_isthmus(seed, false, 0);
+            let name = corps.name();
+            let kind = mission.aircraft();
+            let its: Vec<_> = corps.force.stations(&name).into_iter().filter(|it| it.aircraft == kind).collect();
+            prop_assume!(!its.is_empty());
+            let moved = *which.get(&its);
+            let old: usize = its.iter().filter(|it| it.at == moved.at).map(|it| it.many).sum();
+            let has_ice = corps.force.airfields[to].has_ice();
+            corps.orders(CorpsCommand::MoveAircraft(moved.division, kind, to));
+            let goes = to != moved.at;
+            let station = |corps: &Corps| {
+                let all = corps.force.stations(&name);
+                all.into_iter().find(|it| (it.division, it.aircraft) == (moved.division, kind)).unwrap()
+            };
+            prop_assert_eq!(station(&corps).moves.map(|it| it.0), goes.then_some(to));
+            let free_at = |corps: &Corps, base| corps.force.based_at(&name, kind, base, corps.now - MEETS_EVERY);
+            prop_assert_eq!(free_at(&corps, moved.at), if goes { old - moved.many } else { old });
+            let plan = AirPlan { aircraft: 100, in_bad_weather: InBadWeather::Flies, ..AirPlan::usual(mission, at) };
+            corps.orders(CorpsCommand::SendAircraft(plan));
+            let sent: usize = corps.own_flights().iter().map(|it| it.aircraft).sum();
+            prop_assert!(sent <= free_at(&corps, moved.at));
+            prop_assume!(goes && has_ice);
+            // Who stands there already, without those who are moving.
+            let others = |corps: &Corps| -> usize {
+                let all = corps.force.stations(&name).into_iter();
+                let its = all.filter(|it| it.aircraft == kind && it.at == to && it.division != moved.division);
+                its.map(|it| it.many).sum()
+            };
+            let everyone = |corps: &Corps| corps.fleet(kind).left + corps.fleet(kind).lost;
+            let (all, began) = (everyone(&corps), corps.now);
+            while station(&corps).moves.is_some() {
+                let it = station(&corps);
+                prop_assert!(it.at == moved.at || it.at == to);
+                prop_assert_eq!(free_at(&corps, to), others(&corps));
+                let parked: usize = (0..9).flat_map(|it| corps.force.parked_at(it)).filter(|it| it.0 == moved.division && it.1 == kind).map(|it| it.2).sum();
+                prop_assert!(parked <= it.many);
+                prop_assert_eq!(everyone(&corps), all);
+                corps.waits(10);
+                prop_assert!(corps.now < began + 4 * DAY, "they never get there");
+            }
+            prop_assert_eq!((station(&corps).at, free_at(&corps, to)), (to, others(&corps) + station(&corps).many));
+            let straight = corps.force.airfields[to].at().distance(corps.force.airfields[moved.at].at());
+            // Nobody drives a loaded truck faster than this over a winter road.
+            prop_assert!((corps.now - began) as f32 > straight / 10.0 * steps_in(1) as f32);
+        }
+
+        /// Everyone takes off from the airfield that they belong to, and a planner who wants more aircraft than one
+        /// airfield has gets no more than that.
+        #[test]
+        fn aircraft_fly_from_where_they_stand(seed: u64, plan in a_plan(), bases in prop::collection::vec(0..9_usize, 3)) {
+            let mut corps = Corps::on_the_isthmus(seed, false, 11 * HOUR);
+            corps.waits(1);
+            let name = corps.name();
+            let own: Vec<usize> = (0..9).filter(|it| {
+                let it = &corps.force.airfields[*it];
+                it.side() == Side::Finns && it.is_open()
+            }).collect();
+            corps.force.flights.clear();
+            for (division, base) in corps.force.allies(0).collect::<Vec<_>>().into_iter().zip(bases) {
+                corps.force.squadrons[division].iter_mut().for_each(|it| it.base = own[base % own.len()]);
+            }
+            let kind = plan.mission.aircraft();
+            prop_assume!(corps.fleet(kind).ready().is_ok());
+            let plan = AirPlan { aircraft: 1_000, ..plan };
+            corps.orders(CorpsCommand::SendAircraft(plan));
+            let there = |aircraft, it: usize| corps.force.based_at(&name, aircraft, it, corps.now);
+            let most = own.iter().map(|it| there(kind, *it)).max().unwrap();
+            let flights = corps.own_flights();
+            prop_assert_eq!(flights.len(), 1);
+            let from = *own.iter().find(|it| corps.force.airfields[**it].place() == flights[0].from).unwrap();
+            prop_assert_eq!((flights[0].aircraft, there(kind, from)), (most, most));
+            let fighters = flights[0].of(Aircraft::Fighters);
+            prop_assert!(fighters <= there(Aircraft::Fighters, from));
+        }
+
+        /// Fighters are in time everywhere inside the area that the map shows, and too late right outside of it. The
+        /// bombers' airfields make it smaller on their side, and one that is closed doesn't.
+        #[test]
+        fn fighters_cover_what_they_reach_before_the_bombers(seed: u64, part in 0.1..0.99_f32, which in 0..72_usize, closed in 0..9_usize) {
+            let mut corps = Corps::on_the_isthmus(seed, false, 0);
+            corps.waits(1);
+            let covers = corps.force.covers(&corps.name(), corps.now);
+            prop_assume!(!covers.is_empty());
+            let wins = |corps: &Corps, base, at: Point| {
+                let (ours, theirs) = corps.force.race_to(base, at.into());
+                theirs.is_none_or(|theirs| ours <= theirs)
+            };
+            let before = covers.clone();
+            for AirCover { airfield, edge } in covers {
+                let middle = corps.force.airfields[airfield].at();
+                prop_assume!(!edge.is_empty());
+                let at = |part: f32| Point {
+                    east: middle.east + part * (edge[which].east - middle.east),
+                    north: middle.north + part * (edge[which].north - middle.north),
+                };
+                let away = middle.distance(edge[which]);
+                prop_assert!(away < 2_000.0 || wins(&corps, airfield, at(part.min(1.0 - 1_000.0 / away))));
+                prop_assert!(away < 2_000.0 || away > 199_000.0 || !wins(&corps, airfield, at(1.0 + 1_100.0 / away)));
+            }
+            let field = &mut corps.force.airfields[closed];
+            prop_assume!(field.side() == Side::Soviets);
+            let middle = field.at();
+            field.is_bombed(&[middle], 0, &mut SeededRandom::new(seed));
+            for (before, after) in before.iter().zip(corps.force.covers(&corps.name(), corps.now)) {
+                let middle = corps.force.airfields[after.airfield].at();
+                for (less, more) in before.edge.iter().zip(&after.edge) {
+                    prop_assert!(middle.distance(*more) >= middle.distance(*less) - 1.0);
+                }
+            }
+        }
+
         /// Fighters that wait on the ground take off once, only for bombers that come to somewhere around what they
         /// guard, and only if they aren't far too late. Until then they use no flight of the day.
         #[test]
         fn interceptors_wait_for_bombers(
             seed: u64, at in a_place(), (east, north) in (-60_000..60_000_i32, -60_000..60_000_i32),
-            comes in 0..HOUR, is_a_fighter: bool,
+            comes in 0..2 * HOUR, is_a_fighter: bool,
         ) {
             let mut corps = Corps::on_the_isthmus(seed, false, 11 * HOUR);
             let plan = AirPlan { in_bad_weather: InBadWeather::Flies, ..AirPlan::usual(AirMission::Interception, at) };
@@ -747,14 +904,16 @@ mod tests {
             let sectors: Vec<&mut Sector> = corps.sectors.iter_mut().collect();
             corps.force.interceptors_take_off(&sectors, corps.now);
             let flights = corps.own_flights();
-            let way = corps.force.way_of(AirPlan { at: target, ..plan });
+            let way = corps.way_of(AirPlan { at: target, ..plan });
             let there = corps.now + TAKES_OFF_IN + way.arrives_at();
             let is_near = Point::from(target).distance(at.into()) <= GUARDS_WITHIN;
-            let should = !is_a_fighter && is_near && there <= enemy.arrives_at() + LATE_AT_MOST;
+            let should = !is_a_fighter && is_near && there + STAYS_AHEAD <= enemy.arrives_at();
             prop_assert_eq!(flights.len(), usize::from(should));
             prop_assert_eq!(corps.own_plans().len(), usize::from(!should));
             for flight in flights {
-                prop_assert_eq!((flight.target, flight.leaves_at), (target, corps.now + TAKES_OFF_IN));
+                // They are there just ahead of the bombers, neither late nor so early that they have to wait for long.
+                prop_assert_eq!((flight.target, flight.arrives_at() + STAYS_AHEAD), (target, enemy.arrives_at()));
+                prop_assert!(flight.leaves_at >= corps.now + TAKES_OFF_IN);
                 prop_assert_eq!(corps.fleet(Aircraft::Fighters).flown, flight.aircraft);
             }
         }
@@ -798,7 +957,7 @@ mod tests {
                 let reach = reach_of(Side::Finns, AirMission::AirfieldAttack, Target::Airfield);
                 let flight = Flight {
                     aircraft, sent: aircraft, reach: reach as u32, chance, aims_at: Target::Airfield,
-                    ..corps.force.way_of(plan(aircraft))
+                    ..corps.way_of(plan(aircraft))
                 };
                 let mut random = SeededRandom::new(seed);
                 let (mut destroyed, mut burnt, mut craters) = (0, 0.0, 0);

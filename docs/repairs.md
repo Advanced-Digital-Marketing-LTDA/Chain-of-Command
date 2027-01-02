@@ -14,7 +14,7 @@ Andrew asked for both on 1 January 2027, and gave his go the same day. Tasks: CO
 
 ### The rules
 
-- **The airfields:** the Finns have Suur-Merijoki, Immola, Ruokolahti, Värtsilä and Rovaniemi, and the Soviets Levashovo, Besovets, Ukhta and Murmashi. Aircraft take off from the closest one to their target that is open and has fuel and bombs for them.
+- **The airfields:** the Finns have Suur-Merijoki, Immola, Ruokolahti, Värtsilä and Rovaniemi, and the Soviets Levashovo, Besovets, Ukhta and Murmashi. [Every aircraft has one of them](air.md#where-aircraft-stand), which has to be open and have fuel and bombs for it.
 - **Guns:** every airfield has some. They fire at every enemy aircraft within reach, by the same rules as [the other guns](air.md#anti-aircraft-guns).
 
 | Airfields | Guns |

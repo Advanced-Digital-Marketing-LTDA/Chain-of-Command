@@ -31,6 +31,8 @@ var _desk: Desk
 var _strip: OrderStrip
 var _air: AirDesk
 var _flights: Flights
+## Where the fighters are in time, while the player chooses what they guard.
+var _cover: AirCover
 var _repairs := RepairList.new()
 ## Around what the player has chosen in the list of repairs.
 var _marker: MarkedPlace
@@ -79,6 +81,7 @@ func _ready() -> void:
 	_army.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	request.add_child(_army)
 	_air = AirDesk.new(air, _desk.bottom, pick_for)
+	_air.planned.connect(_show_the_cover)
 	_desk.bottom.add_child(request)
 
 
@@ -125,6 +128,7 @@ func begin(war: WarSession, walk: IsthmusWalk) -> void:
 	_map = CorpsMap.new(walk, MAP)
 	_map.can_be_moved = true
 	_map.picked.connect(pick)
+	_cover = AirCover.new(_map)
 	_flights = Flights.new(_map.spot, _map.key)
 	_map.add_child(_flights)
 	_marker = MarkedPlace.new(_map)
@@ -164,6 +168,7 @@ func show_war() -> void:
 	_flights.show_flights(_war.flights_in_the_air())
 	_repairs.show_repairs(_war, corps.points)
 	_desk.count_the_arrivals(Desk.AIR, _air.show_war(corps))
+	_show_the_cover()
 	if corps == _shown:
 		return
 	_shown = corps
@@ -286,6 +291,16 @@ func choose(number: int) -> void:
 	pick_for("")
 
 
+func _show_the_cover() -> void:
+	if _cover == null:
+		return
+	var at: Variant = _air.guards()
+	if at != null or _picking == "interception":
+		_cover.show_covers(_war, at)
+	else:
+		_cover.hide()
+
+
 ## The next click on the map is for this, or for nothing but choosing a division.
 func pick_for(task: String) -> void:
 	_picking = "" if task == _picking else task
@@ -297,6 +312,7 @@ func pick_for(task: String) -> void:
 			_air.buttons[mission].set_pressed_no_signal(mission == _picking)
 		_offer_the_divisions(_shown)
 		_show_the_chosen()
+	_show_the_cover()
 	_ask_to_remove(false)
 
 

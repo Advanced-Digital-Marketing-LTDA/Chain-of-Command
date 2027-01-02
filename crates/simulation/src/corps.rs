@@ -16,8 +16,8 @@ use crate::tactics::Mastery;
 use crate::temperament::{Temperament, steadied};
 use crate::trace::{EventId, Thing, What, Who};
 use crate::{
-    AirMission, AirPlan, Alert, Goal, GunsAt, Judged, Line, Place, Punishment, Reason, Regard,
-    Relations, SeededRandom, Side, StrategicPoint,
+    AirMission, AirPlan, Aircraft, Alert, Goal, GunsAt, Judged, Line, Place, Punishment, Reason,
+    Regard, Relations, SeededRandom, Side, StrategicPoint,
 };
 
 /// A division writes this often, and looks this often whether something has gone wrong.
@@ -67,6 +67,8 @@ pub enum CorpsCommand {
     AnswerForAircraft(usize, AirMission, Option<AirPlan>),
     /// Whether the player wants to hear when it becomes good to fly.
     HearOfFlyingWeather(bool),
+    /// Moves the aircraft of one kind that came with this division to the airfield with this number.
+    MoveAircraft(usize, Aircraft, usize),
     /// Moves the anti-aircraft guns with this number from one place to another.
     MoveGuns {
         from: GunsAt,
@@ -249,6 +251,7 @@ pub struct Desk {
     called_off: Vec<u32>,
     hears_of_flying_weather: bool,
     gun_moves: Vec<(GunsAt, usize, GunsAt)>,
+    aircraft_moves: Vec<(usize, Aircraft, usize)>,
     #[serde(skip)]
     news: Vec<Alert>,
 }
@@ -518,6 +521,7 @@ impl Desk {
             called_off: Vec::new(),
             hears_of_flying_weather: true,
             gun_moves: Vec::new(),
+            aircraft_moves: Vec::new(),
             news: Vec::new(),
         }
     }
@@ -614,6 +618,11 @@ impl Desk {
         moves
     }
 
+    /// Which aircraft the player has told to move to which airfield since the Sectors last met.
+    pub(crate) fn takes_aircraft_moves(&mut self) -> Vec<(usize, Aircraft, usize)> {
+        std::mem::take(&mut self.aircraft_moves)
+    }
+
     /// Whether the player has answered this request, and the division hears of it within a minute.
     pub fn has_answered(&self, division: usize, mission: AirMission) -> bool {
         let is_it = |it: &CorpsCommand| matches!(it, CorpsCommand::AnswerForAircraft(to, what, _) if (*to, *what) == (division, mission));
@@ -649,6 +658,9 @@ impl Desk {
             CorpsCommand::SendAircraft(plan) => self.air_missions.push(plan),
             CorpsCommand::CallOffAircraft(id) => self.called_off.push(id),
             CorpsCommand::HearOfFlyingWeather(wants) => self.hears_of_flying_weather = wants,
+            CorpsCommand::MoveAircraft(division, aircraft, to) => {
+                self.aircraft_moves.push((division, aircraft, to));
+            }
             CorpsCommand::MoveGuns { from, number, to } => {
                 let is_another = |it: &(GunsAt, usize, GunsAt)| (it.0, it.1) != (from, number);
                 self.gun_moves.retain(is_another);
@@ -669,6 +681,7 @@ impl Desk {
         self.air_missions.clear();
         self.called_off.clear();
         self.gun_moves.clear();
+        self.aircraft_moves.clear();
         self.reports.clear();
         self.news.clear();
         self.from_the_army = None;
