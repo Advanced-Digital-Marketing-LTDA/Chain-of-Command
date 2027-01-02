@@ -91,7 +91,7 @@ fn average(results: &[Result]) -> Result {
 
 #[test]
 fn both_methods_give_the_same_winner_and_losses() {
-    const WARS: u64 = 28;
+    const WARS: u64 = 84;
     const THREADS: u64 = 4;
     let full: Vec<(Fight, Result)> = std::thread::scope(|scope| {
         let part = |thread| {
