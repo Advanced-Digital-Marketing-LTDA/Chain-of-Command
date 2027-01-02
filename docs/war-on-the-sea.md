@@ -33,6 +33,8 @@ Andrew asked the same day whether single submarines and destroyers can be fought
 
 War on the Sea comes first. In it the player [steers submarines and destroyers](https://gamepretty.com/?p=26338), fires torpedoes and drops depth charges. Silent Hunter III is next, for commanding a single U-boat from the inside. Our convoy goes into its campaign, and the log of the career tells what was sunk. It records [that a ship was sunk, but not whose it was](https://www.subsim.com/radioroom/archive/index.php/t-147237-p-4.html), so our game has to match the ships itself. UBOAT comes only if that fails.
 
+Andrew chose Silent Hunter III for the U-boats on 2 January 2027, and would like it to reach beyond the Atlantic. The free mod [Grey Wolves Expansion](http://www.silenthunter.cz/tgw/Manual_V3.0_Final.pdf) does: it has campaigns for the Atlantic, the Mediterranean, the Arctic, the Black Sea, and the Indian Ocean and Pacific from Penang. The player always commands a German U-boat. For American submarines in the Pacific there is [Silent Hunter 4](https://en.wikipedia.org/wiki/Silent_Hunter_4:_Wolves_of_the_Pacific).
+
 ## Steps
 
 1. **One test mission, written by hand.** It shows how the result comes back and whether it runs on Andrew's PC, which has Linux.

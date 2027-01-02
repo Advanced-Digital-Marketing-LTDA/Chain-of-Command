@@ -44,14 +44,32 @@ For the Finns, the player flies fighters: patrols, interceptions and the escort 
 
 ## Steps
 
-1. **One test mission, written by hand:** an escort over the Isthmus. It answers the questions below.
+1. **One test mission, written by hand:** an escort over the Isthmus. It is written and waits for Andrew to fly it. It answers the questions below.
 2. **Writing the file** from a planned Air Mission
 3. **Reading the log** and applying it
 4. **The button** in the Air tab and the screens around it
 
+## Names and places
+
+The file needs IL-2's own names. They are in the [database of Scorched Earth](https://sourceforge.net/projects/seow/files/sedb/), a free tool that runs campaigns in IL-2. Positions are in metres from the south-west corner of the map.
+
+| What | In IL-2 |
+| --- | --- |
+| Gulf of Finland map in winter | `FinsGulf/load_w.ini` |
+| Viipuri airfield | 254805, 185743 |
+| Suulajärvi airfield | 297380, 150902 |
+| Heinjoki airfield (Veschevo) | 284189, 176818 |
+| Fokker D.XXI | `DXXI_SARJA3_EARLY` |
+| Blenheim | `BLENHEIM1`, `BLENHEIM4` |
+| I-16, I-153, SB | `I_16TYPE18`, `I_153_M62`, `SB_2M103` |
+| Lentolaivue 24 and 44 | `fiLLv24fi`, `fiLLv44fi` |
+
+The map covers the whole Isthmus, from Helsinki to Leningrad.
+
 ## What the test has to answer
 
-- Does the [Gulf of Finland map](https://forum.il2sturmovik.com/topic/37961-il-2-battle-of-finland/) cover the Isthmus, in winter, and where are our airfields and targets on it?
+- Does IL-2 load the file as it is written?
+
 - Does a mission for one player write all of the events into the log? They are documented for the server that runs missions for several players.
 - Does it run on Andrew's PC, which has Linux?
 

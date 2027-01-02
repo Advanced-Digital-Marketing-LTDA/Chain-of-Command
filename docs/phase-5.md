@@ -66,7 +66,7 @@ Special forces and partisans also spot units, friend or enemy. The Situation Map
 - **Hit and run on skis** against columns, camps and field kitchens
 - **Ambush** on a supply road
 - **Blow up** a bridge, a railway, a depot or a radio station
-- **Attack a headquarters** or a gun position
+- **Attack a headquarters** or a gun position, also [from the inside](#going-into-buildings-and-bunkers)
 - **Take a prisoner,** or watch a road and report what passes
 
 ### How one goes
@@ -77,6 +77,47 @@ Special forces and partisans also spot units, friend or enemy. The Situation Map
 4. It has to get back. Its Report arrives by radio if it has one, or else when the men are home. A lost team sends nothing.
 
 The number of teams is the historical one. A lost team is gone, and new men need time to train.
+
+## Going into buildings and bunkers
+
+Andrew asked for this on 2 January 2027, for raids and special forces that go into compounds and fortifications. They are played in this game's own first person, not in another game. Today houses and bunkers are closed: nobody goes in.
+
+### What can be entered
+
+| Place | Inside |
+| --- | --- |
+| Farmhouse or village house | A few rooms, an attic and a cellar. It can hold a headquarters, a radio, prisoners or sleeping men |
+| Log bunker | One room with the machine gun, and the way in from the trench |
+| Concrete bunker | Chambers for the machine guns, with [the men's quarters between them](https://en.wikipedia.org/wiki/Mannerheim_Line). A typical one was 15 to 20 metres long and 5 to 6 wide. The largest, [Sj5](https://www.nortfort.ru/mline/foto_sj11_e/), was about 80 metres long, with walls of 1.3 metres |
+| Guarded camp | Several buildings with a fence, a gate, sentries and guards who sleep until the alarm |
+
+What stands in a room is what the game already counts there: men, weapons, ammunition, papers and radios. Whoever clears it can take or destroy it, as with [captured supplies](#captured-supplies).
+
+### How a building is cleared
+
+The US Army's [manual of January 1944](https://patcosta.com/wp-content/uploads/2024/07/FM-31-50-Attack-Fortified-Position-Combat-in-Towns-Jan-1944.pdf) is a start. It is younger than the Winter War.
+
+1. **Two parties:** the squad leader goes in with 4 to 6 riflemen. The others cover them from outside, because too many men get in each other's way.
+2. **Pairs:** one throws a grenade into the room. The other goes in right after it, stands with his back to the wall and covers his partner, who searches.
+3. **Every room,** from attic to cellar. An enemy left behind shoots them in the back.
+4. **From the top down** where they can get in there, because [a grenade is easier to throw down](https://lonesentry.com/articles/ttt09/street-fighting.html) than up.
+
+### How a bunker is taken
+
+- **Close its slits.** In February 1940, Soviet tanks [drove up to the Poppius bunker and blocked its firing slits](https://warontherocks.com/2023/02/breaking-the-mannerheim-line-soviet-strategic-and-tactical-adaptation-in-the-finnish-soviet-winter-war/), which forced the Finns out into the open.
+- **Blow it up.** Explosives [on the roof of a casemate](https://military-review.com/12510366-how-the-red-army-broke-into-the-mannerheim-line) made its garrison flee. Two tons of TNT under the walls finished off the bunker.
+- **Go in** by the door, after sneaking up to it or while others keep the slits busy.
+
+### Rules
+
+- **Walls are real.** Nobody walks, sees or shoots through one that would stop him. A bullet goes through a thin door, and not through logs or concrete.
+- **Rooms change a fight:** a grenade does more harm in a closed room, smoke stays, it is dark, and a shot is heard all over the house.
+- **The AI defends** from rooms, doors, stairs and barricades, and also attacks with the steps above. A guard who hears or sees something looks for it, and the rest wake up only once somebody raises the alarm, by the rules of [being seen and heard](#being-seen-and-heard).
+- **They can give up.** Men who are cut off in a building surrender or break out, by their Morale.
+- **Out of sight,** the same attack is decided from the same men, weapons and building, without drawing the rooms.
+- **Each Theater** gets the buildings and fortifications it really had.
+
+**Done when:** the player can lead a team into a guarded house and a bunker, clear them room by room against an AI that defends them, and what was inside is captured or destroyed in the War.
 
 ## Air command
 
@@ -329,18 +370,21 @@ Phase 2 already has [columns that can be cut off](winter-war-plan.md#11-the-rest
 
 1. **Being seen and heard,** because special missions depend on it.
 2. **Consequences,** because special missions and bombing need them to matter.
-3. **Special missions.**
-4. **Air command.**
-5. **Engineers who repair bunkers.**
-6. **Requesting defenses,** which needs those engineers.
-7. **Captured supplies.** They need only phase 2, so they can also come earlier.
-8. **Motti and the war's other tactics,** after being seen and heard, special missions and captured supplies, which they use.
-9. **[Supply from the air](cut-off-supply.md#supply-from-the-air),** for whoever a motti has surrounded.
+3. **Going into buildings and bunkers,** because many special missions end inside one.
+4. **Special missions.**
+5. **Air command.**
+6. **Engineers who repair bunkers.**
+7. **Requesting defenses,** which needs those engineers.
+8. **Captured supplies.** They need only phase 2, so they can also come earlier.
+9. **Motti and the war's other tactics,** after being seen and heard, special missions and captured supplies, which they use.
+10. **[Supply from the air](cut-off-supply.md#supply-from-the-air),** for whoever a motti has surrounded.
 
 This order, the tables of who commands what and the size of each effect are proposals that Andrew hasn't confirmed yet.
 
 ## Still open
 
+- The rooms of Finnish farmhouses and of each kind of bunker, from plans and photos.
+- How the Finns and the Soviets themselves trained to clear a house in 1939.
 - Whether these come before or after Germany's invasion of the Soviet Union within phase 5.
 - Exact numbers and dates of the Finnish patrols and the Soviet ski units, with sources.
 - The real targets of the Finnish bombers for each day of the war.
