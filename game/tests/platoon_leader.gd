@@ -231,7 +231,8 @@ func _listen_to_the_fight() -> void:
 	check(flew > 30 and is_silent, "nobody hears single shots while time flies (%d)" % flew)
 	# Between two fights nobody shoots.
 	await _obeys_until(func() -> bool: return _just_fired(game._battlefield.gunfire, 1.0 / 60.0) > 0, 10)
-	before = _shots_heard(sounds)
+	# Those already on their way to the player were fired before, and sound now.
+	before = _shots_heard(sounds) + _on_the_way(sounds)
 	game.play_at(1)
 	var fired := 0
 	# A fight can begin every 5 seconds, and its shots need a moment to arrive.
@@ -243,8 +244,7 @@ func _listen_to_the_fight() -> void:
 		fired += _just_fired(game._battlefield.gunfire, 1.0 / 60.0)
 	game.toggle_pause()
 	var heard := _shots_heard(sounds) - before
-	var on_the_way := sounds._under_way.filter(func(sound: Dictionary) -> bool: return sound["name"] in ["rifle", "burst"]).size()
-	check(fired > 0 and heard > 0 and heard + on_the_way <= fired, "the shots of the fight are heard, none of them twice (%d of %d)" % [heard, fired])
+	check(fired > 0 and heard > 0 and heard + _on_the_way(sounds) <= fired, "the shots of the fight are heard, none of them twice (%d of %d)" % [heard, fired])
 	game._hud._sound.button_pressed = false
 	check(AudioServer.is_bus_mute(0), "the Sound button turns all sound off")
 	game._hud._sound.button_pressed = true
@@ -278,6 +278,10 @@ func _places_of(buffer: PackedFloat32Array) -> Array[Vector3]:
 
 func _shots_heard(sounds: Sounds) -> int:
 	return sounds.heard.get("rifle", 0) + sounds.heard.get("burst", 0)
+
+
+func _on_the_way(sounds: Sounds) -> int:
+	return sounds._under_way.filter(func(sound: Dictionary) -> bool: return sound["name"] in ["rifle", "burst"]).size()
 
 
 func _just_fired(shots: PackedFloat32Array, passed: float) -> int:
