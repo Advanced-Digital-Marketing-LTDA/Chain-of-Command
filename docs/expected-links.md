@@ -142,7 +142,7 @@ The cause happened, but nothing came of it.
 | Branch General: a day begins | Branch General: water freezes or thaws | 0 of 204 |
 | Branch General: a day begins | Soviet group: frost takes men | 0 of 204 |
 
-## Never happened: 48
+## Never happened: 64
 
 The cause didn't happen in any of these battles.
 
@@ -665,3 +665,19 @@ Something came of it at least once.
 | Soviet commander: aircraft drop bombs | Platoon: loses men or Morale | 4 of 14 |
 | Soviet commander: aircraft drop bombs | Branch General: houses burn | 5 of 14 |
 | Soviet commander: aircraft drop bombs | Branch General: a truck is lost | 1 of 14 |
+| Soviet commander: men are surrounded | Soviet commander: supplies are dropped to them | 0 of 0 |
+| Soviet commander: men are surrounded | Branch General: a supply aircraft is shot down | 0 of 0 |
+| Branch General: a day begins | Soviet commander: supplies are dropped to men of another division | 0 of 0 |
+| Branch General: a day begins | Branch General: a Soviet aircraft for another division is shot down | 0 of 0 |
+| Branch General: a day begins | Branch General: supplies are dropped to companies of another division | 0 of 0 |
+| General above the division: the corps sends aircraft | Branch General: they drop supplies | 0 of 0 |
+| Soviet commander: aircraft drop supplies | Branch General: the crews fall for a false mark | 0 of 0 |
+| Branch General: aircraft drop supplies | Soviet commander: the crews fall for a false mark | 0 of 0 |
+| Soviet commander: aircraft drop supplies | Soviet group: get what was dropped | 0 of 0 |
+| Soviet commander: aircraft drop supplies | Company: gets what was dropped | 0 of 0 |
+| Soviet commander: aircraft fall for a false mark | Soviet group: get what was dropped there | 0 of 0 |
+| Soviet commander: aircraft fall for a false mark | Company: gets what was dropped there | 0 of 0 |
+| Branch General: aircraft drop supplies | Soviet group: get what was dropped | 0 of 0 |
+| Branch General: aircraft drop supplies | Company: gets what was dropped | 0 of 0 |
+| Branch General: aircraft fall for a false mark | Soviet group: get what was dropped there | 0 of 0 |
+| Branch General: aircraft fall for a false mark | Company: gets what was dropped there | 0 of 0 |

@@ -51,7 +51,8 @@ fn scatters(flight: &Flight) -> f32 {
 /// The chance that so many men on the ground bring down an aircraft that flies so high above them.
 fn rifles_hit(men: usize, height: f32) -> f32 {
     let close = (1.0 - height / RIFLES_REACH).max(0.0);
-    1.0 - (1.0 - A_MAN_HITS * close * close).powi(men as i32)
+    // A tiny chance of one man would be rounded away in 1 - (1 - chance)^men.
+    -(men as f32 * (-A_MAN_HITS * close * close).ln_1p()).exp_m1()
 }
 
 /// Men whom a crate can come to.
