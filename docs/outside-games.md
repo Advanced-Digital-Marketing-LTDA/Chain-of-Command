@@ -11,7 +11,7 @@ Air and sea battles go to outside games. Tanks and infantry stay in our own.
 | War | Air | Ships | Submarines |
 | --- | --- | --- | --- |
 | World War I | **IL-2 Flying Circus** | None | None |
-| World War II | [IL-2 1946](il-2.md) | [War on the Sea](war-on-the-sea.md) | **[Silent Hunter III](war-on-the-sea.md#submarines-and-destroyers-in-the-atlantic)**, German U-boats only |
+| World War II | [IL-2 1946](il-2.md) | **[War on the Sea](war-on-the-sea.md)** | **[Silent Hunter III](war-on-the-sea.md#submarines-and-destroyers-in-the-atlantic)**, German U-boats only |
 | Korea | **IL-2 Korea** | None proven. War on the Sea is the closest, as it has [the Iowa and Essex classes](https://store.steampowered.com/news/app/1280780/view/3406427820513295069) that also fought off Korea | None |
 | Vietnam | **DCS**, on a [stand-in map](https://forum.dcs.world/topic/380376-vietnam-map-stand-in/) | **Sea Power** | **Sea Power** |
 | Modern | **DCS** | **Sea Power**, with [a mod for the US Navy from 1991 on](https://steamcommunity.com/sharedfiles/filedetails/?id=3390330875) | **Sea Power**, with [a mod for modern American submarines](https://steamcommunity.com/workshop/filedetails/?id=3433957933) |
@@ -28,6 +28,7 @@ The games have to be simulators. Andrew left out Command: Modern Operations for 
 | IL-2 Flying Circus | [Text files](https://sites.google.com/view/il2-great-battles-emg) | [A text log](https://forum.il2sturmovik.com/topic/92528-pwcg-for-flying-circus/) |
 | IL-2 Korea | [CDG](https://github.com/luftmanu123-tech/CDG2) writes single-player missions | CDG reads kills, ground targets and losses from the game's text log |
 | Sea Power | [.ini files](https://steamcommunity.com/app/1286220/discussions/0/592885093126668472), loaded by [sp-cli](https://github.com/SEARATS/sp-cli) | sp-cli gives every unit and whether it is destroyed, through a mod in the game |
+| War on the Sea | [Text files](https://steamcommunity.com/app/1280780/discussions/3/2952662888292179417/) | The player saves the battle before leaving it; the save is text with [one line for each ship](https://steamcommunity.com/app/1280780/discussions/3/2952662888292179417/) |
 | Cold Waters | [Three text files a mission](https://combatace.com/forums/topic/91455-modding-guide-creating-custom-content-for-cold-waters-by-killerfish-games-cold-waters/) | None found |
 
 ## Why tanks stay here

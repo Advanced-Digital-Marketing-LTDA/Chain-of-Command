@@ -9,7 +9,7 @@ It isn't for the Winter War. At sea that war was mostly [Soviet warships against
 1. Two fleets meet, and the player chooses to fight the battle.
 2. This game stops the clock and writes the battle as a mission for War on the Sea.
 3. The player commands the ships there.
-4. This game reads the result. Ships sunk there are sunk here, and damaged ones go to a port for repairs.
+4. The player saves the battle before leaving it, and this game reads the save. Ships sunk there are sunk here, and damaged ones go to a port for repairs.
 
 Every battle that the player doesn't fight is decided by this game's own rules.
 
@@ -18,7 +18,9 @@ Every battle that the player doesn't fight is decided by this game's own rules.
 | Question | Answer |
 | --- | --- |
 | Can this game write a battle? | Yes, [missions are plain text files](https://steamcommunity.com/app/1280780/discussions/3/2952662888292179417/) |
-| Can it read the result? | A saved campaign [lists the ships that were sunk](https://steamcommunity.com/app/1280780/discussions/3/3108018050533963637/). The test has to show whether a single mission leaves a result too. |
+| Can this game load one battle? | Yes. The player opens it with Single Battle, then Load, which takes [any battle saved outside a campaign, including one made in its Battle Editor](https://steamcommunity.com/app/1280780/discussions/1/3048357185567503910/). |
+| Can it read the result? | Yes, from a save. A battle outside a campaign is saved in the folder `save/combat`, as text with [one line for each ship](https://steamcommunity.com/app/1280780/discussions/3/2952662888292179417/). The player has to save before leaving the battle. The game's own report at the end is [shown on the screen](https://shared.steamstatic.com/store_item_assets/steam/apps/1280780/manuals/WarOnTheSea_Manual.pdf?t=1731023018), and no file of it was found. |
+| What does the test have to show? | How a sunk ship looks in that save, and whether the game loads a battle that our game wrote |
 | Where does it play? | The South Pacific. A [free mod](https://steamcommunity.com/app/1280780/discussions/3/598534283538227299/) adds the Atlantic, with the British, German, Italian and other navies. |
 
 ## Submarines and destroyers in the Atlantic
@@ -37,7 +39,7 @@ Andrew chose Silent Hunter III for the U-boats on 2 January 2027, and would like
 
 ## Steps
 
-1. **One test mission, written by hand.** It shows how the result comes back and whether it runs on Andrew's PC, which has Linux.
+1. **One test battle.** Andrew makes a small one in the Battle Editor, saves it at the start and again after a ship is sunk, and sends both files. They show the format for writing a battle and for reading the result, and whether the game runs on Andrew's PC, which has Linux.
 2. **Writing the mission** from a ship battle
 3. **Reading the result** and applying it
 4. **The button** and the screens around it
