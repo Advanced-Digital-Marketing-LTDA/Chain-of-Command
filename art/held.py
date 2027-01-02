@@ -318,9 +318,12 @@ def main():
         held[f"{hand.__name__}_bare"] = lambda hand=hand: bare(*hand())
         held[f"{hand.__name__}_mitten"] = lambda hand=hand: mitten(*hand())
     for name, build in held.items():
-        if not wanted or name in wanted:
-            sees = 0.05 if name in ("m27", "rifle_bolt") else 0.03
-            build().write(name if name in ("m27", "rifle_bolt", "sleeve") else f"hand_{name}", sees=sees, on_the_ground=False, shade=0.7 if sees == 0.05 else 0.55, sharp=0.6 if sees == 0.05 else 1.2)
+        if wanted and name not in wanted:
+            continue
+        if name in ("m27", "rifle_bolt"):
+            build().write(name, sees=0.05, on_the_ground=False, shade=0.7)
+        else:
+            build().write(name if name == "sleeve" else f"hand_{name}", sees=0.03, on_the_ground=False, shade=0.55, sharp=1.2)
 
 
 if __name__ == "__main__":
