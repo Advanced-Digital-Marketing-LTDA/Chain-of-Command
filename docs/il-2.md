@@ -86,8 +86,10 @@ The map covers the whole Isthmus, from Helsinki to Leningrad.
 
 - Does IL-2 load the file as it is written?
 
-- Does a mission for one player write all of the events into the log? They are documented for the server that runs missions for several players.
-- Does it run on Andrew's PC, which has Linux?
+Two questions are answered:
+
+- **The log works for one player too.** The [Mission Log Reader](https://www.mission4today.com/index.php?name=Downloads&file=details&id=357) reads `eventlog.lst` after single missions, offline and online.
+- **IL-2 runs on Linux.** Players rate it [platinum](https://www.protondb.com/app/15320), lately gold.
 
 ## Chosen by Claude
 

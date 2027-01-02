@@ -17,10 +17,12 @@ Every battle that the player doesn't fight is decided by this game's own rules.
 
 | Question | Answer |
 | --- | --- |
-| Can this game write a battle? | Yes, [missions are plain text files](https://steamcommunity.com/app/1280780/discussions/3/2952662888292179417/) |
-| Can this game load one battle? | Yes. The player opens it with Single Battle, then Load, which takes [any battle saved outside a campaign, including one made in its Battle Editor](https://steamcommunity.com/app/1280780/discussions/1/3048357185567503910/). |
+| Can this game write a battle? | Yes. [Missions are plain text files](https://steamcommunity.com/app/1280780/discussions/3/2952662888292179417/), and the developer adds new ones as [a text file and a line in the mission list](https://steamcommunity.com/app/1280780/discussions/0/3106890248084289510/?ctp=3). The game can be started with [a folder of our own files](https://steamcommunity.com/app/1280780/discussions/0/3106890248084289510/?ctp=3), so its own files stay as they are. |
+| Can this game load one battle? | Yes. Our battle stands in the Single Battle list. No campaign is needed. |
 | Can it read the result? | Yes, from a save. A battle outside a campaign is saved in the folder `save/combat`, as text with [one line for each ship](https://steamcommunity.com/app/1280780/discussions/3/2952662888292179417/). The player has to save before leaving the battle. The game's own report at the end is [shown on the screen](https://shared.steamstatic.com/store_item_assets/steam/apps/1280780/manuals/WarOnTheSea_Manual.pdf?t=1731023018), and no file of it was found. |
-| What does the test have to show? | How a sunk ship looks in that save, and whether the game loads a battle that our game wrote |
+| Does the save know which ships were sunk? | Yes. Since version 1.08e6, [sunk ships are shown as sunk when a battle is loaded](https://steamcommunity.com/app/1280780/discussions/0/3106890248084289510/?ctp=2). |
+| Does it run on Linux? | Yes. Players rate it [platinum](https://www.protondb.com/app/1280780), lately gold. |
+| What is left for the test? | The name of the field that marks a ship as sunk |
 | Where does it play? | The South Pacific. A [free mod](https://steamcommunity.com/app/1280780/discussions/3/598534283538227299/) adds the Atlantic, with the British, German, Italian and other navies. |
 
 ## Submarines and destroyers in the Atlantic
@@ -39,7 +41,7 @@ Andrew chose Silent Hunter III for the U-boats on 2 January 2027, and would like
 
 ## Steps
 
-1. **One test battle.** Andrew makes a small one in the Battle Editor, saves it at the start and again after a ship is sunk, and sends both files. They show the format for writing a battle and for reading the result, and whether the game runs on Andrew's PC, which has Linux.
+1. **One test battle.** Andrew makes a small one in the Battle Editor, saves it at the start and again after a ship is sunk, and sends both files. They show how the save marks the ship.
 2. **Writing the mission** from a ship battle
 3. **Reading the result** and applying it
 4. **The button** and the screens around it

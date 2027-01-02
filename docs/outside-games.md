@@ -10,9 +10,9 @@ Air and sea battles go to outside games. Tanks and infantry stay in our own.
 
 | War | Air | Ships | Submarines |
 | --- | --- | --- | --- |
-| World War I | **IL-2 Flying Circus** | None | None |
-| World War II | [IL-2 1946](il-2.md) | **[War on the Sea](war-on-the-sea.md)** | **[Silent Hunter III](war-on-the-sea.md#submarines-and-destroyers-in-the-atlantic)**, German U-boats only |
-| Korea | **IL-2 Korea** | None proven. War on the Sea is the closest, as it has [the Iowa and Essex classes](https://store.steampowered.com/news/app/1280780/view/3406427820513295069) that also fought off Korea | None |
+| World War I | **IL-2 Flying Circus** | [None](#what-stays-with-our-own-rules) | [None](#what-stays-with-our-own-rules) |
+| World War II | **[IL-2 1946](il-2.md)** | **[War on the Sea](war-on-the-sea.md)** | **[Silent Hunter III](war-on-the-sea.md#submarines-and-destroyers-in-the-atlantic)**, German U-boats only |
+| Korea | **IL-2 Korea** | [Not needed](#what-stays-with-our-own-rules) | [Not needed](#what-stays-with-our-own-rules) |
 | Vietnam | **Sea Power**, with [a mod to fly the aircraft](#flying-over-vietnam) | **Sea Power** | **Sea Power** |
 | Modern | **DCS** | **Sea Power**, with [a mod for the US Navy from 1991 on](https://steamcommunity.com/sharedfiles/filedetails/?id=3390330875) | **Sea Power**, with [a mod for modern American submarines](https://steamcommunity.com/workshop/filedetails/?id=3433957933) |
 
@@ -26,7 +26,14 @@ Andrew chose Sea Power over DCS for the flights on 2 January 2027, until DCS has
 
 - **Flying:** the free mod [Direct Flight](https://steamcommunity.com/sharedfiles/filedetails/?id=3827181796) lets the player fly planes and helicopters with the mouse, as in War Thunder, or with a joystick. The view is from outside the aircraft; its author has switched the cockpit view off for now.
 - **The place:** players have made missions over North Vietnam, such as [a strike on an airfield](https://steamcommunity.com/sharedfiles/filedetails/?id=3365959120) and [dogfights at Hanoi](https://steamcommunity.com/sharedfiles/filedetails/?id=3368291077).
-- **The result:** sp-cli, which reads it, and Direct Flight both run on the mod loader Keel. The test battle has to show that they work together.
+- **The result:** sp-cli, which reads it, and Direct Flight both run on the mod loader Keel. Keel [runs mods for the older loader, Anchor Chain, side by side](https://steamcommunity.com/sharedfiles/filedetails/?id=3835527459), and Direct Flight names [only other flying mods](https://steamcommunity.com/sharedfiles/filedetails/?id=3827181796) as ones it clashes with. sp-cli lists [every unit with whether it is destroyed](https://github.com/SEARATS/sp-cli), and has to read it before the player returns to the main menu.
+
+## What stays with our own rules
+
+- **Korea, ships:** the only battle between warships that was found is [on 2 July 1950](https://history.navy.mil/research/library/online-reading-room/title-list-alphabetically/e/essay-on-naval-battles-of-the-korean-war.html), three Allied ships against six North Korean boats. Otherwise ships shelled the coast and hunted small supply craft.
+- **Korea, submarines:** American ones [scouted and landed raiders](https://archive.navalsubleague.org/1994/u-s-submarine-operations-during-the-korean-war), and no submarine battle was found.
+- **World War I, ships:** no game does both halves. Ultimate Admiral: Dreadnoughts keeps [its ships as text](https://steamcommunity.com/app/1069660/discussions/0/592895271730416481/), but players [can't save during a battle](https://steamcommunity.com/app/1069660/discussions/0/3320862598756355157/), and no result file was found. A [Gallipoli mod for War on the Sea](https://steamcommunity.com/app/1280780/discussions/3/598531396876767593/) was begun in July 2025 and isn't out.
+- **World War I, submarines:** the mod Wolves of the Kaiser for Silent Hunter 4 is the only one found, and no finished release of it.
 
 ## What is known
 
