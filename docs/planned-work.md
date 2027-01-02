@@ -74,6 +74,7 @@ Andrew put the later phases in this order on 2 January 2027.
 | [Buildings and bunkers](new-ways-to-fight.md#going-into-buildings-and-bunkers) that men go into and clear, room by room | COC-130 |
 | [Special missions](new-ways-to-fight.md#special-missions) and raids behind the lines, as each side really did them | COC-83 |
 | [Simo Häyhä, the White Death:](new-ways-to-fight.md#simo-häyhä-the-white-death) a sniper who works alone, is hard to find, and makes every enemy within 1 km fight worse | COC-138 |
+| [Snipers](new-ways-to-fight.md#snipers) of both sides, alone or with a spotter, with the same rules at half his strength | COC-139 |
 | [Playing a special mission in Arma](arma.md), as an option beside our own first person, with its result counted in the War | COC-137 |
 | [Air command:](new-ways-to-fight.md#air-command) strategic targets for the Supreme Commander, and tactical ones for the generals below | COC-84 |
 | [Engineers who repair bunkers](new-ways-to-fight.md#engineers-who-repair-bunkers), and can be seen at work | COC-85 |

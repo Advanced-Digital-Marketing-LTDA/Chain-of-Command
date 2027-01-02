@@ -76,7 +76,7 @@ Special forces and partisans also spot units, friend or enemy. The Situation Map
 3. It does its task, or gives up if its leader decides so.
 4. It has to get back. Its Report arrives by radio if it has one, or else when the men are home. A lost team sends nothing.
 
-One man has missions of his own: [Simo Häyhä](#simo-häyhä-the-white-death), who always goes alone.
+[Snipers](#snipers) go alone or with a spotter, and [Simo Häyhä](#simo-häyhä-the-white-death) always alone.
 
 The number of teams is the historical one. A lost team is gone, and new men need time to train.
 
@@ -148,6 +148,29 @@ Enemies near him fight badly, and he is never the reason that they run. Men [beg
 The halves, the 50%, the 99%, the 40, the 1 km and going alone are Andrew's. Everything else in these rules is a proposal.
 
 **Done when:** the player can send him out alone and take him over, enemies near him fight worse, and none of them runs who wouldn't have run without him.
+
+## Snipers
+
+Andrew added these on 2 January 2027. They go on [special missions](#special-missions) alone or with a spotter, and follow the same rules as [Simo Häyhä](#simo-häyhä-the-white-death) with weaker numbers:
+
+| | Häyhä | Any other sniper |
+| --- | --- | --- |
+| What makes him worse counts | 50% less | 25% less |
+| He is detected, in first person and on the map | from 50% less far | from 25% less far |
+| Supply he needs | 50% less | 25% less |
+| His shots hit, when the AI plays him | 50% more often, at most 99% | 25% more often, at most 90% |
+| Morale that enemies within 1 km act with | 50% less, not below 40 because of him | 25% less, not below 40 because of him |
+| Goes out | always alone | alone or with a spotter |
+
+- **Both sides** have them, as with every rule.
+- **Several snipers** near one unit don't add up. Only the strongest one counts, so a group of them can't do more than Häyhä.
+- **The spotter** watches another direction, so the pair notices enemies sooner, and can bring the Report home if the sniper falls. He follows the rules of any other soldier, so a pair is easier to detect than a sniper alone.
+- **Who sends them:** any general, from those in their own divisions. Without an Order, they shoot from their company's line.
+- **How many** each side gets comes from sources. A lost sniper is gone, and a new one needs time to train.
+
+[An assessment of both sides' snipers](https://www.americanrifleman.org/content/snipers-below-freezing-an-assessment-of-finnish-soviet-sniping-in-the-winter-war/) says that Soviet ones worked in pairs, one watching while the other fired, with 3 to 5 of them in a rifle company and before that only 2. They went for officers, machine gunners and whoever directed the guns.
+
+**Done when:** a general can send a sniper out alone or with a spotter, and each of these effects is there and weaker than Häyhä's.
 
 ## Going into buildings and bunkers
 
@@ -536,7 +559,7 @@ No source found so far says how long a whole division needed to get its vehicles
 2. **Consequences,** because special missions and bombing need them to matter.
 3. **Going into buildings and bunkers,** because many special missions end inside one.
 4. **Special missions,** and after them [playing one in Arma](arma.md).
-5. **[Simo Häyhä](#simo-häyhä-the-white-death),** who needs being seen and heard, and special missions.
+5. **[Simo Häyhä](#simo-häyhä-the-white-death) and other [snipers](#snipers),** who need being seen and heard, and special missions.
 6. **Air command.**
 7. **Engineers who repair bunkers.**
 8. **Requesting defenses,** which needs those engineers.
@@ -549,6 +572,7 @@ This order, the tables of who commands what and the size of each effect are prop
 
 ## Still open
 
+- How many snipers each side had in the winter of 1939-40, in which units, and whether the Finns used spotters.
 - The rooms of Finnish farmhouses and of each kind of bunker, from plans and photos.
 - How the Finns and the Soviets themselves trained to clear a house in 1939.
 - Exact numbers and dates of the Finnish patrols and the Soviet ski units, with sources.
