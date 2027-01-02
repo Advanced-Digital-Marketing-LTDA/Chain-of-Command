@@ -26,9 +26,9 @@ use crate::railways::Railways;
 use crate::supply::Books;
 use crate::war::steps_in;
 use crate::{
-    AirOrder, AirOutlook, AirPlan, AirReport, AirRequest, Aircraft, Airfield, ArmyCommand,
-    Automation, EnemyUnit, Fleet, General, Land, Place, PlannedMission, Repair, Roll, Sector,
-    SeededRandom, Side, StrategicPoint, Victory,
+    AirCover, AirOrder, AirOutlook, AirPlan, AirReport, AirRequest, Aircraft, Airfield,
+    ArmyCommand, Automation, EnemyUnit, Fleet, General, Land, Place, PlannedMission, Repair, Roll,
+    Sector, SeededRandom, Side, Station, StrategicPoint, Victory,
 };
 
 /// How often neighbours learn where the others are, and Soviets can go over from one to the other.
@@ -558,6 +558,23 @@ impl WholeFront {
         let nearest = self.lands.iter().min_by(|a, b| away(a).total_cmp(&away(b)));
         let land = *nearest.expect("the front has divisions");
         Some(self.air_force.outlook(corps, plan, land, self.next_meeting))
+    }
+
+    /// Where the aircraft of the player's corps stand.
+    pub fn air_stations(&self) -> Vec<Station> {
+        let corps = self.desk.corps();
+        corps.map_or_else(Vec::new, |it| self.air_force.stations(it))
+    }
+
+    /// The airfields that aircraft can move to from this one, and how long that takes.
+    pub fn air_moves_from(&self, airfield: usize) -> impl Iterator<Item = (usize, u64)> {
+        self.air_force.moves_from(airfield)
+    }
+
+    /// The ground that the fighters of the player's corps cover from each airfield of theirs.
+    pub fn air_covers(&self) -> Vec<AirCover> {
+        let corps = self.desk.corps();
+        corps.map_or_else(Vec::new, |it| self.air_force.covers(it, self.next_meeting))
     }
 
     /// What came of the Finnish Air Missions that ended in the last day, the last one at the end.

@@ -3,6 +3,7 @@
 //! really did.
 //! Where a flight is follows from when it left, so that every Sector knows all of them once it hears of them.
 
+mod bases;
 mod plans;
 pub(crate) mod raids;
 
@@ -25,8 +26,9 @@ use crate::war::steps_in;
 use crate::whole_front::MEETS_EVERY;
 use crate::{Alert, Effort, Land, Place, Roll, Sector, SeededRandom, Side, Sighting, War};
 
+pub use bases::{AirCover, Station};
 use plans::Planned;
-pub use plans::{AirPlan, InBadWeather, PlannedMission};
+pub use plans::{AirPlan, GUARDS_WITHIN, InBadWeather, PlannedMission};
 pub use raids::{AirOutlook, FlyingWeather, Target};
 pub(crate) use raids::{chance_in, destroyed, is_good_to_fly, never_flies_in, reach_of};
 
@@ -137,7 +139,9 @@ pub enum Refusal {
     InTheAir,
     /// The last ones are kept for generals of whom those above think more.
     OthersFirst,
-    /// No airfield is open to start from.
+    /// All of this kind are moving to another airfield.
+    OnTheMove,
+    /// The airfields that they belong to are closed, or have no fuel and bombs.
     NoAirfield,
     /// The Corps General said no, or nothing in time.
     CorpsRefuses,
@@ -892,6 +896,13 @@ fn on_day(day: Day, a_day: f64) -> usize {
     by(day.0 + 1) - by(day.0)
 }
 
+/// What the Soviets had in the air over Finland on that day.
+fn soviets_on(day: Day) -> &'static SovietDays {
+    let mut days = records().soviet_days.iter().rev();
+    let now = days.find(|it| it.from <= day);
+    now.expect("they fly from the first day")
+}
+
 /// Which part of its aircraft a side still has, if it has lost so many over the front. As many as were really
 /// lost by then are missing in the numbers already.
 fn still_there(aircraft: usize, lost: usize, lost_in_the_war: usize, day: Day) -> f64 {
@@ -915,6 +926,9 @@ struct Squadron {
     lost: usize,
     /// Those of the days before too, if more flew than a day has.
     flown_today: usize,
+    /// The number of the airfield that they fly from and come back to.
+    base: usize,
+    moves: Option<bases::Move>,
 }
 
 /// Whoever decides where the aircraft of a division fly: the general right above it.
@@ -994,12 +1008,25 @@ impl AirForce {
         if now.is_multiple_of(DAY) {
             self.day_begins(Day::at(now.saturating_sub(1)));
         }
+        self.bases_are_chosen(sectors);
         self.aircraft_change_hands(&before, sectors);
         self.aircraft_come(Day::at(now), sectors);
         self.flights_meet(now);
         self.airfields_go_on(now, sectors, desk);
         self.flights_end(now, sectors);
         self.guns_are_moved(now, sectors, desk);
+        for (division, aircraft, to) in desk.takes_aircraft_moves() {
+            if sectors
+                .get(division)
+                .is_some_and(|it| desk.commands(&it.roll))
+            {
+                self.moves(division, aircraft, to, now);
+            }
+        }
+        if now.is_multiple_of(HOUR) {
+            self.staffs_choose_bases(sectors, now);
+        }
+        self.moves_go_on(now, sectors);
         for id in desk.takes_what_is_called_off() {
             self.is_called_off(id, |division| desk.commands(&sectors[division].roll));
         }
@@ -1119,7 +1146,7 @@ impl AirForce {
         };
         let lost = aircraft.min(*left);
         *left -= lost;
-        let division = flight.division;
+        let (division, from) = (flight.division, flight.from);
         match flight.side {
             Side::Finns => self.finns_lost += lost,
             Side::Soviets => self.soviets_lost += lost,
@@ -1127,18 +1154,20 @@ impl AirForce {
         let Some(division) = division else {
             return lost;
         };
-        self.corps_loses(division, kind, lost);
+        self.corps_loses(division, from, kind, lost);
         lost
     }
 
-    /// The corps of this division has so many aircraft less.
-    fn corps_loses(&mut self, division: usize, kind: Aircraft, lost: usize) {
+    /// The corps of this division has so many aircraft less, of those that fly from there.
+    fn corps_loses(&mut self, division: usize, from: Place, kind: Aircraft, lost: usize) {
         for _ in 0..lost {
             let all = 0..self.squadrons.len();
             // The division may have gone to another corps since, and left nobody there.
             let most = all.max_by_key(|it| {
-                let left = self.squadrons[*it][kind as usize].left;
-                (left > 0, self.corps[*it] == self.corps[division], left)
+                let Squadron { left, base, .. } = self.squadrons[*it][kind as usize];
+                let is_from_there = self.airfields[base].place() == from;
+                let is_an_ally = self.corps[*it] == self.corps[division];
+                (left > 0, is_an_ally, is_from_there, left)
             });
             let most = most.expect("the division itself is one");
             let squadron = &mut self.squadrons[most][kind as usize];
@@ -1373,10 +1402,7 @@ impl AirForce {
     }
 
     fn bombers_today(&self, day: Day) -> usize {
-        let days = &records().soviet_days;
-        let now = days.iter().rev().find(|it| it.from <= day);
-        let now = now.expect("they fly from the first day");
-        let lost = records().soviets_lost_in_the_war;
+        let (now, lost) = (soviets_on(day), records().soviets_lost_in_the_war);
         on_day(
             day,
             now.bombers * still_there(now.aircraft, self.soviets_lost, lost, day),
@@ -1825,59 +1851,12 @@ impl AirForce {
         })
     }
 
-    /// The aircraft of each division that stand at this airfield, of each kind. They stay at the one closest to their
-    /// division, also if it is closed now.
-    fn parked_at(
-        &self,
-        number: usize,
-        sectors: &[&mut Sector],
-        now: u64,
-    ) -> Vec<(usize, Aircraft, usize)> {
-        let grounded = Aircraft::ALL.map(|it| self.on_the_ground(it, now));
-        let mut parked = Vec::new();
-        for (division, sector) in sectors.iter().enumerate().take(self.squadrons.len()) {
-            let at = sector.middle_of(Side::Finns);
-            let has_ground = |it: &&Airfield| it.side() == Side::Finns && it.has_ice();
-            let all = self.airfields.iter().filter(has_ground);
-            let nearest = all.min_by(|a, b| a.at().distance(at).total_cmp(&b.at().distance(at)));
-            if nearest != Some(&self.airfields[number]) {
-                continue;
-            }
-            for aircraft in Aircraft::ALL {
-                parked.push((division, aircraft, grounded[aircraft as usize][division]));
-            }
-        }
-        parked
-    }
-
-    /// How many aircraft of this kind each division has on the ground. Those that wait for their takeoff stand there
-    /// too. Whatever flies for a division and isn't its own belongs to the others of its corps.
-    fn on_the_ground(&self, aircraft: Aircraft, now: u64) -> Vec<usize> {
-        let squadrons = self.squadrons.iter();
-        let mut there: Vec<usize> = squadrons.map(|it| it[aircraft as usize].left).collect();
-        for flight in self.flights.iter().filter(|it| it.leaves_at <= now) {
-            let Some(division) = flight.division else {
-                continue;
-            };
-            let mut flying = flight.of(aircraft);
-            let others = self.allies(division).filter(|it| *it != division);
-            for owner in std::iter::once(division).chain(others) {
-                let its = flying.min(there[owner]);
-                there[owner] -= its;
-                flying -= its;
-            }
-        }
-        there
-    }
-
     /// How many aircraft the Soviets have on the ground at one of their airfields. All of them have as many, without
     /// those who are in the air and those who were destroyed there today.
     fn soviets_parked(&self, number: usize, now: u64) -> usize {
         let day = Day::at(now);
         let airfield = &self.airfields[number];
-        let days = records().soviet_days.iter().rev();
-        let today = days.filter(|it| it.from <= day).map(|it| it.aircraft);
-        let today: usize = today.take(1).sum();
+        let today = soviets_on(day).aircraft;
         let all = self
             .airfields
             .iter()
@@ -1907,10 +1886,7 @@ impl AirForce {
             let (side, at) = (self.airfields[number].side(), self.airfields[number].at());
             let was_open = self.airfields[number].is_open();
             let parked = match side {
-                Side::Finns => {
-                    let parked = self.parked_at(number, sectors, now);
-                    parked.iter().map(|it| it.2).sum()
-                }
+                Side::Finns => self.parked_at(number, now).iter().map(|it| it.2).sum(),
                 Side::Soviets => self.soviets_parked(number, now),
             };
             self.airfields[number].has_parked(parked);
@@ -1950,60 +1926,72 @@ impl AirForce {
         }
     }
 
-    /// Others take the place of aircraft that were destroyed while they waited for their takeoff. If their corps has
-    /// no others, fewer leave, the last flight first. Returns those that nobody is left for, and why.
+    /// Others of their corps at the same airfield take the place of aircraft that were destroyed while they waited for
+    /// their takeoff. If there are none, fewer leave, the last flight first. Returns those that nobody is left for, and
+    /// why.
     fn fewer_leave(&mut self, now: u64) -> Vec<(Flight, Refusal)> {
         let mut stay = Vec::new();
         for first in 0..self.squadrons.len() {
             if self.allies(first).next() != Some(first) {
                 continue;
             }
-            for aircraft in Aircraft::ALL {
-                let its = self.allies(first);
-                let left: usize = its
-                    .map(|it| self.squadrons[it][aircraft as usize].left)
-                    .sum();
-                while self.in_the_air(first, aircraft) > left {
-                    let its: Vec<usize> = self.allies(first).collect();
-                    let waits = |it: &&mut Flight| {
-                        let is_ours = it.division.is_some_and(|it| its.contains(&it));
-                        is_ours && now < it.leaves_at && it.of(aircraft) > 0
-                    };
-                    let waiting = self.flights.iter_mut().filter(waits);
-                    let Some(flight) = waiting.max_by_key(|it| (it.leaves_at, it.id)) else {
+            for (base, aircraft) in
+                (0..self.airfields.len()).flat_map(|base| Aircraft::ALL.map(|it| (base, it)))
+            {
+                let left = self.belong_to(first, aircraft, base);
+                while self.flying_from(self.corps[first].as_deref(), aircraft, base) > left {
+                    let Some(index) = self.last_to_leave(first, aircraft, base, now) else {
                         break;
                     };
-                    let before = *flight;
-                    if flight.mission.aircraft() == aircraft {
-                        flight.aircraft -= 1;
-                        flight.sent -= 1;
-                    } else {
-                        flight.escort -= 1;
-                        flight.escort_sent -= 1;
-                    }
-                    let now_has = *flight;
-                    if now_has.aircraft > 0 {
-                        self.does_not_fly(before, now_has);
-                        continue;
-                    }
-                    self.does_not_fly(
-                        before,
-                        Flight {
-                            escort: 0,
-                            ..now_has
-                        },
-                    );
-                    self.flights.retain(|it| it.id != before.id);
                     let why = if left == 0 {
                         Refusal::Lost
                     } else {
                         Refusal::InTheAir
                     };
-                    stay.push((before, why));
+                    stay.extend(self.one_stays(index, aircraft).map(|it| (it, why)));
                 }
             }
         }
         stay
+    }
+
+    /// The flight with these aircraft of the division's corps that leaves last from this airfield, if any still waits.
+    fn last_to_leave(
+        &self,
+        division: usize,
+        aircraft: Aircraft,
+        base: usize,
+        now: u64,
+    ) -> Option<usize> {
+        let from = self.airfields[base].place();
+        let is_ours = |it: usize| self.corps[it] == self.corps[division];
+        let waits = |it: &Flight| {
+            it.from == from
+                && now < it.leaves_at
+                && it.of(aircraft) > 0
+                && it.division.is_some_and(is_ours)
+        };
+        let waiting = (0..self.flights.len()).filter(|it| waits(&self.flights[*it]));
+        waiting.max_by_key(|it| (self.flights[*it].leaves_at, self.flights[*it].id))
+    }
+
+    /// One of these aircraft doesn't leave with its flight. Returns the flight if nobody is left to carry it out.
+    fn one_stays(&mut self, index: usize, aircraft: Aircraft) -> Option<Flight> {
+        let before = self.flights[index];
+        let mut after = before;
+        if before.mission.aircraft() == aircraft {
+            (after.aircraft, after.sent) = (after.aircraft - 1, after.sent - 1);
+        } else {
+            (after.escort, after.escort_sent) = (after.escort - 1, after.escort_sent - 1);
+        }
+        if after.aircraft > 0 {
+            self.flights[index] = after;
+            self.does_not_fly(before, after);
+            return None;
+        }
+        self.does_not_fly(before, Flight { escort: 0, ..after });
+        self.flights.remove(index);
+        Some(before)
     }
 
     /// Only these of the flight still leave. The others haven't flown today, and their fuel and bombs stay here.
@@ -2087,16 +2075,10 @@ impl AirForce {
             self.flights[index].burnt += raid.loads;
             match side {
                 Side::Finns => {
-                    let parked = self.parked_at(number, sectors, now);
+                    let parked = self.parked_at(number, now);
                     self.finns_lose_on_the_ground(raid.aircraft, parked);
-                    let left = self.parked_at(number, sectors, now);
-                    self.airfields[number].has_parked(left.iter().map(|it| it.2).sum());
                 }
-                Side::Soviets => {
-                    self.soviets_lost += raid.aircraft;
-                    let left = self.soviets_parked(number, now);
-                    self.airfields[number].has_parked(left);
-                }
+                Side::Soviets => self.soviets_lost += raid.aircraft,
             }
             let sector = &mut *sectors[closest(sectors, at)];
             let why = [sector.drops_bombs(flight)];
@@ -2139,7 +2121,8 @@ impl AirForce {
     }
 
     /// Whoever wanted to land here goes to the closest one that is open. If none is, they land here beside the craters.
-    /// Whoever hasn't left yet does so from another one that can send all of them. Returns those who can't go at all.
+    /// Soviets who haven't left yet do so from another one that can send all of them. Finns can't leave the one where
+    /// they stand. Returns those who can't go at all.
     fn flights_turn_elsewhere(&mut self, closed: usize, now: u64) -> Vec<Flight> {
         let (side, place) = (
             self.airfields[closed].side(),
@@ -2165,7 +2148,8 @@ impl AirForce {
         for flight in waiting {
             self.airfields[closed].unloads(flight.all());
             let another = self.airfield_to_leave(side, flight.target, flight.all());
-            let another = another.filter(|it| self.airfields[*it].can_send(flight.all()));
+            let another = another
+                .filter(|it| side == Side::Soviets && self.airfields[*it].can_send(flight.all()));
             if let Some(another) = another {
                 let from = self.airfields[another].place();
                 self.airfields[another].sends(flight.all());
@@ -2520,7 +2504,9 @@ mod tests {
             prop_assert!(force.flights.iter().filter(waits).all(|it| is_open(it.from)));
             prop_assert_eq!(force.flights.len() + stay.len(), all);
             prop_assert_eq!(many(&force.flights) + many(&stay), waited);
-            prop_assert!(!any_open || stay.is_empty());
+            prop_assert!(!any_open || side == Side::Finns || stay.is_empty());
+            let was_open = |it: &Flight| is_open(it.from);
+            prop_assert!(!stay.iter().any(was_open));
         }
 
     }
@@ -2546,7 +2532,7 @@ mod tests {
             let (had, lost) = aircraft(&force);
             let mut desk = Desk::new(0);
             let mut all: Vec<&mut Sector> = sectors.iter_mut().collect();
-            let finns = force.parked_at(number, &all, now).iter().map(|it| it.2).sum();
+            let finns = force.parked_at(number, now).iter().map(|it| it.2).sum();
             let soviets = |force: &AirForce| force.soviets_parked(number, now);
             let parked = if side == Side::Finns { finns } else { soviets(&force) };
             force.airfields[number].has_parked(parked);
@@ -2563,15 +2549,64 @@ mod tests {
             prop_assert_eq!(had - has, finns);
             prop_assert_eq!(finns + soviets, told);
             prop_assert_eq!(if side == Side::Finns { soviets } else { finns }, 0);
-            prop_assert!(finns + soviets <= parked);
-            prop_assert!(side == Side::Finns || soviets + force.soviets_parked(number, now) == parked);
+            prop_assert!(told <= parked);
+            prop_assert_eq!(force.airfields[number].parked(), parked - told);
         }
 
-        /// Aircraft stand on the ground until they leave, also those with an Order to fly. When some are destroyed, no
-        /// more leave than are left, and those in the air fly on.
+        /// However often the Finns come back in a day, an airfield loses only the aircraft that stand there. The next
+        /// day, every Soviet airfield has fewer.
+        #[test]
+        fn soviet_aircraft_are_destroyed_only_once(
+            raids in vec((0..9_usize, 1..4_usize), 1..30), day in 0..104_u64, seed: u64,
+        ) {
+            let mut sectors = front(seed, false);
+            let (mut force, mut desk) = (AirForce::new(seed), Desk::new(0));
+            let mut now = day * DAY + 6 * HOUR;
+            meets(&mut force, now, &mut sectors);
+            let mut all: Vec<&mut Sector> = sectors.iter_mut().collect();
+            let parked = |force: &AirForce| -> Vec<usize> {
+                let all = force.airfields.iter().filter(|it| it.side() == Side::Soviets);
+                all.map(Airfield::parked).collect()
+            };
+            force.flights.clear();
+            force.airfields_go_on(now, &mut all, &mut desk);
+            for (number, flights) in raids {
+                now += MEETS_EVERY;
+                let airfield = &force.airfields[number];
+                let (place, side) = (airfield.place(), airfield.side());
+                force.flights.clear();
+                if side == Side::Soviets {
+                    for _ in 0..flights {
+                        force.have_just_bombed(Side::Finns, place, now);
+                    }
+                }
+                let (stood, lost) = (parked(&force), force.soviets_lost);
+                force.airfields_go_on(now, &mut all, &mut desk);
+                let gone = force.soviets_lost - lost;
+                prop_assert_eq!(stood.iter().sum::<usize>() - parked(&force).iter().sum::<usize>(), gone);
+                prop_assert!(stood.iter().zip(parked(&force)).all(|(had, has)| has <= *had));
+                let told: usize = force.flights.iter().map(|it| it.destroyed).sum();
+                prop_assert_eq!(told, gone);
+            }
+            let tomorrow = (day + 1) * DAY;
+            let soviet = (0..9).filter(|it| force.airfields[*it].side() == Side::Soviets);
+            let new = AirForce::new(seed);
+            let without: Vec<usize> = soviet.map(|it| new.soviets_parked(it, tomorrow)).collect();
+            force.flights.clear();
+            force.day_begins(Day(day));
+            force.airfields_go_on(tomorrow, &mut all, &mut desk);
+            // The numbers of each day already leave out those who were really lost by then.
+            let is_more = force.soviets_lost >= records().soviets_lost_in_the_war + without.len();
+            let mut both = parked(&force).into_iter().zip(without);
+            prop_assert!(both.all(|(has, had)| has < had || !is_more && has == had));
+        }
+
+        /// Aircraft stand at their airfield until they leave, also those with an Order to fly. When some are destroyed,
+        /// no more leave from there than are left, and those in the air fly on.
         #[test]
         fn aircraft_wait_for_their_takeoff_on_the_ground(
-            flying in vec((0..40_usize, a_mission(), a_place(), 1..8_usize, 0..4_usize, any::<bool>()), 1..8),
+            bases in vec(any::<prop::sample::Index>(), 12 * 3), hit in any::<prop::sample::Index>(),
+            flying in vec((0..40_usize, a_mission(), a_place(), 1..8_usize, 0..4_usize, any::<bool>()), 1..12),
             lost in 0..40_usize, seed: u64,
         ) {
             let mut sectors = front(seed, false);
@@ -2579,60 +2614,65 @@ mod tests {
             meets(&mut force, 0, &mut sectors);
             force.flights.clear();
             let now = DAY;
-            let on_the_ground = |force: &AirForce, now| {
-                Aircraft::ALL.map(|it| force.on_the_ground(it, now).iter().sum::<usize>())
+            let own: Vec<usize> = (0..force.airfields.len()).filter(|it| force.airfields[*it].side() == Side::Finns).collect();
+            let mut bases = bases.iter().cycle();
+            for squadron in force.squadrons.iter_mut().flatten() {
+                (squadron.base, squadron.moves) = (*bases.next().unwrap().get(&own), None);
+            }
+            let stand = |force: &AirForce, base, aircraft, now| -> usize {
+                let parked = force.parked_at(base, now).into_iter();
+                parked.filter(|it| it.1 == aircraft).map(|it| it.2).sum()
             };
-            let all = on_the_ground(&force, now);
+            let places: Vec<_> = own.iter().flat_map(|base| Aircraft::ALL.map(|it| (*base, it))).collect();
+            let all: Vec<usize> = places.iter().map(|(base, it)| stand(&force, *base, *it, now)).collect();
             for (division, mission, target, aircraft, escort, waits) in flying {
                 let division = division % force.squadrons.len();
-                let leaves_at = if waits { now + 1 } else { now };
-                let Some(flight) = force.has_left(Side::Finns, mission, target, leaves_at) else { continue };
+                let base = force.squadrons[division][mission.aircraft() as usize].base;
                 let has = |it: Aircraft| {
-                    let its = force.allies(division).map(|division| force.squadrons[division][it as usize].left);
-                    its.sum::<usize>() - force.in_the_air(division, it)
+                    force.belong_to(division, it, base) - force.flying_from(force.corps[division].as_deref(), it, base)
                 };
                 let aircraft = aircraft.min(has(mission.aircraft()));
                 let fights = mission.aircraft() == Aircraft::Fighters;
                 let escort = if fights { 0 } else { escort.min(has(Aircraft::Fighters)) };
                 if aircraft > 0 {
-                    let division = Some(division);
-                    force.flights.push(Flight { aircraft, sent: aircraft, escort, escort_sent: escort, division, ..flight });
+                    let leaves_at = if waits { now + 1 } else { now };
+                    let from = force.airfields[base].place();
+                    let flight = Flight::new(0, (Side::Finns, mission, target), leaves_at, from);
+                    let (id, division) = (force.flights.len() as u32, Some(division));
+                    force.flights.push(Flight { id, aircraft, sent: aircraft, escort, escort_sent: escort, division, ..flight });
                 }
             }
-            let gone = |force: &AirForce, it| {
-                let gone = force.flights.iter().filter(|it| it.leaves_at <= now);
-                gone.map(|flight| flight.of(it)).sum::<usize>()
-            };
-            let parked = on_the_ground(&force, now);
-            for aircraft in Aircraft::ALL {
-                let kind = aircraft as usize;
-                prop_assert_eq!(on_the_ground(&force, now - 1)[kind], all[kind]);
-                prop_assert_eq!(parked[kind] + gone(&force, aircraft), all[kind]);
+            for ((base, aircraft), all) in places.iter().zip(&all) {
+                let from = force.airfields[*base].place();
+                let gone = force.flights.iter().filter(|it| it.from == from && it.leaves_at <= now);
+                let gone: usize = gone.map(|it| it.of(*aircraft)).sum();
+                prop_assert_eq!(stand(&force, *base, *aircraft, now - 1), *all);
+                prop_assert_eq!(stand(&force, *base, *aircraft, now) + gone, *all);
             }
-            let stood = Aircraft::ALL.map(|aircraft| {
-                let there = force.on_the_ground(aircraft, now).into_iter().enumerate();
-                there.map(|(division, many)| (division, aircraft, many)).collect::<Vec<_>>()
-            });
-            let before: Vec<_> = force.flights.clone();
-            force.finns_lose_on_the_ground(lost.min(parked.iter().sum()), stood.concat());
+            let hit = *hit.get(&own);
+            let parked = force.parked_at(hit, now);
+            let lost = lost.min(parked.iter().map(|it| it.2).sum());
+            let before = force.flights.clone();
+            force.finns_lose_on_the_ground(lost, parked);
             let stay = force.fewer_leave(now);
             for before in &before {
                 let after = force.flights.iter().find(|it| it.id == before.id);
-                if before.leaves_at <= now || lost == 0 {
+                if before.leaves_at <= now || lost == 0 || before.from != force.airfields[hit].place() {
                     prop_assert_eq!(after, Some(before));
                 }
                 prop_assert_eq!(after.is_none(), stay.iter().any(|(it, _)| it.id == before.id));
                 prop_assert!(after.is_none_or(|it| it.aircraft > 0 && it.all() <= before.all()));
             }
             for division in 0..force.squadrons.len() {
-                for aircraft in Aircraft::ALL {
-                    let its = force.allies(division).map(|it| force.squadrons[it][aircraft as usize].left);
-                    let left: usize = its.sum();
-                    let leave = force.in_the_air(division, aircraft);
+                for (base, aircraft) in &places {
+                    let left = force.belong_to(division, *aircraft, *base);
+                    let leave = force.flying_from(force.corps[division].as_deref(), *aircraft, *base);
                     prop_assert!(leave <= left);
                     // Nobody stays at home as long as there is an aircraft for everyone.
-                    let is_ours = |it: &&Flight| it.division.is_some_and(|it| force.corps[it] == force.corps[division]);
-                    let wanted: usize = before.iter().filter(is_ours).map(|it| it.of(aircraft)).sum();
+                    let from = force.airfields[*base].place();
+                    let is_ours = |it: &&Flight| it.from == from
+                        && it.division.is_some_and(|it| force.corps[it] == force.corps[division]);
+                    let wanted: usize = before.iter().filter(is_ours).map(|it| it.of(*aircraft)).sum();
                     prop_assert!(!stay.is_empty() || leave == wanted.min(left));
                 }
             }
@@ -2892,7 +2932,11 @@ mod tests {
                     }
                     Err(Refusal::Lost) => prop_assert_eq!(fleet.left, 0),
                     Err(Refusal::NoneLeft) => prop_assert!(fleet.left > 0 && left == 0),
-                    Err(Refusal::InTheAir) => prop_assert!(left > 0 && fleet.in_the_air + fleet.planned >= fleet.left),
+                    Err(Refusal::InTheAir) => prop_assert!(left > 0 && fleet.in_the_air + fleet.planned > 0),
+                    Err(Refusal::OnTheMove) => {
+                        let its = force.stations(&corps);
+                        prop_assert!(its.iter().any(|it| it.aircraft == mission.aircraft() && it.moves.is_some()));
+                    }
                     Err(Refusal::CorpsRefuses) => prop_assert!(false, "nobody has to wait for the player"),
                     Err(Refusal::NoAirfield) => prop_assert!(false, "nobody has bombed them"),
                     Err(Refusal::OthersFirst) => {

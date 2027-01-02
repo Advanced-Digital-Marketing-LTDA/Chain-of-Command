@@ -14,7 +14,7 @@ Andrew asked for both on 1 January 2027, and gave his go the same day. Tasks: CO
 
 ### The rules
 
-- **The airfields:** the Finns have Suur-Merijoki, Immola, Ruokolahti, Värtsilä and Rovaniemi, and the Soviets Levashovo, Besovets, Ukhta and Murmashi. Aircraft take off from the closest one to their target that is open and has fuel and bombs for them.
+- **The airfields:** the Finns have Suur-Merijoki, Immola, Ruokolahti, Värtsilä and Rovaniemi, and the Soviets Levashovo, Besovets, Ukhta and Murmashi. [Every aircraft has one of them](air.md#where-aircraft-stand), which has to be open and have fuel and bombs for it.
 - **Guns:** every airfield has some. They fire at every enemy aircraft within reach, by the same rules as [the other guns](air.md#anti-aircraft-guns).
 
 | Airfields | Guns |
@@ -24,7 +24,7 @@ Andrew asked for both on 1 January 2027, and gave his go the same day. Tasks: CO
 | Every Soviet one | 4 guns of 40 mm |
 
 - **A general can move guns.** The Corps General does it in the Air tab, between the airfields and the divisions of the corps. The guns go 4 m/s, need two hours to dig in, and are missing at both places until then.
-- **Craters close the runway.** It is 600 by 50 m, and one bomb on it is enough. Nobody takes off or lands until the crew has filled every crater. Aircraft in the air turn to the next open airfield of their side. Those that haven't left yet do so from another open one, and stay at home if there is none. Until they take off, bombs can destroy them on the ground. Others of their corps take their place, and if it has none, fewer leave.
+- **Craters close the runway.** It is 600 by 50 m, and one bomb on it is enough. Nobody takes off or lands until the crew has filled every crater. Aircraft in the air turn to the next open airfield of their side. Soviet ones that haven't left yet do so from another open one, and stay at home if there is none. Finnish ones stay, because they [stand](air.md#where-aircraft-stand) at the closed one. Until they take off, bombs can destroy them on the ground. Others of their corps at the same airfield take their place, and if there are none, fewer leave.
 - **Aircraft on the ground** stand up to 300 m from the middle, where the bombs fall too. One that a bomb hits is gone from the count of its corps, or of the Soviets.
 - **Fuel and bombs** lie in ten stores around the airfield. A bomb on one destroys it, and one a day is filled again. Nobody takes off without fuel and bombs.
 - **Every bomb counts** for itself, so more bombers do more damage. The crews' report tells of it, and a raid on a Finnish airfield is an alert.

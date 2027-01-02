@@ -558,7 +558,8 @@ fn words(sector: &Sector, what: What) -> String {
                 Refusal::InTheAir => "all of them are in the air",
                 Refusal::OthersFirst => "the last ones are kept for other generals",
                 Refusal::CorpsRefuses => "its general said no",
-                Refusal::NoAirfield => "no airfield is open",
+                Refusal::OnTheMove => "all of them are moving to another airfield",
+                Refusal::NoAirfield => "their airfield is closed or has no fuel and bombs",
             }
         ),
         What::AircraftBomb(side, _) => format!("{} aircraft drop bombs {{place}}", whose(side)),
