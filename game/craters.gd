@@ -6,6 +6,8 @@ extends MultiMeshInstance3D
 ## The picture that says where the ground is open covers so many metres to each side, with so many pixels for each.
 const SIDE := 256
 const A_METRE := 4
+## It is made anew once the player is this far from its middle, in metres.
+const FOLLOWS := 50.0
 ## The ground is open up to this part of the radius of a crater, where its heaped earth covers the edge, and dirty up
 ## to this part.
 const OPEN := 1.05
@@ -34,9 +36,10 @@ func _init() -> void:
 	_open_the_ground(Vector2.ZERO)
 
 
-## `craters` is the buffer of a MultiMesh with all of those around this place. Returns whether they are others than before.
+## `craters` is the buffer of a MultiMesh with all of those around this place. Returns whether the picture is a new one.
 func show_craters(craters: PackedFloat32Array, around: Vector2) -> bool:
-	if craters == _shown:
+	var middle := _corner + Vector2.ONE * SIDE / 2.0
+	if craters == _shown and around.distance_to(middle) < FOLLOWS:
 		return false
 	_shown = craters
 	multimesh.instance_count = craters.size() / BattlefieldView.PLACE

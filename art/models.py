@@ -604,6 +604,18 @@ def bunker():
     return model
 
 
+def clods(model, state):
+    """Earth that rolled away from a foxhole."""
+    for _ in range(26):
+        angle, far = state.uniform(0, 2 * np.pi), state.uniform(0.85, 1.9)
+        clod = bmesh.new()
+        bmesh.ops.create_icosphere(clod, subdivisions=1, radius=state.uniform(0.03, 0.085))
+        for vertex in clod.verts:
+            vertex.co *= state.uniform(0.7, 1.25)
+        high = np.interp(far, (0.85, 1.1, 1.4, 1.9), (0.2, 0.26, 0.16, 0.0)) * (0.75 - 0.75 * np.sin(angle))
+        model.add(clod, THROWN_EARTH if state.random() < 0.6 else EARTH, (np.cos(angle) * far * 1.12, high, np.sin(angle) * far))
+
+
 def foxhole():
     """A hole for one man, 1.1 metres deep. The earth from it is heaped up in front, with snow over it and a log to
     rest a rifle on. The ground has to be cut away above it."""
@@ -636,15 +648,7 @@ def foxhole():
     model.rod((-0.62, 0.43, -0.82), (0.6, 0.45, -0.86), 0.085, LOG, sides=10)
     for x, turned in ((-0.35, 0.5), (0.42, -0.3)):
         model.rod((x, 0.3, -0.5), (x + turned * 0.3, 0.36, -1.15), 0.045, LOG_DARK, sides=7, thin=0.03)
-    # Clods that rolled away.
-    for _ in range(26):
-        angle, far = state.uniform(0, 2 * np.pi), state.uniform(0.85, 1.9)
-        clod = bmesh.new()
-        bmesh.ops.create_icosphere(clod, subdivisions=1, radius=state.uniform(0.03, 0.085))
-        for vertex in clod.verts:
-            vertex.co *= state.uniform(0.7, 1.25)
-        high = np.interp(far, (0.85, 1.1, 1.4, 1.9), (0.2, 0.26, 0.16, 0.0)) * (0.75 - 0.75 * np.sin(angle))
-        model.add(clod, THROWN_EARTH if state.random() < 0.6 else EARTH, (np.cos(angle) * far * 1.12, high, np.sin(angle) * far))
+    clods(model, state)
     return model
 
 

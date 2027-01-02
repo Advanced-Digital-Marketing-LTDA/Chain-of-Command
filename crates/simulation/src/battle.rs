@@ -4271,6 +4271,17 @@ mod tests {
             for man in battle.fighters.iter_mut().filter(|man| !man.role.is_soviet()) {
                 man.flashes_until = now - ago;
             }
+            // Even in the open a dip can hide all of them, or the men next to an attacker are in his way.
+            let on_their_feet = battle.fighters.iter().filter(|man| !man.role.is_soviet());
+            let on_their_feet = on_their_feet.map(|man| Shown { tall: ON_HIS_FEET, ..battle.shows(man) });
+            let places: Vec<Shown> = on_their_feet.collect();
+            let could_hit_one = |index: usize| {
+                let (man, muzzle) = (&battle.fighters[index], battle.muzzle_of(index));
+                man.role.is_soviet() && places.iter().any(|it| {
+                    battle.sees(battle.eyes_of(man), *it) && battle.has_a_clear_shot(&muzzle, it.spot)
+                })
+            };
+            proptest::prop_assume!((0..battle.fighters.len()).any(could_hit_one));
             battle.everyone_shoots(now, &mut SeededRandom::new(seed));
             let shoots = soviets(&battle).any(|man| man.flashes_until > now);
             proptest::prop_assert_eq!(shoots, ago < STAYS_ENGAGED);

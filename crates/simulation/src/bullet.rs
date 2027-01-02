@@ -225,15 +225,6 @@ impl Line {
         x * self.ahead.x + z * self.ahead.z
     }
 
-    /// Where it goes over the straight line between two spots, if it does.
-    fn crosses(&self, one: Spot, other: Spot) -> Option<Spot> {
-        let aside = |spot: Spot| {
-            (spot.x - self.from.x) * self.ahead.z - (spot.z - self.from.z) * self.ahead.x
-        };
-        let (left, right) = (aside(one), aside(other));
-        (left * right < 0.0).then(|| one.between(other, left / (left - right)))
-    }
-
     /// How far along something this wide and high is hit, if it is.
     fn meets(&self, spot: Spot, half: f32, (low, high): (f32, f32)) -> Option<f32> {
         if !self.passes(spot, half) {
@@ -738,23 +729,35 @@ impl Battle {
         let (at, half, height) = match it {
             Obstacle::Tree(tree) => (spot(tree.at()), tree.half_a_trunk(), tree.height),
             Obstacle::Lying(it) => {
-                let (at, half) = match it.kind {
-                    LyingKind::Trunk(half, bearing) => {
-                        let end = |along: f32| {
-                            spot(Point {
-                                east: it.at.east + bearing.sin() * along,
-                                north: it.at.north + bearing.cos() * along,
-                            })
-                        };
-                        (line.crosses(end(-half), end(half))?, HALF_A_MAN)
-                    }
-                    _ => (spot(it.at), it.nearest_to(it.at).1),
-                };
-                (at, half, it.height())
+                if let LyingKind::Trunk(half, _) = it.kind {
+                    return self.meets_a_trunk(site, line, (it, half));
+                }
+                (spot(it.at), it.nearest_to(it.at).1, it.height())
             }
         };
         let ground = self.height_of(at);
         line.meets(at, half, (ground, ground + height))
+    }
+
+    /// How far along its way a bullet meets this fallen trunk, which is so long to either side.
+    fn meets_a_trunk(&self, site: &Site, line: &Line, (it, half): (Lying, f32)) -> Option<f32> {
+        /// A bullet goes through twice as much of the thinnest trunk, even straight across it.
+        const STEP: f32 = 0.1;
+        let middle = site.spot(it.at);
+        let reaches = half + it.nearest_to(it.at).1;
+        if !line.passes(middle, reaches) {
+            return None;
+        }
+        let from = line.along(middle) - reaches;
+        let steps =
+            (0..=(2.0 * reaches / STEP).ceil() as u32).map(|step| from + step as f32 * STEP);
+        steps.filter(|metres| *metres > HIS_OWN).find(|metres| {
+            let here = site.point(line.at(*metres));
+            let (nearest, reach) = it.nearest_to(here);
+            let ground = self.height_of(site.spot(nearest));
+            nearest.distance(here) <= reach
+                && (ground..=ground + it.height()).contains(&line.height(*metres))
+        })
     }
 }
 
@@ -1492,6 +1495,37 @@ mod tests {
         }
 
         #[test]
+        fn a_fallen_trunk_stops_whatever_goes_into_any_part_of_it(
+            (battle, barrel) in in_the_country(), half in 2.5..4.5_f32, bearing in 0.0..PI, metres in 5.0..60.0_f32,
+            (along, aside, up) in (-1.0..1.0_f32, -0.15..0.15_f32, prop_oneof![0.1..0.35_f32, 0.5..3.0_f32]),
+        ) {
+            let site = battle.works.site().expect("it is in the country");
+            let level = pitched(barrel, 0.0);
+            let there = site.point(level.at(metres));
+            let (sin, cos) = bearing.sin_cos();
+            let at = Point {
+                east: there.east - sin * along * half - cos * aside,
+                north: there.north - cos * along * half + sin * aside,
+            };
+            let trunk = Lying { at, kind: LyingKind::Trunk(half, bearing) };
+            // How far it is from the middle of the trunk there, and how high above the ground below that.
+            let beside_it = |line: &Line, metres: f32| {
+                let here = site.point(line.at(metres));
+                let (nearest, _) = trunk.nearest_to(here);
+                (nearest.distance(here), line.height(metres) - ground_at(&battle, site.spot(nearest)))
+            };
+            let line = pitched(barrel, ((up - beside_it(&level, metres).1) / metres).atan());
+            let met = battle.meets_what_stands(site, &line, Obstacle::Lying(trunk));
+            if up < trunk.height() {
+                prop_assert!(met.is_some_and(|met| met <= metres + 0.1), "{met:?} {metres}");
+            }
+            if let Some(met) = met {
+                let (away, above) = beside_it(&line, met);
+                prop_assert!(away < 0.21 && (-0.01..0.46).contains(&above), "{away} {above}");
+            }
+        }
+
+        #[test]
         fn no_bullet_gets_through_a_hill_or_a_tree(
             (battle, barrel) in in_the_country(), pitch in -0.2..0.1_f32, lower in 0.0..0.2_f32,
         ) {
@@ -1537,8 +1571,7 @@ mod tests {
                 let inside = low.filter(|metres| {
                     let here = site.here(line.at(*metres));
                     let (nearest, reach) = it.nearest_to(here);
-                    let is_round = !matches!(it.kind, LyingKind::Trunk(..));
-                    is_round && nearest.distance(here) < reach / 3.0 && above(*metres) < it.height() / 3.0
+                    nearest.distance(here) < reach / 3.0 && above(*metres) < it.height() / 3.0
                 });
                 prop_assert_eq!(inside.count(), 0);
             }
