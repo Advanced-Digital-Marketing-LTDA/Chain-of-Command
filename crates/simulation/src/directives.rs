@@ -56,6 +56,8 @@ pub enum Reason {
     CorpsWantsIt,
     /// The player wants it, who is the General of the Army.
     ArmyWantsIt,
+    /// The player wants it, who is or was the Supreme Commander.
+    SupremeCommanderWantsIt,
 }
 
 /// An Order from a general above the division.

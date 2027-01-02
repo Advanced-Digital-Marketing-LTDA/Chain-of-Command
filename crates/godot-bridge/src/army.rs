@@ -22,7 +22,7 @@ fn corps_or_reserve(name: &GString) -> Option<String> {
     (!name.is_empty()).then(|| name.to_string())
 }
 
-fn course(land: &Land) -> PackedVector2Array {
+pub(crate) fn course(land: &Land) -> PackedVector2Array {
     let course = land.setting().course().iter();
     course
         .map(|at| Vector2::new(at.east as f32, at.north as f32))
@@ -171,7 +171,7 @@ impl WarSession {
         self.session.command_army(command);
     }
 
-    fn describe_corps(
+    pub(crate) fn describe_corps(
         &self,
         desk: &ArmyDesk,
         rolls: &[Roll],
@@ -218,7 +218,7 @@ impl WarSession {
     }
 
     fn describe_corps_report(&self, it: &CorpsReport, divisions: &[Land]) -> VarDictionary {
-        vdict! {
+        let mut told = vdict! {
             "word" => word_name(it.word),
             "line" => Land::name_of_line(it.line, divisions),
             "at" => &it.at.map(at).into_iter().collect::<Array<Vector2i>>(),
@@ -230,6 +230,10 @@ impl WarSession {
             "taken" => &it.taken.iter().copied().map(at).collect::<Array<Vector2i>>(),
             "written_at" => self.time_at(it.written_at),
             "arrived_at" => self.time_at(it.arrives_at),
+        };
+        if let Some(objective) = it.objective {
+            told.set("objective", objective.cast_signed());
         }
+        told
     }
 }

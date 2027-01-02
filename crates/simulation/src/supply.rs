@@ -165,6 +165,26 @@ impl Goods {
     }
 }
 
+/// Splits everything that these need together by how much each of them counts. Whoever counts as much as everyone
+/// else gets what they need.
+pub(crate) fn shared_out(needs: &[(Goods, usize)]) -> Vec<Goods> {
+    let counts = |(goods, weighs): &(Goods, usize)| goods.times(*weighs as f32);
+    let all = |goods: &mut dyn Iterator<Item = Goods>| goods.fold(Goods::default(), Goods::plus);
+    let needed = all(&mut needs.iter().map(|(goods, _)| *goods));
+    let counted = all(&mut needs.iter().map(counts));
+    let part = |its: &(Goods, usize)| {
+        let its = counts(its);
+        Goods(std::array::from_fn(|good| {
+            if counted.0[good] > 0.0 {
+                needed.0[good] * (its.0[good] / counted.0[good])
+            } else {
+                0.0
+            }
+        }))
+    };
+    needs.iter().map(part).collect()
+}
+
 /// How much of each, in kg, added up over a whole War.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Tally([f64; Good::ALL.len()]);
@@ -426,6 +446,32 @@ mod tests {
     }
 
     proptest! {
+        /// However it is shared out, nothing is lost by it. Whoever counts for more gets no less, and whoever counts
+        /// for nothing gets nothing.
+        #[test]
+        fn shares_add_up_to_what_everyone_needs(
+            needs in prop::collection::vec((goods(), 0..5_usize), 1..12), which: prop::sample::Index, more in 1..4_usize,
+        ) {
+            let gets = shared_out(&needs);
+            let sum = |all: &[Goods]| all.iter().fold(Goods::default(), |sum, it| sum.plus(*it));
+            let needed = sum(&needs.iter().map(|it| it.0).collect::<Vec<_>>());
+            for good in Good::ALL {
+                let can_be_shared = needs.iter().any(|(goods, weighs)| goods[good] > 0.0 && *weighs > 0);
+                let wanted = if can_be_shared { needed[good] } else { 0.0 };
+                prop_assert!(is_close(sum(&gets)[good], wanted));
+            }
+            prop_assert!(needs.iter().zip(&gets).all(|((_, weighs), it)| *weighs > 0 || *it == Goods::default()));
+            let which = which.index(needs.len());
+            let mut others = needs.clone();
+            others[which].1 += more;
+            let now = shared_out(&others);
+            for good in Good::ALL {
+                prop_assert!(now[which][good] >= gets[which][good] * 0.9999);
+            }
+            let even: Vec<_> = needs.iter().map(|(goods, _)| (*goods, more)).collect();
+            prop_assert!(needs.iter().zip(shared_out(&even)).all(|((goods, _), it)| are_close(*goods, it)));
+        }
+
         #[test]
         fn goods_add_up_and_split_without_losing_any(
             one in goods(), other in goods(), times in 0..=8_u8, which in 0..Good::ALL.len(),

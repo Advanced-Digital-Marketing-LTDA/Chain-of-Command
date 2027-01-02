@@ -122,7 +122,7 @@ Each sign is a red box with its size above it, as on any military map, and a mou
 - **The area** is the circle around the sign. Everyone who was seen is inside of it. Maps of the corps and above know places only to a kilometre.
 - **Names come from contact.** A company that fights, or a Patrol that raids, finds out which division is there. Its next Report tells it. Aircraft never learn a name.
 - **Up the chain.** Crews tell their corps at once. Everything else goes from the division to the corps, then to the army and the Supreme Commander. Each Staff takes a few minutes, loses one message in 20, and misreads some. Each general counts too many or too few if that is how they are, and one who fears the player can halve the number.
-- **The Supreme Commander** already gets these Reports. Their screen comes with [step 12 of phase 2](winter-war-plan.md#12-supreme-commander).
+- **The Supreme Commander** gets these Reports too, and sees them on the map of [their screen](supreme-commander.md).
 
 ## Steps
 
@@ -135,7 +135,7 @@ Each is a pull request of its own, except that the first three were built togeth
 5. Missions are planned for a date and time, and can fly at night, with the penalties for darkness and poor visibility. They wait for good weather if they are told to. **Built.**
 6. The number of aircraft can be chosen, and the damage follows from it. **Built.**
 7. Bombers can have an escort. **Built.**
-8. Strategic bombing for the Supreme Commander, who comes in [step 12 of phase 2](winter-war-plan.md#12-supreme-commander).
+8. Strategic bombing for the Supreme Commander, who is built in [step 12 of phase 2](winter-war-plan.md#12-supreme-commander).
 
 **Done when:** whoever sends aircraft can pick the kind of Air Mission, how many aircraft go, its date and time and an escort for bombers, more bombers do more damage to the same target until it is leveled, the same raid hits half as often by night as by day, and an enemy division that only a reconnaissance aircraft has found appears on the Corps General's map, in the area that the crew reported, and nowhere before that.
 

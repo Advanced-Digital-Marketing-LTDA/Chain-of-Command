@@ -20,6 +20,7 @@ const WORDS: Dictionary[String, String] = {
 	"nowhere_to_go": "No station behind the front is left where the division could wait.",
 	"takes_over": "I have taken over the division.",
 	"has_lied": "Your Staff has found out that the general lied to you.",
+	"has_the_place": "We hold the place.",
 }
 ## What a Corps General writes to the army instead, where it is something else.
 const CORPS_WORDS: Dictionary[String, String] = {
@@ -1072,7 +1073,7 @@ static func which_line(line: Dictionary) -> String:
 
 
 static func is_trouble(report: Dictionary) -> bool:
-	return report.word not in ["holds", "obeys", "takes_over"]
+	return report.word not in ["holds", "obeys", "takes_over", "has_the_place"]
 
 
 ## What a Division General has written, such as "The line holds. It is at the Summa line with 8208 men, ..."
@@ -1083,6 +1084,26 @@ static func of_a_division(report: Dictionary) -> String:
 ## What a Corps General has written. It names the line of its division furthest back.
 static func of_a_corps(report: Dictionary) -> String:
 	return corps_word(report.word) + " It holds the %s line with %d men, lost %d today, and counts %d enemies." % [report.line, report.men, report.losses, report.enemies] + _of_points(report)
+
+
+## What the Supreme Commander wants, such as "Capture Terijoki by 9 December, starting on 5 December". `began_at`
+## is the time when the War began.
+static func objective(wanted: Dictionary, began_at: int) -> String:
+	var place: String = wanted.get("place", "")
+	if place.begins_with("The "):
+		place = "the " + place.trim_prefix("The ")
+	if "from" in wanted:
+		return "Capture %s by %s, starting on %s" % [place, date(began_at + wanted.until * 86400), date(began_at + wanted.from * 86400)]
+	return "Attack %s" % place if place else goal(wanted)
+
+
+## How one corps stands to an objective: how it turned out, or else what its general has written about it last.
+static func on_an_objective(corps: Dictionary) -> String:
+	if "is_taken" in corps:
+		if corps.is_taken:
+			return "The place was taken in time."
+		return "The place wasn't taken in time." if corps.was_obeyed else "It didn't attack in time, and the place wasn't taken."
+	return corps_word(corps.word) if "word" in corps else "No answer yet."
 
 
 static func corps_word(word: String) -> String:

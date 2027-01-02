@@ -10,14 +10,15 @@ use crate::commander::{Target, matters, targets};
 use crate::corps::{is_finnish, pressure};
 use crate::day::{DAY, HOUR};
 use crate::dispatches::STAFF_TAKES;
-use crate::long_war::{Refit, Reserve, a_day_begins, refits_go_on};
+use crate::long_war::{MAIN_EFFORT_GETS, Refit, Reserve, a_day_begins, refits_go_on};
 use crate::points::Side;
 use crate::sector::Sector;
+use crate::supreme::{Frontier, Shares};
 use crate::tactics::Mastery;
 use crate::terrain::Point;
 use crate::trace::{Thing, What, Who};
 use crate::unit::Unit;
-use crate::{Extent, Goal, Line, Place, Reason, Roll, SeededRandom};
+use crate::{Extent, Goal, Land, Line, Place, Reason, Roll, SeededRandom};
 
 /// When they plan.
 const PLANS_AT: u64 = 21 * HOUR;
@@ -51,6 +52,8 @@ const ENOUGH: f32 = 3.0;
 /// how long they march.
 const SENT_ON: usize = 4;
 const MARCH: u64 = DAY;
+/// A division that gets ready for an attack counts so many times when new men and Supply are shared out.
+const GETS_READY: usize = 2;
 
 /// What the Soviets who come at one division have been told.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -96,13 +99,56 @@ impl Mandate {
         }
     }
 
-    /// What this division does this evening if it has to do that for the army, and would do this by itself.
+    /// Whoever was told to take the place goes on with it. If they can't, someone else of the corps on the same
+    /// ground does, until the Finns have it.
+    fn finds_an_attacker(&mut self, sectors: &[&mut Sector], is_busy: impl Fn(usize) -> bool) {
+        let Goal::Attack(place) = self.goal else {
+            return;
+        };
+        let has_it = |land: Land| land.points.iter().any(|it| it.place == place);
+        let there = sectors.iter().filter(|it| has_it(it.land));
+        let grounds: Vec<Option<usize>> = there.map(|it| it.land.ground.region).collect();
+        let can = |number: &usize| {
+            let sector = &*sectors[*number];
+            self.is_for(&sector.roll)
+                && grounds.contains(&sector.land.ground.region)
+                && sector.has_anyone_left()
+                && sector.winner().is_none()
+                && !is_busy(*number)
+        };
+        if is_finnish(place, sectors) {
+            self.attacker = None;
+        } else if !self.attacker.is_some_and(|it| can(&it)) {
+            let costs = |number: &usize| {
+                let sector = &*sectors[*number];
+                let away = sector.middle_of(Side::Finns).distance(place.into());
+                away * (1.0 + pressure(sector, sector))
+            };
+            let all = (0..sectors.len()).filter(can);
+            self.attacker = all.min_by(|a, b| costs(a).total_cmp(&costs(b)));
+        }
+    }
+
+    fn is_for(&self, roll: &Roll) -> bool {
+        roll.corps().is_some_and(|it| it.leads == self.corps)
+    }
+
+    /// What this division has to do for it now.
+    fn asks(&self, division: usize, sector: &Sector) -> Option<Goal> {
+        match self.goal {
+            _ if !self.is_for(&sector.roll) => None,
+            Goal::Hold(line) => Some(Goal::Hold(sector.land.or_ahead(line).line())),
+            goal => (self.attacker == Some(division)).then_some(goal),
+        }
+    }
+
+    /// What this division does this evening if it has to do that, and would do this by itself.
     fn goes_on(
         &mut self,
         division: usize,
         it: &Situation,
         own: (Goal, Reason),
-        asked: Goal,
+        asked: (Goal, Reason),
     ) -> (Goal, Reason) {
         if own.1 == Reason::BrokenThrough {
             self.went_back.insert(division);
@@ -158,52 +204,113 @@ impl PlayersArmy {
 
     /// What this division has to do for its corps now, if it wouldn't do that anyway.
     fn asks(&self, division: usize, sector: &Sector) -> Option<Goal> {
-        let it = self.mandate(&sector.roll)?;
-        match it.goal {
-            Goal::Hold(line) => Some(Goal::Hold(sector.land.or_ahead(line).line())),
-            goal => (it.attacker == Some(division)).then_some(goal),
-        }
+        self.mandate(&sector.roll)?.asks(division, sector)
     }
 
-    /// Whoever was told to take a place goes on with it. If they can't, someone else of the corps does, until
-    /// the Finns have it.
     fn finds_attackers(&mut self, sectors: &[&mut Sector], is_busy: impl Fn(usize) -> bool) {
         let army = self.army.clone();
         for it in &mut self.mandates {
-            let Goal::Attack(place) = it.goal else {
-                continue;
+            let is_in_it = |number: usize| {
+                let over = sectors[number].roll.army();
+                over.is_some_and(|it| it.leads == army)
             };
-            let can = |number: &usize| {
-                let sector = &*sectors[*number];
-                let roll = &sector.roll;
-                let is_its = roll.corps().is_some_and(|corps| corps.leads == it.corps)
-                    && roll.army().is_some_and(|it| it.leads == army);
-                is_its && sector.has_anyone_left() && sector.winner().is_none() && !is_busy(*number)
-            };
-            if is_finnish(place, sectors) {
-                it.attacker = None;
-            } else if !it.attacker.is_some_and(|it| can(&it)) {
-                let costs = |number: &usize| {
-                    let sector = &*sectors[*number];
-                    let away = sector.middle_of(Side::Finns).distance(place.into());
-                    away * (1.0 + pressure(sector, sector))
-                };
-                let all = (0..sectors.len()).filter(can);
-                it.attacker = all.min_by(|a, b| costs(a).total_cmp(&costs(b)));
-            }
+            it.finds_an_attacker(sectors, |number| !is_in_it(number) || is_busy(number));
         }
     }
 }
 
-/// What a division does if its corps has to do this for the army. To take back what was lost is no reason to
+/// What a division does if its corps has to do this for whoever is above it. To take back what was lost is no reason to
 /// leave the line, or to stay out of it. Whoever has the enemy behind their line, or went back because of that,
 /// isn't sent forward again.
-fn under_orders(own: (Goal, Reason), holds: Line, asked: Goal, went_back: bool) -> (Goal, Reason) {
-    match (own.0, asked) {
+fn under_orders(
+    own: (Goal, Reason),
+    holds: Line,
+    asked: (Goal, Reason),
+    went_back: bool,
+) -> (Goal, Reason) {
+    match (own.0, asked.0) {
         (Goal::Attack(_), Goal::Hold(line)) if line == holds => own,
-        (_, Goal::Hold(line)) if line > holds => (asked, Reason::ArmyWantsIt),
+        (_, Goal::Hold(line)) if line > holds => asked,
         _ if went_back => own,
-        _ => (asked, Reason::ArmyWantsIt),
+        _ => asked,
+    }
+}
+
+/// What the Supreme Commander wants from a corps, and its general has taken up.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Charge {
+    /// The number of the objective.
+    objective: u32,
+    /// Before then the corps gets ready, and doesn't attack the place.
+    begins_at: u64,
+    has_begun: bool,
+    mandate: Mandate,
+}
+
+/// What the player has decided as the Supreme Commander. It goes on when they are someone else.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct FromTheTop {
+    charges: Vec<Charge>,
+    pub men: Shares,
+    pub supply: Shares,
+}
+
+impl FromTheTop {
+    /// Whether this division gets ready for an attack that begins later.
+    fn gets_ready(&self, division: usize) -> bool {
+        let mut later = self.charges.iter().filter(|it| !it.has_begun);
+        later.any(|it| it.mandate.attacker == Some(division))
+    }
+
+    /// How much this division counts when something is shared out like this.
+    fn weighs(&self, shares: &Shares, division: usize, land: Land) -> usize {
+        let ready = if self.gets_ready(division) {
+            GETS_READY
+        } else {
+            1
+        };
+        ready * shares.of(Frontier::of(land)).weighs()
+    }
+
+    pub fn weighs_for_supply(&self, division: usize, land: Land) -> usize {
+        self.weighs(&self.supply, division, land)
+    }
+
+    /// Whether this corps has taken up this objective, and has nobody free who could attack for it.
+    pub fn has_nobody_for(&self, id: u32, corps: &str) -> bool {
+        let mut all = self.charges.iter();
+        let charge = all.find(|it| it.objective == id && it.mandate.corps == corps);
+        charge.is_some_and(|it| it.has_begun && it.mandate.attacker.is_none())
+    }
+
+    /// Nobody attacks for two objectives at once.
+    fn finds_attackers(&mut self, sectors: &[&mut Sector], is_busy: impl Fn(usize) -> bool) {
+        for number in 0..self.charges.len() {
+            let all = self.charges.iter().enumerate();
+            let others = all.filter(|(it, _)| *it != number);
+            let others: Vec<usize> = others.filter_map(|(_, it)| it.mandate.attacker).collect();
+            let mandate = &mut self.charges[number].mandate;
+            mandate.finds_an_attacker(sectors, |it| is_busy(it) || others.contains(&it));
+        }
+    }
+
+    /// What this division does at the moment, and for which charge. To take a place comes before a line.
+    fn asks(&self, division: usize, sector: &Sector) -> Option<(usize, Goal)> {
+        let all = self.charges.iter().enumerate();
+        let begun = all.filter(|(_, it)| it.has_begun);
+        let asked = begun.filter_map(|(number, it)| {
+            let goal = it.mandate.asks(division, sector)?;
+            Some((number, goal))
+        });
+        asked.min_by_key(|(_, goal)| !matches!(goal, Goal::Attack(_)))
+    }
+
+    /// Nobody goes for a place before the day that the Supreme Commander has set, and whoever gets ready for it
+    /// goes nowhere else.
+    fn waits(&self, division: usize, roll: &Roll, plan: Goal) -> bool {
+        let is_for_it = |it: &Charge| it.mandate.goal == plan && it.mandate.is_for(roll);
+        let mut later = self.charges.iter().filter(|it| !it.has_begun);
+        matches!(plan, Goal::Attack(_)) && (self.gets_ready(division) || later.any(is_for_it))
     }
 }
 
@@ -218,6 +325,7 @@ pub(crate) struct HighCommand {
     refits: Vec<Refit>,
     /// Only while the player is the General of the Army.
     pub players_army: Option<PlayersArmy>,
+    pub from_the_top: FromTheTop,
 }
 
 /// What a general knows about a division when they plan.
@@ -530,6 +638,7 @@ impl HighCommand {
             marches: Vec::new(),
             refits: Vec::new(),
             players_army: None,
+            from_the_top: FromTheTop::default(),
         }
     }
 
@@ -566,12 +675,16 @@ impl HighCommand {
             sectors[march.to].soviets_are_sent(march.men, march.tanks);
         }
         if now > 0 && now.is_multiple_of(DAY) {
-            let is_main = |it: &Sector| {
+            let weighs = |division: usize, it: &Sector| {
                 let army = self.players_army.as_ref();
-                army.is_some_and(|army| army.is_the_main_effort(&it.roll))
+                let is_main = army.is_some_and(|army| army.is_the_main_effort(&it.roll));
+                let for_the_army = if is_main { MAIN_EFFORT_GETS } else { 1 };
+                let top = &self.from_the_top;
+                for_the_army * top.weighs(&top.men, division, it.land)
             };
-            a_day_begins(now, sectors, &self.refits, is_main);
+            a_day_begins(now, sectors, &self.refits, weighs);
         }
+        self.charges_begin(now, sectors);
         if now % DAY != PLANS_AT {
             return None;
         }
@@ -598,8 +711,19 @@ impl HighCommand {
         let reserves = situations.iter().zip(sectors.iter());
         let reserves: Vec<Reserve> = reserves.map(reserve).collect();
         refits_go_on(&mut self.refits, now, sectors, &reserves);
-        let wanted = plans(&situations);
+        let mut wanted = plans(&situations);
         let mut plans = self.plans_for_the_player(sectors, &mut situations, &wanted);
+        self.objectives_find_attackers(sectors);
+        self.does_what_the_top_wants(sectors, &situations, &mut wanted);
+        let mut others = plans.clone();
+        self.does_what_the_top_wants(sectors, &situations, &mut others);
+        let army = self.players_army.as_ref();
+        for ((plan, other), sector) in plans.iter_mut().zip(others).zip(sectors.iter()) {
+            // The General of the Army hears of it from above, and decides what their corps do.
+            if !army.is_some_and(|army| army.has(&sector.roll)) {
+                *plan = other;
+            }
+        }
         // The player gives their own divisions new Orders. Only an exchange that has begun goes on.
         for (plan, sector) in plans.iter_mut().zip(sectors.iter()) {
             if sector.is_under_the_player {
@@ -616,7 +740,11 @@ impl HighCommand {
             let takes = self.random.pick(STAFF_TAKES) as f32 * slows;
             let is_told = !sector.is_under_the_player || self.is_in_an_exchange(number);
             // Someone manual plans nothing, and only does what the player has ordered.
-            let plans = !sector.gets_nothing_from_above() || plan.1 == Reason::ArmyWantsIt;
+            let is_wanted = matches!(
+                plan.1,
+                Reason::ArmyWantsIt | Reason::SupremeCommanderWantsIt
+            );
+            let plans = !sector.gets_nothing_from_above() || is_wanted;
             if is_told && plans && sector.winner().is_none() {
                 sector.is_directed(0, plan, takes as u64);
             }
@@ -645,6 +773,7 @@ impl HighCommand {
             if let Some(asked) = army.asks(number, sector)
                 && let Some(mandate) = army.mandate_mut(&sector.roll)
             {
+                let asked = (asked, Reason::ArmyWantsIt);
                 *plan = mandate.goes_on(number, &situations[number], *plan, asked);
             }
         }
@@ -662,18 +791,110 @@ impl HighCommand {
         army.mandates.push(Mandate::of(corps, goal));
         let is_busy = |number: usize| refits.iter().any(|it| it.is_about(number));
         army.finds_attackers(sectors, is_busy);
-        for (number, sector) in sectors.iter_mut().enumerate() {
+        let asks = |(number, sector): (usize, &&mut Sector)| {
             let is_its = sector.roll.corps().is_some_and(|it| it.leads == corps);
-            let asked = army.asks(number, sector).filter(|_| is_its);
-            if let Some(asked) = asked
-                && !is_busy(number)
+            army.asks(number, sector).filter(|_| is_its)
+        };
+        let asked: Vec<Option<Goal>> = sectors.iter().enumerate().map(asks).collect();
+        self.directs(&asked, Reason::ArmyWantsIt, sectors);
+    }
+
+    /// The Corps Generals write these Orders to their divisions.
+    fn directs(&mut self, asked: &[Option<Goal>], reason: Reason, sectors: &mut [&mut Sector]) {
+        for (number, sector) in sectors.iter_mut().enumerate() {
+            if let Some(asked) = asked[number]
+                && !self.is_in_an_exchange(number)
                 && sector.winner().is_none()
             {
                 let slows = sector.roll.above[0].skill.slows_the_staff();
                 let takes = self.random.pick(STAFF_TAKES) as f32 * slows;
-                sector.is_directed(0, (asked, Reason::ArmyWantsIt), takes as u64);
+                sector.is_directed(0, (asked, reason), takes as u64);
             }
         }
+    }
+
+    fn objectives_find_attackers(&mut self, sectors: &[&mut Sector]) {
+        let refits = &self.refits;
+        let is_busy = |it: usize| refits.iter().any(|refit| refit.is_about(it));
+        self.from_the_top.finds_attackers(sectors, is_busy);
+    }
+
+    /// What each division does now that its corps has heard what the Supreme Commander wants.
+    fn does_what_the_top_wants(
+        &mut self,
+        sectors: &[&mut Sector],
+        situations: &[Situation],
+        plans: &mut [(Goal, Reason)],
+    ) {
+        let top = &mut self.from_the_top;
+        for (number, (plan, sector)) in plans.iter_mut().zip(sectors).enumerate() {
+            let it = &situations[number];
+            if top.waits(number, &sector.roll, plan.0) {
+                *plan = it.stays();
+            }
+            if let Some((charge, goal)) = top.asks(number, sector) {
+                let asked = (goal, Reason::SupremeCommanderWantsIt);
+                let mandate = &mut top.charges[charge].mandate;
+                *plan = mandate.goes_on(number, it, *plan, asked);
+            }
+        }
+    }
+
+    /// A Corps General takes up an objective of the Supreme Commander, and no longer does what was wanted for it
+    /// before. Nobody can hold two lines, so the last one counts.
+    pub fn takes_up_an_objective(
+        &mut self,
+        (objective, begins_at): (u32, u64),
+        corps: &str,
+        goal: Goal,
+        now: u64,
+        sectors: &mut [&mut Sector],
+    ) {
+        self.drops_an_objective(objective, corps);
+        let is_a_line = |goal: Goal| matches!(goal, Goal::Hold(_));
+        self.from_the_top.charges.retain(|it| {
+            it.mandate.corps != corps || !is_a_line(goal) || !is_a_line(it.mandate.goal)
+        });
+        self.from_the_top.charges.push(Charge {
+            objective,
+            begins_at,
+            has_begun: false,
+            mandate: Mandate::of(corps, goal),
+        });
+        self.objectives_find_attackers(sectors);
+        self.charges_begin(now, sectors);
+    }
+
+    /// The corps does nothing more for this objective.
+    pub fn drops_an_objective(&mut self, objective: u32, corps: &str) {
+        let charges = &mut self.from_the_top.charges;
+        charges.retain(|it| it.objective != objective || it.mandate.corps != corps);
+    }
+
+    /// The corps whose day has come write to their divisions at once. Those that the player leads hear of it in the
+    /// evening, and decide for themselves.
+    fn charges_begin(&mut self, now: u64, sectors: &mut [&mut Sector]) {
+        let due = |it: &Charge| !it.has_begun && it.begins_at <= now;
+        if !self.from_the_top.charges.iter().any(due) {
+            return;
+        }
+        self.objectives_find_attackers(sectors);
+        let charges = self.from_the_top.charges.iter_mut();
+        let new = charges.map(|it| {
+            let is_new = due(it);
+            it.has_begun |= is_new;
+            is_new
+        });
+        let new: Vec<bool> = new.collect();
+        let army = self.players_army.as_ref();
+        let asks = |(number, sector): (usize, &&mut Sector)| {
+            let in_their_army = army.is_some_and(|it| it.has(&sector.roll));
+            let (charge, goal) = self.from_the_top.asks(number, sector)?;
+            let is_told = new[charge] && !sector.is_under_the_player && !in_their_army;
+            is_told.then_some(goal)
+        };
+        let asked: Vec<Option<Goal>> = sectors.iter().enumerate().map(asks).collect();
+        self.directs(&asked, Reason::SupremeCommanderWantsIt, sectors);
     }
 
     pub fn is_in_an_exchange(&self, division: usize) -> bool {
@@ -775,7 +996,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::{Automation, Chain, Land, Whom};
+    use crate::{Automation, Chain, Whom};
 
     fn hundredths(range: std::ops::Range<u16>) -> impl Strategy<Value = f32> {
         range.prop_map(|it| f32::from(it) / 100.0)
@@ -901,7 +1122,7 @@ mod tests {
             let holds = it.lines[it.holds];
             let asked = place.map_or(Goal::Hold(*to.get(&it.lines)), Goal::Attack);
             let own = it.alone();
-            let does = Mandate::of("I Corps", asked).goes_on(0, &it, own, asked);
+            let does = Mandate::of("I Corps", asked).goes_on(0, &it, own, (asked, Reason::ArmyWantsIt));
             let takes_back_first = matches!(own.0, Goal::Attack(_)) && asked == Goal::Hold(holds);
             let is_sent_back = matches!(asked, Goal::Hold(line) if line > holds);
             let can_go_back = it.is_broken() && it.holds + 1 < it.lines.len();
@@ -927,7 +1148,7 @@ mod tests {
             let asked = place.map_or(Goal::Hold(it.lines[to.index(it.holds + 1)]), Goal::Attack);
             (it.breached_for, it.pressure) = (EVENINGS_TO_HOLD, TOO_STRONG);
             let mut mandate = Mandate::of("I Corps", asked);
-            let back = mandate.goes_on(0, &it, it.alone(), asked);
+            let back = mandate.goes_on(0, &it, it.alone(), (asked, Reason::ArmyWantsIt));
             it.holds = ends_at(&it, back.0);
             it.breached_for = 0;
             let mut is_back = true;
@@ -936,10 +1157,10 @@ mod tests {
                 is_back &= pressure >= TOO_STRONG;
                 let obeys = (asked, Reason::ArmyWantsIt);
                 let own = it.alone();
-                let does = mandate.goes_on(0, &it, own, asked);
+                let does = mandate.goes_on(0, &it, own, (asked, Reason::ArmyWantsIt));
                 prop_assert_eq!(does, if is_back { it.stays() } else { obeys });
-                prop_assert_eq!(mandate.clone().goes_on(1, &it, own, asked), obeys);
-                prop_assert_eq!(Mandate::of("I Corps", asked).goes_on(0, &it, own, asked), obeys);
+                prop_assert_eq!(mandate.clone().goes_on(1, &it, own, (asked, Reason::ArmyWantsIt)), obeys);
+                prop_assert_eq!(Mandate::of("I Corps", asked).goes_on(0, &it, own, (asked, Reason::ArmyWantsIt)), obeys);
             }
         }
 
@@ -1134,12 +1355,12 @@ mod tests {
         /// A manual general takes nothing back and changes nothing for the enemy.
         #[test]
         fn generals_who_may_not_plan_write_nothing_and_plan_as_before_later(
-            seed: u64, left in prop::collection::vec(0..5_u8, Land::on_the_first_day().len()), who: prop::sample::Index, high: bool,
+            seed: u64, left in prop::collection::vec(0..5_u8, Land::on_the_first_day().len()), who: prop::sample::Index, rungs in 1..=3_usize,
         ) {
             let mut sectors = an_evening(seed, &left);
             let mut command = HighCommand::new(sectors.len(), seed);
             let mut who = who.get(&sectors).roll.chain_above();
-            who.truncate(if high { 1 } else { who.len() });
+            who.truncate(rungs);
             goes_on(&mut command, PLANS_AT, &mut sectors);
             prop_assert_eq!(written(&sectors), sectors.len());
             let (mut others, mut silent) = (sectors.clone(), command.clone());

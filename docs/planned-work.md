@@ -28,14 +28,14 @@ In the steps of [The full Winter War](winter-war-plan.md). Steps 2 to 5 are fini
 | [Step 10:](air.md) Air Missions, aerial reconnaissance and anti-aircraft guns | COC-63, COC-39, COC-71 |
 | [Step 11:](border.md) the whole border from Helsinki to Petsamo, and surrounded Soviets | COC-89 |
 | [New screens](screens.md) for every command level | COC-116 |
+| [Step 12:](winter-war-plan.md#12-supreme-commander) the Supreme Commander, who splits men, Supply and aircraft, decides on big retreats, and can be [automatic or manual](command-levels.md#automation) | COC-20 |
+| [Step 12:](supreme-commander.md#objectives) the Supreme Commander marks objectives for all Corps Generals or for chosen ones, to attack at once or to capture between two dates | COC-20 |
 
 **To be built**
 
 | What | Task |
 | --- | --- |
 | [Step 9:](logistics.md#what-each-level-decides) Army and Corps Generals choose supply routes and depots | COC-108 |
-| [Step 12:](winter-war-plan.md#12-supreme-commander) the Supreme Commander, who splits men, Supply and aircraft, decides on big retreats, and can be [automatic or manual](command-levels.md#automation) | COC-20 |
-| [Step 12:](supreme-commander.md#objectives) the Supreme Commander marks objectives for all Corps Generals or for chosen ones, to attack at once or to capture between two dates | COC-20 |
 | [Step 13:](winter-war-plan.md#13-balance-and-playtest) balance over whole Wars, and a playtest | COC-90 |
 | [Between divisions:](sectors.md) guns hit units of other Sectors, and the player sees the neighbour's units in 3D | COC-109 |
 

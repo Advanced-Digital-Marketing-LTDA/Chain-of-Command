@@ -64,6 +64,8 @@ impl EventId {
 pub enum Who {
     /// A general above the division, from the closest to the highest.
     Above(usize),
+    /// Above all others, whoever is the closest to the division.
+    SupremeCommander,
     /// The Branch General and their Staff.
     General,
     /// The commander of a regiment, a battalion or the covering group, by the officer's number.

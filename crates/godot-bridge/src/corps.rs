@@ -26,6 +26,7 @@ pub fn word_name(word: Word) -> &'static str {
         Word::NowhereToGo => "nowhere_to_go",
         Word::TakesOver => "takes_over",
         Word::HasLied => "has_lied",
+        Word::HasThePlace => "has_the_place",
     }
 }
 

@@ -4,6 +4,7 @@ extends CanvasLayer
 ## everyone below them too, and never for anyone above.
 
 const LEVELS: Dictionary[String, String] = {
+	"supreme": "Supreme Commander",
 	"army": "Army Generals",
 	"corps": "Corps Generals",
 	"division": "Division Generals",
@@ -120,7 +121,7 @@ func _list_everyone() -> void:
 		item.set_cell_mode(1, TreeItem.CELL_MODE_CHECK)
 		item.set_editable(1, true)
 		item.set_metadata(0, number)
-		item.collapsed = leader.level not in ["army", "corps"]
+		item.collapsed = leader.level not in ["supreme", "army", "corps"]
 		_items.append(item)
 
 

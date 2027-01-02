@@ -171,8 +171,10 @@ impl Front {
         if self.is_led() || self.sector.has_anyone_left() {
             return false;
         }
-        if matches!(self.seat(), Seat::CorpsGeneral | Seat::ArmyGeneral)
-            && self.follows_another_division()
+        if matches!(
+            self.seat(),
+            Seat::CorpsGeneral | Seat::ArmyGeneral | Seat::SupremeCommander
+        ) && self.follows_another_division()
         {
             return false;
         }

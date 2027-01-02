@@ -48,6 +48,9 @@ impl Front {
         };
         is_open
             && match seat {
+                Seat::SupremeCommander => {
+                    !others.rolls()[division].above.is_empty() && others.left()[division].a_platoon
+                }
                 Seat::ArmyGeneral => {
                     others.rolls()[division].army_general().is_some()
                         && others.left()[division].a_platoon
@@ -133,7 +136,10 @@ impl Front {
         let has_one = platoons.filter_map(|((unit, index), men)| {
             let squads = 0..SQUADS;
             let seat = match seat {
-                Seat::ArmyGeneral | Seat::CorpsGeneral | Seat::BranchGeneral => None,
+                Seat::SupremeCommander
+                | Seat::ArmyGeneral
+                | Seat::CorpsGeneral
+                | Seat::BranchGeneral => None,
                 Seat::Platoon(..) => Some(Seat::Platoon(unit, index)),
                 Seat::Squad(..) => squads
                     .map(|squad| Seat::Squad(unit, index, squad))
@@ -205,7 +211,10 @@ mod tests {
 
     use super::LeftBehind;
     use crate::whole_front::MEETS_EVERY;
-    use crate::{ArmyCommand, CorpsCommand, Front, Land, Post, Roll, Seat, Sector, SectorCommand};
+    use crate::{
+        ArmyCommand, CorpsCommand, Front, Frontier, Land, Post, Roll, Seat, Sector, SectorCommand,
+        Share, SupremeCommand,
+    };
 
     const DIVISIONS: usize = 3;
 
@@ -452,8 +461,8 @@ mod tests {
             prop_assert_eq!(its.army(), Some(army.as_str()));
             prop_assert!(front.other_sectors().unwrap().desk().corps().is_none());
             let chain = front.sector.roll.chain_above();
-            prop_assert!(front.is_led_in_person(&chain[..1]));
-            prop_assert!(chain.len() == 1 || !front.is_led_in_person(&chain));
+            prop_assert!(front.is_led_in_person(&chain[..2]) && !front.is_led_in_person(&chain[..1]));
+            prop_assert!(chain.len() == 2 || !front.is_led_in_person(&chain));
             let orders = front.sector.trace.len();
             front.command_sector(SectorCommand::SendEngineers(0));
             prop_assert_eq!(front.sector.trace.len(), orders, "companies are none of their business");
@@ -466,6 +475,43 @@ mod tests {
             prop_assume!(front.can_take_in(to, seat));
             front.take_in(to, seat);
             prop_assert!(desk(&front).army().is_none() && !front.sector.is_under_the_player);
+        }
+
+        /// The player decides for the whole border only while they are the Supreme Commander. What they have decided
+        /// goes on when they are someone else.
+        #[test]
+        fn only_the_supreme_commander_decides_for_the_whole_border(
+            seed: u64, own in 0..Land::on_the_first_day().len(), to in 0..Land::on_the_first_day().len(), seat in a_seat(),
+            part in prop::sample::select(Frontier::ALL.to_vec()), share in prop::sample::select(vec![Share::Nothing, Share::Less, Share::More]),
+        ) {
+            let mut front = isthmus(seed, Post::BranchGeneral, own);
+            let desk = |front: &Front| front.other_sectors().unwrap().supreme_desk().clone();
+            let before = desk(&front);
+            front.command_as_supreme(SupremeCommand::ShareMen(part, share));
+            prop_assert_eq!(&desk(&front), &before);
+            prop_assert!(front.can_take_in(to, Seat::SupremeCommander) && front.can_take(Seat::SupremeCommander));
+            front.take(Seat::SupremeCommander);
+            prop_assert_eq!(front.post(), Post::SupremeCommander);
+            prop_assert!(!front.can_take(Seat::SupremeCommander) && !front.is_led() && !front.goes_by_itself());
+            prop_assert!(front.general_is_the_ai() && !front.loses_the_post());
+            let others = front.other_sectors().unwrap();
+            prop_assert!(others.desk().corps().is_none() && others.army_desk().army().is_none());
+            let chain = front.sector.roll.chain_above();
+            prop_assert!(front.is_led_in_person(&chain[..1]) && !front.is_led_in_person(&chain));
+            let all = front.every_corps().into_iter().map(|it| it.leads.clone());
+            let all: Vec<String> = all.collect();
+            prop_assert!(all.iter().all(|it| desk(&front).staff().reports(it).count() == 1), "everyone has written");
+            front.command_as_supreme(SupremeCommand::ShareMen(part, share));
+            let decided = desk(&front);
+            prop_assert_eq!(decided.men().of(part), share);
+            let saved = serde_json::to_string(&front).unwrap();
+            let loaded: Front = serde_json::from_str(&saved).unwrap();
+            prop_assert_eq!(desk(&loaded), desk(&front));
+            prop_assert_eq!(loaded.seat(), front.seat());
+            prop_assume!(front.can_take_in(to, seat));
+            front.take_in(to, seat);
+            front.command_as_supreme(SupremeCommand::ShareMen(part, Share::Usual));
+            prop_assert!(desk(&front).men() == decided.men());
         }
 
         /// The General of the Army goes on for as long as any division has men, whichever corps it is in.

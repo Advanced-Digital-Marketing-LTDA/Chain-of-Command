@@ -11,6 +11,7 @@ const TEXT_WIDTH := 560.0
 const GAP := 48
 ## From the top down, as the chain of command goes: the Post, its name, its military sign and what it is like.
 const POSTS: Array[Array] = [
+	["supreme_commander", "Supreme Commander", "XXXXX", "Command the whole border from the map. You mark objectives for the corps, and decide where new men, Supply and aircraft go."],
 	["army_general", "Army General", "XXXX", "Command the whole Isthmus from the map. You share the divisions among the corps, and know only what the Corps Generals write."],
 	["corps_general", "Corps General", "XXX", "Command every division of a corps from the map. You know only what their generals write, and they can be wrong, refuse or lie."],
 	["general", "Division General", "XX", "Command a division or a single battalion and its guns from the map. Reports can be late, wrong or lost."],
