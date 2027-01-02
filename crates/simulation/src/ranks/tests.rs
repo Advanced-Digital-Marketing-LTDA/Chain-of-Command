@@ -7,7 +7,7 @@ use crate::day::NOON;
 use crate::footwork::free_place;
 use crate::people::{Fault, Watch};
 use crate::soviets::Doing;
-use crate::war::steps_in;
+use crate::war::{Parted, steps_in};
 use crate::{Fighter, Seat, TankState, Terrain};
 
 const PIECE: u64 = UnitBattle::PIECE;
@@ -767,6 +767,31 @@ proptest! {
             let now = front.everyone().into_iter().find(|it| it.person == old.person);
             prop_assert!(now.expect("he is on his way").at.north > old.at.north);
         }
+    }
+
+    /// Whoever falls while his group waits to attack stays fallen, also if the platoon is gone before they come.
+    #[test]
+    fn whoever_falls_before_an_attack_is_not_there_after_it(
+        men in 1usize..50,
+        shots in prop::collection::vec(any::<prop::sample::Index>(), 0..8),
+        is_overrun: bool,
+    ) {
+        let mut front = with_soviets(350.0, men);
+        let (unit, index) = front.platoon;
+        let soviets = front.sector.soviets()[0].as_attackers();
+        front.sector.army.groups[0].fights = true;
+        front.sector.units[unit].platoons[index].meets_by_hand(0, soviets);
+        front.met = Some(0);
+        front.war.is_attacked_by(soviets, false);
+        prop_assert!(front.awaits_a_wave());
+        let shots = &shots[..shots.len().min(men)];
+        for shot in shots {
+            let its = of_the_soviets(&front);
+            front.others_lose(its.hit(shot.index(its.men)));
+        }
+        let parted = if is_overrun { Parted::Overrun } else { Parted::GotAway };
+        front.parts_from_them(parted, &mut Vec::new());
+        prop_assert_eq!(front.sector.soviets()[0].men, men - shots.len());
     }
 
     /// Whoever has run from his group and is shot falls there himself, and nobody else is gone.

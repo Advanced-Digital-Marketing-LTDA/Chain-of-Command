@@ -1608,6 +1608,8 @@ impl Front {
 
     /// The sector knows where the platoon is, and how many are left on both sides.
     fn tell_the_sector(&mut self) {
+        // Some of those who wait may have fallen since they were last counted.
+        self.counts_who_waits();
         let battle = self.war.battle();
         let holds_a_strongpoint = self.site.is_built && battle.anyone_holds();
         self.at = if holds_a_strongpoint {
@@ -1683,7 +1685,7 @@ impl Front {
     }
 
     /// The Soviets have broken through and gone on, or the platoon has got away from them.
-    fn parts_from_them(&mut self, parted: Parted, alerts: &mut Vec<Alert>) {
+    pub(crate) fn parts_from_them(&mut self, parted: Parted, alerts: &mut Vec<Alert>) {
         self.out_of_sight_until = self.sector.steps() + LOSE_SIGHT_FOR;
         self.tell_the_sector();
         let is_overrun = parted == Parted::Overrun;
