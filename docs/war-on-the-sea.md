@@ -2,7 +2,7 @@
 
 **Plan only.** On 2 January 2027 Andrew asked for ship battles that can be fought in [War on the Sea](https://store.steampowered.com/app/1280780/), for the wider war in [phase 5](planned-work.md#phase-5-new-ways-to-fight-and-larger-wars) (COC-129). It works like [Air Missions in IL-2](il-2.md), and belongs to the [playable navy](command-levels.md#air-force-and-navy) (COC-31). Terms are in the [glossary](../CONTEXT.md).
 
-It isn't for the Winter War. At sea that war was mostly [Soviet warships against Finnish coastal guns](https://en.wikipedia.org/wiki/Naval_warfare_in_the_Winter_War), such as the cruiser Kirov at Russarö on 1 December 1939.
+It isn't for the Winter War. At sea that war was mostly [Soviet warships against Finnish coastal guns](https://en.wikipedia.org/wiki/Naval_warfare_in_the_Winter_War), such as the cruiser Kirov at Russarö on 1 December 1939. The part that can be played is [in IL-2](il-2.md#ships-of-the-winter-war).
 
 ## How it plays
 
