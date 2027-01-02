@@ -6,7 +6,7 @@ class_name LandMesh
 ## How wide a piece is, in metres. Each metre is one pixel of its picture.
 const SIDE := 100
 ## Heights are taken this far apart, in metres.
-const APART := 10
+const APART := 4
 ## Pixels for each metre of the picture that says where the ground is open, and how far a hole reaches, in metres.
 const HOLES_A_METRE := 4
 const HOLE := 0.85
@@ -21,6 +21,49 @@ const GROUNDS: Array[Color] = [
 	Color(0.75, 0.0, 0.0),
 	Color(0.0, 1.0, 0.0),
 ]
+
+## Each kind of tree close by, a little further off and as a picture far away. Up to so many metres each needle branch
+## of it is there.
+const TREES: Array[String] = ["spruce", "spruce_mid", "spruce_far", "pine", "pine_mid", "pine_far"]
+const TREES_A_KIND := 3
+const ALL_BRANCHES_WITHIN := 60.0
+## What lies on the ground, in the order that it comes in, and from how far off it is seen, in metres.
+const LYING: Array[String] = ["boulder", "stump", "fallen_trunk"]
+const LYING_SEEN_WITHIN := 300.0
+static var _lying_models: Array[Mesh] = []
+
+
+static func tree_models() -> Array[Mesh]:
+	var models: Array[Mesh] = []
+	models.assign(TREES.map(Models.tree))
+	return models
+
+
+static func is_a_pine(tree_model: int) -> bool:
+	return tree_model >= TREES_A_KIND
+
+
+## Every tree is there as each model of its kind, and only one of them is drawn, by how far off it is. Beyond
+## `branches_within` metres that is the picture.
+static func limit(trees: MultiMeshInstance3D, tree_model: int, branches_within: float) -> void:
+	var ends: Array[float] = [0.0, ALL_BRANCHES_WITHIN, branches_within, 0.0]
+	trees.visibility_range_begin = ends[tree_model % TREES_A_KIND]
+	trees.visibility_range_end = ends[tree_model % TREES_A_KIND + 1]
+
+
+## All boulders, all stumps or all fallen trunks of a piece.
+static func lying(kind: int, places: PackedFloat32Array) -> MultiMeshInstance3D:
+	if _lying_models.is_empty():
+		_lying_models.assign(LYING.map(Models.mesh))
+	var copies := MultiMesh.new()
+	copies.transform_format = MultiMesh.TRANSFORM_3D
+	copies.mesh = _lying_models[kind]
+	copies.instance_count = places.size() / 12
+	copies.buffer = places
+	var all := MultiMeshInstance3D.new()
+	all.multimesh = copies
+	all.visibility_range_end = LYING_SEEN_WITHIN
+	return all
 
 
 ## The piece with this south-western corner on the map.

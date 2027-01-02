@@ -1,9 +1,13 @@
 //! Tanks and anti-tank guns fire at anyone they see within a kilometre, also in other fights.
 
-use crate::battle::{Battle, Event, Shot, Weapon};
+use serde::{Deserialize, Serialize};
+
+use crate::battle::{Battle, Event, Shot, Weapon, nearest_where};
+use crate::bullet::TURRET;
 use crate::ground::hit_by_shells;
 use crate::neighbours::Fight;
 use crate::sector::{PART_OF_A_TRENCH, Sector};
+use crate::sight::{Eyes, Shown};
 use crate::tank::{CANNON_MISSES_BY, CANNON_RELOAD, Model, SMALL_SHELL};
 use crate::terrain::Point;
 use crate::trace::{EventId, Thing, Who};
@@ -73,7 +77,7 @@ pub(crate) enum Blow {
 }
 
 /// A shell fired by someone whom the sector moves.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct FarShell {
     pub from: Point,
     pub to: Point,
@@ -108,16 +112,23 @@ impl Battle {
                 && man.role.is_soviet() != for_a_soviet
                 && !self.keeps_down(man)
         });
-        let own = own.map(|man| (man.spot, self.is_seen_within(man)));
+        let own = own.map(|man| (man.spot, self.is_seen_within(man), self.shows(man)));
         let others = self.crossfire.strangers.iter();
         let others = others.filter(|it| it.is_soviet != for_a_soviet && !it.keeps_down);
-        let all = own.chain(others.map(|it| (it.spot, it.seen_within)));
-        all.filter(|(spot, seen_within)| {
+        let all = own.chain(others.map(|it| (it.spot, it.seen_within, it.shows())));
+        let close = all.filter(|(spot, seen_within, _)| {
             let away = spot.distance(from);
             within.contains(&away) && away <= *seen_within
-        })
-        .map(|(spot, _)| spot)
-        .min_by(|a, b| a.distance(from).total_cmp(&b.distance(from)))
+        });
+        let close: Vec<(Spot, f32, Shown)> = close.collect();
+        let turret = Eyes {
+            spot: from,
+            high: TURRET,
+            stands_at: None,
+        };
+        let is_seen = |index: &usize| self.sees(turret, close[*index].2);
+        let away = |index: usize| close[index].0.distance(from);
+        nearest_where(0..close.len(), away, is_seen).map(|index| close[index].0)
     }
 
     /// A shell falls close to where it is aimed. It hits whoever is there, whichever side they are on.

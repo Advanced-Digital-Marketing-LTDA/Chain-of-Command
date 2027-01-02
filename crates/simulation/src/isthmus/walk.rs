@@ -1,7 +1,7 @@
 //! Someone who walks over the Isthmus on skis, by hand or along a way.
 
-use crate::land::CELL;
-use crate::{Isthmus, Place, Point, Site, Tree};
+use crate::land::{CELL, Obstacle};
+use crate::{Isthmus, Place, Point, Site};
 
 use super::region::{Extent, REGIONS};
 
@@ -182,14 +182,11 @@ fn what_stands_near(isthmus: &Isthmus, corner: Place, side: i32) -> Vec<(Point, 
         .collect()
 }
 
-/// Without the trees of a square that are so close to a house or a bunker that nobody could stand between.
-pub(super) fn leaves_room(isthmus: &Isthmus, corner: Place, side: i32, trees: &mut Vec<Tree>) {
+/// Without what stands in a square so close to a house or a bunker that nobody could stand between.
+pub(super) fn leaves_room(isthmus: &Isthmus, corner: Place, side: i32, all: &mut Vec<Obstacle>) {
     let stands = what_stands_near(isthmus, corner, side);
-    trees.retain(|tree| {
-        let at = Point {
-            east: -tree.x,
-            north: tree.z,
-        };
+    all.retain(|it| {
+        let at = it.at();
         let has_room = |&(middle, reach): &(Point, f32)| at.distance(middle) > reach + TRUNK;
         stands.iter().all(has_room)
     });

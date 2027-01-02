@@ -72,7 +72,7 @@ impl Battle {
             if index == player || man.kit.grenades == 0 || !is_free {
                 continue;
             }
-            let own = self.nearest_enemy(man.role, man.spot);
+            let own = self.nearest_enemy(man.role, self.eyes_of(&man));
             let stranger = self
                 .stranger_before(&man, own, &self.muzzle_of(index))
                 .map(|(at, _)| at);

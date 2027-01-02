@@ -892,8 +892,9 @@ What it counts is noted itself.
 - `sector.units[].patrols`
 - `sector.units[].seen`
 - `sector.verdict`
-- `war.battle.holes[].east`
-- `war.battle.holes[].north`
+- `war.battle.holes[].at.east`
+- `war.battle.holes[].at.north`
+- `war.battle.holes[].radius`
 - `war.battle.holes`
 - `war.caught_lying`
 - `war.hit_by_our_guns`

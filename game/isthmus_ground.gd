@@ -34,7 +34,7 @@ var branches_within := BattlefieldView.BRANCHES_WITHIN:
 		branches_within = within
 		for piece: MeshInstance3D in _pieces.values():
 			for model in _tree_models.size():
-				_limit(piece.get_child(model), model)
+				LandMesh.limit(piece.get_child(model), model, branches_within)
 ## How far there is ground without single trees around someone, in metres, if there is any.
 var reaches_far := 0.0
 ## The middles of the fields where someone else draws the barbed wire and the bunkers, on the map.
@@ -42,7 +42,7 @@ var drawn_by_others: PackedVector2Array = []
 
 var _walk: IsthmusWalk
 var _drifts := NoiseShapes.texture(512, 7.0, true)
-var _tree_models: Array[Mesh] = [Models.tree("spruce"), Models.tree("spruce_far"), Models.tree("pine"), Models.tree("pine_far")]
+var _tree_models := LandMesh.tree_models()
 var _house := Models.mesh("house")
 var _burnt_house := WorksMesh.build_burnt_house()
 var _bunker := Models.mesh("bunker")
@@ -313,7 +313,9 @@ func _add_piece(made: Dictionary) -> void:
 	var corner: Vector2i = made.corner
 	var piece := _ground(made, _uvs, _indices, LandMesh.material(made.picture))
 	for index in _tree_models.size():
-		piece.add_child(_trees(index, made.pines if index >= 2 else made.spruces))
+		piece.add_child(_trees(index, made.pines if LandMesh.is_a_pine(index) else made.spruces))
+	for kind in LandMesh.LYING.size():
+		piece.add_child(LandMesh.lying(kind, made.lying[kind]))
 	var from := _walk.measured_from()
 	_houses[corner] = []
 	for house in _walk.houses(corner, IsthmusWalk.side()):
@@ -330,7 +332,7 @@ func _add_piece(made: Dictionary) -> void:
 	add_child(piece)
 
 
-## Every tree is there twice, and only one of them is drawn, by how far off it is.
+## Every tree is there three times, and only one of them is drawn, by how far off it is.
 func _trees(model: int, buffer: PackedFloat32Array) -> MultiMeshInstance3D:
 	var copies := MultiMesh.new()
 	copies.transform_format = MultiMesh.TRANSFORM_3D
@@ -340,16 +342,8 @@ func _trees(model: int, buffer: PackedFloat32Array) -> MultiMeshInstance3D:
 		copies.buffer = buffer
 	var trees := MultiMeshInstance3D.new()
 	trees.multimesh = copies
-	_limit(trees, model)
+	LandMesh.limit(trees, model, branches_within)
 	return trees
-
-
-## The simpler trees stand in for the others far away.
-func _limit(trees: MultiMeshInstance3D, model: int) -> void:
-	if model % 2 == 1:
-		trees.visibility_range_begin = branches_within
-	else:
-		trees.visibility_range_end = branches_within
 
 
 func _standing(mesh: Mesh, at: Transform3D) -> MeshInstance3D:

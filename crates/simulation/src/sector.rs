@@ -357,7 +357,6 @@ pub struct Sector {
     #[serde(skip)]
     pub(crate) real: Vec<(Side, usize)>,
     /// Shells that tanks and guns have just fired from afar, for whoever fights man by man there.
-    #[serde(skip)]
     pub(crate) far_shells: Vec<FarShell>,
     /// What each company has written about, and when.
     spotted: Vec<Vec<(Sighting, u64)>>,

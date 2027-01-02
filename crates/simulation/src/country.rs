@@ -126,12 +126,12 @@ impl Country {
         }
         let around = (0..8).map(|way| {
             let (sin, cos) = (way as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
-            isthmus.height(Isthmus::inside(Point {
+            isthmus.height_on_maps(Isthmus::inside(Point {
                 east: at.east + sin * AROUND_A_HILL,
                 north: at.north + cos * AROUND_A_HILL,
             }))
         });
-        isthmus.height(at) - around.sum::<f32>() / 8.0 >= HILLS_RISE
+        isthmus.height_on_maps(at) - around.sum::<f32>() / 8.0 >= HILLS_RISE
     }
 }
 

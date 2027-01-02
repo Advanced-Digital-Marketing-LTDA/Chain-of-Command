@@ -3,7 +3,7 @@
 use std::sync::OnceLock;
 
 use super::region::{BLOCK, Extent, REGIONS};
-use crate::{Ground, Place, Point};
+use crate::{Ground, Place, Point, relief};
 
 /// The covers by their number in the file.
 const COVERS: [Ground; 5] = [
@@ -215,6 +215,15 @@ impl Covers {
         }
         let most = (0..votes.len()).max_by(|a, b| votes[*a].total_cmp(&votes[*b]));
         COVERS[most.expect("there are covers")]
+    }
+
+    /// How much of the small dips and mounds is left here.
+    pub fn relief_left(&self, at: Point) -> f32 {
+        let corner = Point::from(self.region.corner);
+        let from_the_corner = (at.east - corner.east, at.north - corner.north);
+        relief::left_between(from_the_corner, PIXEL as f32, |column, row| {
+            relief::left_on(COVERS[usize::from(self.blocks.get(column, row))])
+        })
     }
 
     /// What covers most of the wide square around here.

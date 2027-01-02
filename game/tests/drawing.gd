@@ -100,7 +100,7 @@ func _trees_drawn() -> int:
 
 ## Spruces and pines, without the simpler ones that stand in for them far away.
 func _trees_on(piece: MeshInstance3D) -> int:
-	return piece.get_child(0).multimesh.instance_count + piece.get_child(2).multimesh.instance_count
+	return piece.get_child(0).multimesh.instance_count + piece.get_child(LandMesh.TREES_A_KIND).multimesh.instance_count
 
 
 func _check(held: bool, what: String) -> void:

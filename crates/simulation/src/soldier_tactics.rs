@@ -116,6 +116,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::Hole;
     use crate::battle::{FURTHEST_SHOT, PLATOON, Role};
     use crate::ground::{BARBED_WIRE, Works};
     use crate::morale::Morale;
@@ -333,7 +334,8 @@ mod tests {
                 battle.works = Works::on(Site::in_the_country(land, line, 0.0));
                 if let Some(hole) = hole {
                     let site = battle.works.site().unwrap();
-                    battle.holes = vec![site.point(hole)];
+                    let hole = Hole { at: site.point(hole), radius: 1.0 };
+                    battle.holes = [hole].into_iter().collect();
                 }
                 let mut fighter = battle.fighters[man];
                 (fighter.spot, fighter.picks_at) = (from, 0);

@@ -260,6 +260,7 @@ mod tests {
     use crate::bullet::{Line, Shooter};
     use crate::flight::Load;
     use crate::foxholes::Foxhole;
+    use crate::land::{Lying, Obstacle};
     use crate::people::Person;
     use crate::terrain::Point;
     use crate::{Land, SeededRandom, Works};
@@ -427,14 +428,30 @@ mod tests {
             battle.is_startled(MAN, scare(GETS_DOWN / 2.0, enemy));
             prop_assert_eq!(battle.fighters[MAN].cover, None);
             battle.is_startled(MAN, scare(GETS_DOWN, enemy));
-            let Some((cover, _)) = battle.fighters[MAN].cover else {
+            let Some((cover, stance)) = battle.fighters[MAN].cover else {
                 return Ok(());
             };
             prop_assert!(!by_hand);
             prop_assert!(cover.distance(FROM) <= COVER_WITHIN + 0.01);
             prop_assert!(cover.distance(enemy) >= FROM.distance(enemy) - 0.01);
             let behind = cover.between(enemy, 0.8 / cover.distance(enemy));
-            prop_assert!(battle.is_by_a_trunk(behind, 0.1) || !battle.is_by_a_trunk(cover, 1.0));
+            if stance == Stance::Lies {
+                // Something low is between them.
+                let site = *battle.works.site().unwrap();
+                let ground = &site.land().ground;
+                let lies = |at: Spot| {
+                    let at = site.point(at);
+                    let near = battle.holes.what_is_left_near(ground, at, Lying::REACHES);
+                    near.filter_map(Obstacle::lying).any(|it| {
+                        let (nearest, reach) = it.nearest_to(at);
+                        nearest.distance(at) <= reach
+                    })
+                };
+                let between = |tenths: i32| cover.between(enemy, tenths as f32 / 10.0 / cover.distance(enemy));
+                prop_assert!((1..=10).any(|tenths| lies(between(tenths))));
+            } else {
+                prop_assert!(battle.is_by_a_trunk(behind, 0.1) || !battle.is_by_a_trunk(cover, 1.0));
+            }
             // Once he is there, he keeps behind it, and the next man has to find another place.
             battle.fighters[MAN].spot = cover;
             battle.fighters[MAN].was = cover;

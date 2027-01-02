@@ -54,8 +54,6 @@ material_override = SubResource("Snow_1")
 
 [node name="Trees" type="Node3D" parent="Battlefield"]
 
-[node name="Craters" type="MultiMeshInstance3D" parent="Battlefield"]
-
 [node name="Chosen" type="MultiMeshInstance3D" parent="Battlefield"]
 
 [node name="Tanks" type="Node3D" parent="Battlefield"]

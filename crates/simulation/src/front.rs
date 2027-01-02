@@ -9,6 +9,7 @@ use crate::battle::{PLATOON, SQUADS, can_be_a_man_of};
 use crate::close_by::{CLOSE_BY, CloseBy};
 use crate::day::DAY;
 use crate::elsewhere::LeftBehind;
+use crate::felled::Felled;
 use crate::ground::LINE;
 use crate::morale::Morale;
 use crate::patrol::seconds_for;
@@ -429,6 +430,12 @@ impl Front {
     /// Tanks that nobody can use any more, outside the fights that still go on.
     pub fn wrecks(&self) -> &[Wreck] {
         self.sector.wrecks()
+    }
+
+    /// The trees this close to a place that shells have broken.
+    pub fn felled_trees(&self, at: Point, within: f32) -> Vec<Felled> {
+        let ground = &self.site.land().ground;
+        self.war.battle().holes.felled_near(ground, at, within)
     }
 
     /// Every strongpoint in the trenches from west to east, trench by trench, with what is left of it.
@@ -2937,9 +2944,12 @@ mod tests {
                 stays_up(&mut front);
                 proptest::prop_assert!(front.next_day());
             }
-            proptest::prop_assert!(!holes.is_empty() && front.holes().len() >= holes.len());
-            for (hole, now) in holes.iter().zip(front.holes()) {
-                proptest::prop_assert!(hole.distance(now) < 0.1, "{hole:?} is at {now:?}");
+            let all = Point { east: 0.0, north: 0.0 };
+            proptest::prop_assert!(holes.near(all, f32::INFINITY).next().is_some());
+            let now = front.holes();
+            for hole in holes.near(all, f32::INFINITY) {
+                let is_there = now.near(hole.at, 0.1).any(|it| it.radius == hole.radius);
+                proptest::prop_assert!(is_there, "{hole:?}");
             }
             for (person, at) in fell {
                 let bodies: Vec<Point> = front.others_dead().iter().filter(|it| it.person == person).map(|it| it.at).collect();

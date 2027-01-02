@@ -4,8 +4,8 @@ Their twigs are photographs of real ones from Poly Haven (CC0), put together to 
 has a card for each branch. A tree far away is a picture of that tree on three cards that cross each other, one
 of them lying flat for whoever looks from above.
 
-Each picture has the colors and, in alpha, where anything is. Its `_snow` picture says where snow lies on it. The
-alpha of a corner's color says what it belongs to: TRUNK or CARD.
+Each picture has the colors and, in alpha, where anything is. Its `_snow` picture says in red where snow lies on it
+and in green how light that snow is. The alpha of a corner's color says what it belongs to: TRUNK or CARD.
 """
 
 import random
@@ -100,13 +100,23 @@ def branch(kinds, seed, apart, side_angle, twig_long, bare, wide):
 
 
 def snowed(canvas, seed, much):
-    """Where snow has stayed on a branch: in clumps on top of where its twigs are thickest."""
+    """Where snow has stayed on a branch, and how light it is: in clumps where its twigs are thickest, each on a twig."""
     there = np.asarray(canvas.getchannel("A"), float) / 255
     noise = np.random.default_rng(seed)
-    lumps = sum(ndimage.gaussian_filter(noise.standard_normal(there.shape), size, mode="wrap") * size * weigh for size, weigh in ((22, 1.0), (8, 0.55)))
-    lumps /= lumps.std()
+
+    def lumps(*sizes):
+        all_sizes = sum(ndimage.gaussian_filter(noise.standard_normal(there.shape), size, mode="wrap") * size * weigh for size, weigh in sizes)
+        return all_sizes / all_sizes.std()
+
     thick = ndimage.gaussian_filter(there, 9)
-    return np.clip((thick * 1.5 + lumps * 0.24 - (1.05 - much)) * 3.5, 0, 1) * np.clip(thick * 6 - 1, 0, 1)
+    clumps = np.clip((thick * 1.5 + lumps((22, 1.0), (8, 0.55)) * 0.24 - (1.05 - much)) * 2.2, 0, 1)
+    # Between the twigs of a clump it has fallen through.
+    on_twigs = np.clip((ndimage.gaussian_filter(there, 2.5) * 1.5 + lumps((5, 1.0), (2, 0.6)) * 0.22 - 0.72) * 3.0, 0, 1)
+    lies = clumps * on_twigs
+    high = ndimage.gaussian_filter(lies, 3) * 9 + lumps((6, 1.0), (2.5, 0.35)) * 0.9
+    down, right = np.gradient(high)
+    light = np.clip(0.88 - 0.3 * (down + right), 0.55, 1.0)
+    return np.dstack([lies, light])
 
 
 def spread(color, there):
@@ -118,6 +128,7 @@ def spread(color, there):
 def save_pictures(name, color, there, snow):
     picture = np.dstack([spread(color, there), there])
     Image.fromarray(np.round(picture * 255).astype(np.uint8)).save(TEXTURES / f"{name}.webp", quality=90, method=6, exact=True)
+    snow = np.dstack([snow, np.zeros(there.shape)])
     Image.fromarray(np.round(snow * 255).astype(np.uint8)).save(TEXTURES / f"{name}_snow.webp", quality=85, method=6)
 
 
@@ -128,7 +139,7 @@ def branch_pictures(name, branches, much):
         pixels = np.asarray(canvas, float) / 255
         lies = snowed(canvas, seed, much)
         colors.append(pixels[:, :, :3])
-        there.append(np.maximum(pixels[:, :, 3], np.clip(lies * 2 - 0.5, 0, 1)))
+        there.append(np.maximum(pixels[:, :, 3], np.clip(lies[:, :, 0] * 2 - 0.5, 0, 1)))
         snow.append(lies)
     joined = [np.concatenate(parts, axis=1) for parts in (colors, there, snow)]
     save_pictures(name, *joined)
@@ -222,7 +233,7 @@ def seen(tree, pictures, bark, looks_down, wide, high):
     x = (places @ right / HALF + 1) / 2 * wide
     y = (1 - places @ up / HALF) / 2 * high if looks_down else (1 - places @ up / tall) * high
     near = places @ towards
-    shown = np.zeros((high, wide, 5))
+    shown = np.zeros((high, wide, 6))
     depth = np.full((high, wide), -np.inf)
     for face in tree.faces:
         a, b, c = face
@@ -244,17 +255,17 @@ def seen(tree, pictures, bark, looks_down, wide, high):
         away = mixed(near)
         if tree.colors[a][3] == CARD:
             column, row = np.clip((u * there.shape[1]).astype(int), 0, there.shape[1] - 1), np.clip((v * there.shape[0]).astype(int), 0, there.shape[0] - 1)
-            solid, tint, lies = there[row, column] > 0.4, color[row, column], snow[row, column]
+            solid, tint, lies, pale = there[row, column] > 0.4, color[row, column], *np.moveaxis(snow[row, column], -1, 0)
             # From the side one sees the snow on top of a branch, or the branch from below.
             flat = np.cross(places[b] - places[a], places[c] - places[a])
             flat = flat * np.sign(flat[1])
             lies = lies * (1.0 if flat @ towards > 0 else 0.3)
         else:
             column, row = (u * bark.shape[1]).astype(int) % bark.shape[1], (v * bark.shape[0]).astype(int) % bark.shape[0]
-            solid, tint, lies = np.ones_like(u, bool), bark[row, column], np.zeros_like(u)
+            solid, tint, lies, pale = np.ones_like(u, bool), bark[row, column], np.zeros_like(u), np.ones_like(u)
         wins = inside & solid & (away > depth[rows, columns])
         depth[rows, columns] = np.where(wins, away, depth[rows, columns])
-        new = np.dstack([tint * light[:, :, None], np.ones_like(u), lies])
+        new = np.dstack([tint * light[:, :, None], np.ones_like(u), lies, pale])
         shown[rows, columns] = np.where(wins[:, :, None], new, shown[rows, columns])
     return shown
 
@@ -270,7 +281,7 @@ def far_away(name, tree, pictures, bark):
     side, above = (smaller(seen(tree, pictures, bark, down, size * finer, size * finer), finer) for down in (False, True))
     joined = np.concatenate([side, above], axis=1)
     there = joined[:, :, 3]
-    save_pictures(name, joined[:, :, :3] / np.maximum(there, 1e-3)[:, :, None] * (there > 0)[:, :, None], np.clip(there * 1.3, 0, 1), np.clip(joined[:, :, 4] / np.maximum(there, 1e-3), 0, 1))
+    save_pictures(name, joined[:, :, :3] / np.maximum(there, 1e-3)[:, :, None] * (there > 0)[:, :, None], np.clip(there * 1.3, 0, 1), np.clip(joined[:, :, 4:] / np.maximum(there, 1e-3)[:, :, None], 0, 1))
     far = Tree()
     tall = max(place[1] for place in tree.places)
     for along in (np.array((1, 0, 0)), np.array((0, 0, 1))):

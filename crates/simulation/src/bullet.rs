@@ -4,34 +4,33 @@ use serde::{Deserialize, Serialize};
 
 use crate::battle::{Battle, Fighter, Spot};
 use crate::flight::{FURTHEST, Load};
-use crate::footwork::Stance;
+use crate::footwork::{Stance, height_from_afar};
 use crate::foxholes::DEEP;
 use crate::heavy_fire::Hard;
+use crate::land::{Lying, LyingKind, Obstacle};
 use crate::neighbours::Harm;
 use crate::people::Person;
+use crate::sight::Shown;
 use crate::terrain::Point;
 use crate::war::steps_in;
 use crate::wounds::{HitBy, Part};
-use crate::{Cover, Formation, Hit, Place, SeededRandom, Side, Site, Tank, War};
+use crate::{Cover, Formation, Hit, SeededRandom, Side, Site, Tank, War};
 
 /// How much lower the floor of a trench is.
 pub(crate) const IN_A_TRENCH: f32 = -0.5;
 /// How wide a man is to either side, and how high he reaches on his feet and lying down.
 const HALF_A_MAN: f32 = 0.3;
-const ON_HIS_FEET: f32 = 1.75;
+pub(crate) const ON_HIS_FEET: f32 = 1.75;
 const KNEELING: f32 = 1.1;
 const LYING: f32 = 0.6;
 const HALF_A_TANK: f32 = 1.4;
 const TANK_REACHES: f32 = 2.4;
-const HALF_A_TRUNK: f32 = 0.25;
-/// Trees stand one to a square this wide.
-const TREES_APART: i32 = 4;
 /// Nothing this close to the muzzle is hit, because that is the man who fires.
 const HIS_OWN: f32 = 0.1;
 /// How high up himself a man holds his weapon, and how high the guns of a bunker and a tank are, in metres.
 const AT_THE_SHOULDER: f32 = 0.85;
 const LOOPHOLE: f32 = 1.2;
-const TURRET: f32 = 1.9;
+pub(crate) const TURRET: f32 = 1.9;
 /// Someone who keeps this close to a bullet's way isn't shot past, and neither is one this close behind
 /// whoever it is meant for.
 const TOO_CLOSE_BY: f32 = 0.4;
@@ -66,7 +65,10 @@ pub(crate) enum Struck {
     /// Someone outside the platoon's own fight.
     Other(Hit),
     Tank,
+    /// A tree, a stump or a fallen trunk.
     Tree,
+    /// A boulder.
+    Stone,
     Ground,
 }
 
@@ -76,6 +78,7 @@ pub enum Into {
     Snow,
     Wood,
     Steel,
+    Stone,
     Body,
 }
 
@@ -223,6 +226,15 @@ impl Line {
         x * self.ahead.x + z * self.ahead.z
     }
 
+    /// Where it goes over the straight line between two spots, if it does.
+    fn crosses(&self, one: Spot, other: Spot) -> Option<Spot> {
+        let aside = |spot: Spot| {
+            (spot.x - self.from.x) * self.ahead.z - (spot.z - self.from.z) * self.ahead.x
+        };
+        let (left, right) = (aside(one), aside(other));
+        (left * right < 0.0).then(|| one.between(other, left / (left - right)))
+    }
+
     /// How far along something this wide and high is hit, if it is.
     fn meets(&self, spot: Spot, half: f32, (low, high): (f32, f32)) -> Option<f32> {
         if !self.passes(spot, half) {
@@ -289,26 +301,47 @@ impl Landing {
 }
 
 impl Battle {
-    pub(crate) fn floor(&self, spot: Spot) -> f32 {
-        let dug = self.works.is_dug_up(spot);
-        if dug > 0.0 {
-            -dug
-        } else if self.works.dug_in_at(spot) == Some(Cover::Trench) {
-            IN_A_TRENCH
-        } else {
-            0.0
+    /// How much higher someone there stands than the ground was before anyone dug or fired into it.
+    pub fn floor(&self, spot: Spot) -> f32 {
+        let floor = self.floor_without_foxholes(spot);
+        match self.works.is_dug_up(spot) {
+            0.0 => floor,
+            dug => floor.min(-dug),
         }
+    }
+
+    /// The same where nobody has dug a hole of his own.
+    pub(crate) fn floor_without_foxholes(&self, spot: Spot) -> f32 {
+        if self.works.is_in_a_trench(spot) && self.works.dug_in_at(spot) != Some(Cover::Bunker) {
+            return IN_A_TRENCH;
+        }
+        let site = self.works.site();
+        site.map_or(0.0, |site| self.holes.rise(site.point(spot)))
     }
 
     /// How far above everything his feet and his head are.
     pub(crate) fn reaches_from_to(&self, man: &Fighter) -> (f32, f32) {
         let feet = self.height_of(man.spot) + self.floor(man.spot);
-        let height = if self.keeps_down(man) {
+        (feet, feet + self.shows(man).tall)
+    }
+
+    /// What others can see of him.
+    pub(crate) fn shows(&self, man: &Fighter) -> Shown {
+        let tall = if self.keeps_down(man) {
             LYING
         } else {
             height_in(self.stance(man))
         };
-        (feet, feet + height)
+        Shown {
+            spot: man.spot,
+            tall,
+            stands_at: self.in_his_own_hole(man.spot),
+        }
+    }
+
+    /// How far above the ground someone stands in a foxhole. It is too small to find from afar by its place alone.
+    pub(crate) fn in_his_own_hole(&self, spot: Spot) -> Option<f32> {
+        (self.works.is_dug_up(spot) > 0.0).then(|| self.floor(spot))
     }
 
     pub(crate) fn height_of(&self, spot: Spot) -> f32 {
@@ -548,6 +581,7 @@ impl Battle {
             }
             Struck::Tank => into = Into::Steel,
             Struck::Tree => into = Into::Wood,
+            Struck::Stone => into = Into::Stone,
             Struck::Ground => into = Into::Snow,
         }
         let spot = bullet.line.at(metres);
@@ -680,49 +714,83 @@ impl Battle {
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
-    /// Whether someone here has the trunk of a tree within so many metres, at most `TREES_APART`.
+    /// Whether someone here has the trunk of a tree within so many metres.
     pub(crate) fn is_by_a_trunk(&self, spot: Spot, within: f32) -> bool {
         let Some(site) = self.works.site() else {
             return false;
         };
-        let here = square_of_trees(site.here(spot));
-        let corner = Place {
-            east: here.east - TREES_APART,
-            north: here.north - TREES_APART,
-        };
-        let trees = site.land().ground.trees(corner, 3 * TREES_APART);
-        trees
-            .iter()
-            .any(|tree| site.under(Spot::new(tree.x, tree.z)).distance(spot) <= within)
+        let (ground, at) = (&site.land().ground, site.point(spot));
+        let mut near = self.holes.what_is_left_near(ground, at, within);
+        near.any(|it| it.tree().is_some())
     }
 
-    /// Where a bullet strikes the ground or a tree between these two, if it does.
+    /// Where a bullet strikes the ground, or what stands on it, between these two, if it does.
     fn stops_at(&self, line: &Line, from: f32, to: f32) -> Option<(Struck, f32)> {
         const STEP: f32 = 0.5;
-        let site = self.works.site();
-        let mut square = None;
-        for step in 1..=((to - from) / STEP).ceil().max(0.0) as u32 {
-            let metres = (from + step as f32 * STEP).min(to);
-            let spot = line.at(metres);
-            if line.height(metres) < self.height_of(spot) {
-                return Some((Struck::Ground, metres));
-            }
-            let Some(site) = site else { continue };
-            let here = square_of_trees(site.here(spot));
-            if square == Some(here) {
-                continue;
-            }
-            square = Some(here);
-            for tree in site.land().ground.trees(here, TREES_APART) {
-                let stands = site.under(Spot::new(tree.x, tree.z));
-                let ground = self.height_of(stands);
-                let trunk = line.meets(stands, HALF_A_TRUNK, (ground, ground + tree.height));
-                if let Some(metres) = trunk.filter(|metres| *metres > from && *metres <= to) {
-                    return Some((Struck::Tree, metres));
-                }
-            }
+        if to <= from {
+            return None;
         }
-        None
+        let is_on_its_way = |metres: &f32| *metres > from && *metres <= to;
+        let struck = self.works.site().and_then(|site| {
+            // Also off the map, where the way would otherwise bend along its edge.
+            let here = |metres: f32| site.point(line.at(metres));
+            let stands = &site.land().ground;
+            let all = stands.stands_between(&self.holes, (here(from), here(to)), Lying::REACHES);
+            let met = all.into_iter().filter_map(|it| {
+                let metres = self.meets_what_stands(site, line, it)?;
+                let what = match it {
+                    Obstacle::Lying(Lying {
+                        kind: LyingKind::Boulder(_),
+                        ..
+                    }) => Struck::Stone,
+                    _ => Struck::Tree,
+                };
+                is_on_its_way(&metres).then_some((what, metres))
+            });
+            met.min_by(|a, b| a.1.total_cmp(&b.1))
+        });
+        let furthest = struck.map_or(to, |(_, metres)| metres);
+        let mut steps = (1..=((furthest - from) / STEP).ceil() as u32)
+            .map(|step| (from + step as f32 * STEP).min(furthest));
+        let is_in_the_ground = |metres: &f32| {
+            /// The ground is never this much higher than it looks from afar.
+            const AT_MOST: f32 = 0.5;
+            let height = line.height(*metres);
+            let Some(site) = self.works.site() else {
+                return height < 0.0;
+            };
+            let at = site.point(line.at(*metres));
+            let (ground, above) = (&site.land().ground, height - self.holes.rise(at));
+            above < height_from_afar(ground, at) + AT_MOST
+                && above < ground.height(ground.within(at))
+        };
+        let ground = steps.find(is_in_the_ground);
+        ground.map(|metres| (Struck::Ground, metres)).or(struck)
+    }
+
+    /// How far along its way a bullet meets this, if it does.
+    fn meets_what_stands(&self, site: &Site, line: &Line, it: Obstacle) -> Option<f32> {
+        let spot = |at: Point| site.spot(at);
+        let (at, half, height) = match it {
+            Obstacle::Tree(tree) => (spot(tree.at()), tree.half_a_trunk(), tree.height),
+            Obstacle::Lying(it) => {
+                let (at, half) = match it.kind {
+                    LyingKind::Trunk(half, bearing) => {
+                        let end = |along: f32| {
+                            spot(Point {
+                                east: it.at.east + bearing.sin() * along,
+                                north: it.at.north + bearing.cos() * along,
+                            })
+                        };
+                        (line.crosses(end(-half), end(half))?, HALF_A_MAN)
+                    }
+                    _ => (spot(it.at), it.nearest_to(it.at).1),
+                };
+                (at, half, it.height())
+            }
+        };
+        let ground = self.height_of(at);
+        line.meets(at, half, (ground, ground + height))
     }
 }
 
@@ -731,14 +799,6 @@ fn height_in(stance: Stance) -> f32 {
         Stance::Up => ON_HIS_FEET,
         Stance::Kneels => KNEELING,
         Stance::Lies => LYING,
-    }
-}
-
-fn square_of_trees(point: Point) -> Place {
-    let corner = |metres: f32| (metres.floor() as i32).div_euclid(TREES_APART) * TREES_APART;
-    Place {
-        east: corner(point.east),
-        north: corner(point.north),
     }
 }
 
@@ -752,13 +812,28 @@ mod tests {
     use crate::aim::tests::alone;
     use crate::battle::Role;
     use crate::flight::tests::any_load;
+    use crate::footwork::what_stands_near;
     use crate::ground::LINE;
     use crate::neighbours::Stranger;
     use crate::scene::Standing;
-    use crate::terrain::Terrain;
-    use crate::{Land, Model, Works};
+    use crate::terrain::{Place, Terrain};
+    use crate::{Hole, Land, Model, Tree, Works};
 
     const FROM: Spot = Spot { x: 0.0, z: -10.0 };
+
+    fn trees_around(site: &Site, spot: Spot, within: f32) -> Vec<Tree> {
+        let land = site.land();
+        let all = what_stands_near(&land.ground, site.here(spot), within);
+        all.filter_map(Obstacle::tree).collect()
+    }
+
+    fn lying_around(site: &Site, spot: Spot, within: f32) -> bool {
+        let here = site.here(spot);
+        let land = site.land();
+        let all = what_stands_near(&land.ground, here, within + Lying::REACHES);
+        all.filter_map(Obstacle::lying)
+            .any(|it| it.nearest_to(here).0.distance(here) <= within)
+    }
 
     fn muzzle(load: Load, is_soviet: bool) -> Muzzle {
         Muzzle {
@@ -1227,14 +1302,13 @@ mod tests {
             let over = line.height(end) - battle.height_of(line.at(end));
             match gets {
                 Some((Struck::Ground, _)) => prop_assert!((-0.5..=0.0).contains(&over)),
-                Some((Struck::Tree, _)) => prop_assert!(over > -0.5),
+                Some((Struck::Tree | Struck::Stone, _)) => prop_assert!(over > -0.5),
                 Some(other) => prop_assert!(false, "{other:?}"),
                 None => {}
             }
             // Nothing gets past the trunk of a tree.
             let site = *battle.works.site().unwrap();
-            let square = square_of_trees(site.here(line.at(20.0)));
-            for tree in land.ground.trees(square, TREES_APART) {
+            for tree in trees_around(&site, line.at(20.0), 4.0) {
                 let stands = site.under(Spot::new(tree.x, tree.z));
                 let metres = stands.distance(FROM);
                 prop_assume!(metres > 1.0);
@@ -1258,8 +1332,9 @@ mod tests {
             let at = Point { east: east as f32, north: north as f32 };
             battle.works = Works::on(Site::in_the_country(Land::summa(), at, 0.0));
             let site = *battle.works.site().unwrap();
-            let here = square_of_trees(site.here(FROM));
-            let around = Place { east: here.east - 40, north: here.north - 40 };
+            let here = Place::from(site.point(FROM));
+            // Trees stand in squares of 4 metres.
+            let around = Place { east: here.east / 4 * 4 - 40, north: here.north / 4 * 4 - 40 };
             let trees = site.land().ground.trees(around, 80);
             let stands = |tree: &crate::Tree| site.under(Spot::new(tree.x, tree.z));
             // Most places in the woods have no trunk in reach, so look next to one as well.
@@ -1269,6 +1344,11 @@ mod tests {
                 let nearest = trees.iter().map(|tree| stands(tree).distance(spot)).fold(f32::MAX, f32::min);
                 prop_assume!((nearest - within).abs() > 0.01);
                 prop_assert_eq!(battle.is_by_a_trunk(spot, within), nearest < within);
+            }
+            // A shell that falls right beside them breaks them all.
+            if let Some(tree) = by_one {
+                battle.holes = [Hole { at: site.point(tree), radius: 2.5 }].into_iter().collect();
+                prop_assert!(!battle.is_by_a_trunk(tree, within));
             }
         }
 
@@ -1281,9 +1361,11 @@ mod tests {
             battle.works = Works::on(Site::in_the_country(Land::summa(), at, 0.0));
             let eye = battle.height_of(FROM) + 1.5;
             let site = *battle.works.site().unwrap();
-            for tree in site.land().ground.trees(square_of_trees(site.here(FROM)), TREES_APART) {
+            for tree in trees_around(&site, FROM, 6.0) {
                 let stands = site.under(Spot::new(tree.x, tree.z));
-                prop_assume!(stands.distance(FROM) > 1.0);
+                if stands.distance(FROM) <= 1.0 {
+                    continue;
+                }
                 let from = Muzzle { height: eye, ..muzzle(Load::Finnish, false) };
                 let line = Line::through(&from, stands, battle.height_of(stands) + 1.0);
                 let there = line.along(stands);
@@ -1291,8 +1373,12 @@ mod tests {
                     let (from, to) = (part as f32 * step / 10.0, (part + 1) as f32 * step / 10.0);
                     let met = battle.stops_at(&line, from, to);
                     prop_assert!(met.is_none_or(|(_, at)| from < at && at <= to), "{met:?} {from} {to}");
-                    if to < there - HALF_A_TRUNK {
-                        prop_assert!(!matches!(met, Some((Struck::Tree, _))));
+                    if let Some((Struck::Tree, at)) = met {
+                        // Another one may stand in between.
+                        let others = trees_around(&site, line.at(at), 0.5);
+                        let fallen = lying_around(&site, line.at(at), 0.5);
+                        prop_assert!(!others.is_empty() || fallen);
+                        prop_assert!(at <= there + tree.half_a_trunk() || others.iter().all(|it| *it != tree));
                     }
                 }
             }
@@ -1489,28 +1575,45 @@ mod tests {
 
             let site = battle.works.site().expect("it is in the country");
             let from = site.here(line.from);
-            let square = |metres: f32| (metres / TREES_APART as f32).floor() as i32 * TREES_APART;
-            let around = (metres as i32 / TREES_APART + 2) * TREES_APART;
-            let corner = Place { east: square(from.east) - around, north: square(from.north) - around };
-            let trees = site.land().ground.trees(corner, 2 * around + TREES_APART);
+            let all: Vec<Obstacle> = what_stands_near(&site.land().ground, from, metres + Lying::REACHES + 1.0).collect();
+            let trees: Vec<Tree> = all.iter().filter_map(|it| it.tree()).collect();
             let trunks: Vec<f32> = trees
                 .iter()
                 .filter_map(|tree| {
                     let stands = site.under(Spot::new(tree.x, tree.z));
                     let ground = ground_at(&battle, stands);
                     // Just a little thinner than it is, so that rounding doesn't decide.
-                    line.meets(stands, HALF_A_TRUNK - 0.01, (ground, ground + tree.height - 0.01))
+                    line.meets(stands, tree.half_a_trunk() - 0.01, (ground, ground + tree.height - 0.01))
                 })
                 .collect();
             prop_assert!(trunks.iter().all(|trunk| *trunk > metres - 0.5), "{metres} {trunks:?}");
             let is_a_trunk = trees.iter().any(|tree| {
                 let stands = site.under(Spot::new(tree.x, tree.z));
-                stands.distance(line.at(metres)) < HALF_A_TRUNK + 0.01
+                stands.distance(line.at(metres)) < tree.half_a_trunk() + 0.01
             });
+            // What lies on the ground stops it only as high as that is, and all of it does.
+            let strikes = |boulders: bool| all.iter().filter_map(|it| it.lying()).any(|it| {
+                let here = site.here(line.at(metres));
+                let (nearest, reach) = it.nearest_to(here);
+                let on_it = reach.max(HALF_A_MAN) + 0.01;
+                let is_a_boulder = matches!(it.kind, LyingKind::Boulder(_));
+                is_a_boulder == boulders && nearest.distance(here) < on_it && above(metres) < it.height() + 0.5
+            });
+            for it in all.iter().filter_map(|it| it.lying()) {
+                let low = (1..).map(|it| it as f32 / 4.0).take_while(|it| *it < metres - 2.0 * Lying::REACHES);
+                let inside = low.filter(|metres| {
+                    let here = site.here(line.at(*metres));
+                    let (nearest, reach) = it.nearest_to(here);
+                    let is_round = !matches!(it.kind, LyingKind::Trunk(..));
+                    is_round && nearest.distance(here) < reach / 3.0 && above(*metres) < it.height() / 3.0
+                });
+                prop_assert_eq!(inside.count(), 0);
+            }
             match stopped {
                 None => {}
                 Some((Struck::Ground, _)) => prop_assert!(above(metres) < 0.01),
-                Some((Struck::Tree, _)) => prop_assert!(is_a_trunk),
+                Some((Struck::Tree, _)) => prop_assert!(is_a_trunk || strikes(false)),
+                Some((Struck::Stone, _)) => prop_assert!(strikes(true)),
                 Some(other) => prop_assert!(false, "{other:?}"),
             }
 

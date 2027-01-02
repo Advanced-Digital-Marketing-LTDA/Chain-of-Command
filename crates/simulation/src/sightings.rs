@@ -287,7 +287,7 @@ pub(crate) fn add_up(found: &[Discovery], largest: Size, grid: i32) -> Vec<Enemy
     let mut signs = Vec::new();
     for size in Size::COUNTED {
         // Nobody divides those who were seen as one body, however many they are.
-        let spreads = if size <= largest { size.spreads() } else { 0.0 };
+        let spreads = (size <= largest).then(|| size.spreads());
         while let Some(together) = the_strongest(&left, size, spreads) {
             let (its, others): (Vec<_>, Vec<_>) = left
                 .iter()
@@ -306,15 +306,18 @@ pub(crate) fn add_up(found: &[Discovery], largest: Size, grid: i32) -> Vec<Enemy
 }
 
 /// The numbers of those who are close enough together to be one unit of this size, if there are enough of them
-/// anywhere. It takes the closest ones first, and nobody any more once it is full.
-fn the_strongest(found: &[Discovery], size: Size, spreads: f32) -> Option<Vec<usize>> {
-    let around = |middle: &Discovery| {
+/// anywhere. It takes the closest ones first, and nobody any more once it is full. Without a distance everyone is
+/// alone, even if others were seen in the same place.
+fn the_strongest(found: &[Discovery], size: Size, spreads: Option<f32>) -> Option<Vec<usize>> {
+    let around = |(own, middle): (usize, &Discovery)| {
         let away = |it: &Discovery| Point::from(it.seen.at).distance(middle.seen.at.into());
         let near = found
             .iter()
             .enumerate()
             .map(|(index, it)| (away(it), index));
-        let mut near: Vec<(f32, usize)> = near.filter(|(away, _)| *away <= spreads).collect();
+        let mut near: Vec<(f32, usize)> = near
+            .filter(|(away, index)| spreads.map_or(*index == own, |spreads| *away <= spreads))
+            .collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut men = 0;
         let its = near.into_iter().map(|(_, index)| index);
@@ -331,7 +334,7 @@ fn the_strongest(found: &[Discovery], size: Size, spreads: f32) -> Option<Vec<us
         (men, its)
     };
     let mut best: Option<(usize, Vec<usize>)> = None;
-    for group in found.iter().map(around) {
+    for group in found.iter().enumerate().map(around) {
         if best.as_ref().is_none_or(|(men, _)| group.0 > *men) {
             best = Some(group);
         }
@@ -589,7 +592,7 @@ mod tests {
         #[test]
         fn only_those_who_are_close_add_up(
             size in prop::sample::select(&SIZES[1..]), at in a_place(), (one, other) in (a_discovery(), a_discovery()),
-            away in 0..12_000, in_tanks: bool,
+            away in prop_oneof![1 => Just(0), 4 => 0..12_000], in_tanks: bool,
         ) {
             let half = size.at_least().div_ceil(2).next_multiple_of(A_TANK);
             let (men, tanks) = if in_tanks { (0, half / A_TANK) } else { (half, 0) };

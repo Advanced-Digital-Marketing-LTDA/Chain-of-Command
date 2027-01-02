@@ -48,4 +48,17 @@ The order is Claude's pick. Each phase ends with a build.
 - **Models:** `art/models.py` gives every part its surface and the direction of its grain.
 - **Trees:** `art/trees.py` puts whole branches together from photographs of real twigs. There are three steps: about 1,000, 230 and 6 triangles. The last one is a picture of the first.
 - **Ground:** `LandMesh.GROUNDS` says how trodden, icy and overgrown each kind of ground is, and `snow.gdshader` shows it. `LandMesh.open_ground` cuts holes into it.
-- **Modest computers:** the global shader uniform `fine_detail` and `Daylight.fine_light` turn the extra work off.
+- **Modest computers:** the levels in `graphics.gd` turn the extra work off, with the global shader uniform `fine_detail` and `Daylight.fine_light`.
+
+## How phase 2 works
+
+Built so far. Broken trees and the new trenches follow.
+
+- **Dips and mounds:** `relief.rs` adds mounds up to 3.2 metres high and drifts of 0.7 metres to the measured ground. Villages keep a third of that, swamps half, and ice stays flat.
+- **In the woods:** `land.rs` puts thickets of young spruces, boulders, stumps and fallen trunks between the trees. They stop bullets, and men lie down behind them.
+- **Craters:** each is a hole with a heaped edge (`holes.rs`). Its depth and its edge are the same for the picture, the men and the bullets. A man lies just below the edge that faces the enemy. `craters.gd` opens the ground above it and spreads earth on the snow around it.
+- **Who sees whom:** `sight.rs` looks along the line from one man's eyes to the other's head. Ground, boulders, trunks and the branches of trees hide him. That holds for both sides, for tank crews and for the men around the player. Whoever lies down sees less himself.
+- **What the AI does about it:**
+  - Nobody shoots into woods or at a hill where he couldn't see a standing man. Soviets still shoot at places that they can see and where men are dug in or have just fired.
+  - A squad that attacks goes closer, to 25 metres at least, as long as most of its men see nobody.
+  - Once one man of a squad sees the enemy, half of it covers while the other half moves.

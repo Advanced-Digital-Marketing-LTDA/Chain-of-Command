@@ -8,12 +8,13 @@ signal told(message: String)
 
 const KEPT := "user://graphics.cfg"
 ## From the finest to the simplest. Shadows get simpler first. Every level draws fewer pixels than the screen has, by
-## this much in each direction, and sharpens the picture.
+## this much in each direction, and sharpens the picture. `detail` is what the ground looks like from up close, and
+## `corners` the shade in them.
 const LEVELS: Array[Dictionary] = [
-	{"shadows": 4096, "splits": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "pixels": 0.77, "edges": Viewport.MSAA_4X},
-	{"shadows": 2048, "splits": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "pixels": 0.77, "edges": Viewport.MSAA_4X},
-	{"shadows": 2048, "splits": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "pixels": 0.67, "edges": Viewport.MSAA_2X},
-	{"shadows": 1024, "splits": DirectionalLight3D.SHADOW_ORTHOGONAL, "pixels": 0.5, "edges": Viewport.MSAA_2X},
+	{"shadows": 4096, "splits": DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "pixels": 0.77, "edges": Viewport.MSAA_4X, "detail": true, "corners": true},
+	{"shadows": 2048, "splits": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "pixels": 0.77, "edges": Viewport.MSAA_4X, "detail": true, "corners": true},
+	{"shadows": 2048, "splits": DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "pixels": 0.67, "edges": Viewport.MSAA_2X, "detail": true, "corners": false},
+	{"shadows": 1024, "splits": DirectionalLight3D.SHADOW_ORTHOGONAL, "pixels": 0.5, "edges": Viewport.MSAA_2X, "detail": false, "corners": false},
 ]
 ## A frame of 60 a second has 16.7 ms. The test scene may take the graphics card this long, in milliseconds, so that
 ## the largest battles have room too.
@@ -25,11 +26,11 @@ const WARMS_UP_FOR := 20
 const MEASURES_FOR := 30
 
 var level := 0
-var _light: DirectionalLight3D
+var _daylight: Daylight
 
 
-func _init(light: DirectionalLight3D) -> void:
-	_light = light
+func _init(daylight: Daylight) -> void:
+	_daylight = daylight
 
 
 ## Draws like this from now on.
@@ -37,7 +38,9 @@ func use(number: int, on: Viewport) -> void:
 	level = number
 	var its := LEVELS[number]
 	RenderingServer.directional_shadow_atlas_set_size(its.shadows, true)
-	_light.directional_shadow_mode = its.splits
+	_daylight.split_shadows(its.splits)
+	_daylight.fine_light = its.corners
+	RenderingServer.global_shader_parameter_set("fine_detail", its.detail)
 	on.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
 	on.scaling_3d_scale = its.pixels
 	on.msaa_3d = its.edges

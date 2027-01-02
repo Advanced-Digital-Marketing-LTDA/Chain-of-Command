@@ -28,9 +28,9 @@ use crate::supplies::Trucks;
 use godot::prelude::*;
 use simulation::{
     Alert, Answer, Battle, CantHunt, Carrier, Change, Claim, Command, Cover, Deed, Detachment,
-    Dispatches, Ending, Fighter, Harshness, HitBy, Judgement, Mistake, Mood, News, PassedOn, Post,
-    Punishment, RadioHelp, Relations, Report, Role, Seasoning, Session, Side, Site, Speed, Spot,
-    SquadPost, Tank, TankState, Task, War, Works,
+    Dispatches, Ending, Felled, Fighter, Harshness, HitBy, Judgement, Mistake, Mood, News,
+    PassedOn, Point, Post, Punishment, RadioHelp, Relations, Report, Role, Seasoning, Session,
+    Side, Site, Speed, Spot, SquadPost, Tank, TankState, Task, War, Works,
 };
 
 struct ChainOfCommand;
@@ -815,7 +815,43 @@ impl WarSession {
         let craters = self.session.war().craters().iter();
         let drawn = craters.map(|it| (self.drawn(Spot::new(it.x, it.z)), it.radius));
         let near = drawn.filter(|(place, _)| place.distance_to(around) <= within);
-        buffer(near.map(|(place, radius)| standing_at(place.x, place.y, radius)))
+        buffer(near.map(|(place, radius)| lying_at(place.x, place.y, radius)))
+    }
+
+    /// The broken trees this close to a drawn x and z: where each stood, and buffers of MultiMeshes with the lying
+    /// spruces and pines, for meshes one metre tall, and with what is left standing, for a trunk one metre wide.
+    #[func]
+    fn felled_trees(&self, around: Vector2, within: f32) -> VarDictionary {
+        let at = land::point_under(around.x, around.y);
+        let all = self.session.front().felled_trees(at, within);
+        let drawn = |it: &Felled| {
+            let stood = Point {
+                east: -it.tree.x,
+                north: it.tree.z,
+            };
+            land::drawn(stood, 0.0)
+        };
+        let lies = |pines: bool| {
+            let those = all.iter().filter(move |it| it.tree.is_a_pine() == pines);
+            buffer(those.map(|it| fallen(drawn(it), it.bearing, it.tree.height)))
+        };
+        let snags = all.iter().map(|it| {
+            let at = drawn(it);
+            standing_at(at.x, at.z, 2.0 * it.tree.half_a_trunk())
+        });
+        let places: PackedVector2Array = all
+            .iter()
+            .map(|it| {
+                let at = drawn(it);
+                Vector2::new(at.x, at.z)
+            })
+            .collect();
+        let mut felled = VarDictionary::new();
+        felled.set("stood", &places);
+        felled.set("spruces", &lies(false));
+        felled.set("pines", &lies(true));
+        felled.set("snags", &buffer(snags));
+        felled
     }
 
     /// The shells that landed a moment ago, with how many seconds ago as w.
@@ -942,19 +978,19 @@ impl WarSession {
         let place = fighter.drawn_at(self.session.part_of_step());
         let heading = fighter.heading + site.turn();
         let mut facing = Basis::from_axis_angle(Vector3::UP, heading);
-        let dug_in = matches!(
-            battle.works().cover_at(place),
-            Cover::Trench | Cover::Bunker
-        );
-        let mut height = if dug_in { IN_A_TRENCH } else { 0.0 };
+        let mut height = if battle.works().cover_at(place) == Cover::Bunker {
+            IN_A_TRENCH
+        } else {
+            battle.floor(place)
+        };
         if fighter.fallen {
             facing = lying(facing);
-            height = LIES_AT;
+            height += LIES_AT;
         } else if battle.keeps_down(fighter) {
             facing = facing * Basis::from_scale(Vector3::new(1.0, 0.6, 1.0));
         } else if battle.lies_down(fighter) {
             facing = prone(facing);
-            height = LIES_AT;
+            height += LIES_AT;
         }
         let place = crate::land::shown(site, place);
         Transform3D::new(facing, on_the_ground(place, height))
@@ -1162,6 +1198,39 @@ fn standing_at(x: f32, z: f32, scale: f32) -> Transform3D {
     let turned = Basis::from_axis_angle(Vector3::UP, own_number(x, z) * std::f32::consts::TAU);
     let size = Basis::from_scale(Vector3::splat(scale));
     Transform3D::new(turned * size, on_the_ground(Vector2::new(x, z), 0.0))
+}
+
+/// The same for something that reaches a metre to every side and lies along the slope of the ground.
+fn lying_at(x: f32, z: f32, scale: f32) -> Transform3D {
+    let level = standing_at(x, z, scale);
+    let height = |x: f32, z: f32| on_the_ground(Vector2::new(x, z), 0.0).y;
+    let east = (height(x + scale, z) - height(x - scale, z)) / (2.0 * scale);
+    let south = (height(x, z + scale) - height(x, z - scale)) / (2.0 * scale);
+    let slope = Basis::from_cols(
+        Vector3::new(1.0, east, 0.0),
+        Vector3::UP,
+        Vector3::new(0.0, south, 1.0),
+    );
+    Transform3D::new(slope * level.basis, level.origin)
+}
+
+/// A tree that has broken off a little above its foot and lies in this direction, with its tip on the ground.
+fn fallen(foot: Vector3, bearing: f32, tall: f32) -> Transform3D {
+    /// How high it broke, and how far above the ground its branches keep the tip, as parts of its height.
+    const BROKE_AT: f32 = 0.04;
+    const TIP_ABOVE: f32 = 0.02;
+    let (sin, cos) = bearing.sin_cos();
+    let broke = foot + Vector3::UP * (BROKE_AT * tall);
+    let under_its_tip = Vector2::new(foot.x - sin * tall, foot.z + cos * tall);
+    let tip = on_the_ground(under_its_tip, TIP_ABOVE * tall);
+    let along = (tip - broke).normalized();
+    let aside = along.cross(Vector3::UP).normalized();
+    let rolled = Basis::from_cols(aside, along, aside.cross(along))
+        * Basis::from_axis_angle(
+            Vector3::UP,
+            own_number(foot.x, foot.z) * std::f32::consts::TAU,
+        );
+    Transform3D::new(rolled * Basis::from_scale(Vector3::splat(tall)), broke)
 }
 
 /// From 0 to 1, always the same for what stands here.

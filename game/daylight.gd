@@ -41,7 +41,7 @@ var _is_hazy := false
 var _sight := SEES_BY_DAY
 
 ## Shade in corners, which modest computers do without.
-var fine_light := false:
+var fine_light := true:
 	set(is_fine):
 		fine_light = is_fine
 		_environment.ssao_enabled = is_fine
@@ -77,11 +77,15 @@ func _ready() -> void:
 	_environment.ssao_radius = 1.6
 	_environment.ssao_intensity = 2.2
 	_environment.ssao_light_affect = 0.15
-	fine_light = true
+	_environment.ssao_enabled = fine_light
 	_environment.glow_enabled = true
 	_environment.glow_intensity = 0.5
 	_environment.glow_bloom = 0.0
 	_environment.glow_hdr_threshold = 1.3
+
+
+func split_shadows(into: DirectionalLight3D.ShadowMode) -> void:
+	_light.directional_shadow_mode = into
 
 
 ## The light and the weather from now on, as `WarSession.daylight()` and `WarSession.weather()` describe them.

@@ -292,7 +292,7 @@ func _ready() -> void:
 
 ## Before the first war, because the test needs a battlefield to look at.
 func _choose_the_graphics() -> void:
-	var graphics := Graphics.new(_daylight.get_node("Light"))
+	var graphics := Graphics.new(_daylight)
 	add_child(graphics)
 	var card := RenderingServer.get_video_adapter_name()
 	if graphics.remember(card):

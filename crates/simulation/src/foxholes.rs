@@ -151,8 +151,9 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::Cover;
     use crate::battle::{Fighter, Role};
+    use crate::sight::Shown;
+    use crate::{Cover, Hole};
 
     const MAN: usize = 1;
 
@@ -229,6 +230,35 @@ mod tests {
             prop_assert!(battle.works.is_dug_up(beside) <= DEEP);
             let found = battle.works.foxhole_near(beside, IN_IT);
             prop_assert_eq!(found.is_some(), hides);
+        }
+
+        /// Also in a shell hole. Whoever has looked at him before finds out how deep he is now.
+        #[test]
+        fn whoever_digs_stands_deeper_and_looks_out_and_is_seen_from_there(
+            (east, north) in ground(), (done, more) in (0.0..1.0_f32, 0.0..1.0_f32),
+            shell in prop::option::of((-4.0..4.0_f32, -4.0..4.0_f32, 1.0..=2.5_f32)),
+            (x, z) in (-60.0..60.0_f32, -60.0..60.0_f32),
+        ) {
+            let mut battle = in_the_country(east, north);
+            battle.fighters[0].fallen = true;
+            let site = *battle.works.site().unwrap();
+            let hole = shell.map(|(x, z, radius)| Hole { at: site.point(Spot::new(x, z)), radius });
+            battle.holes = hole.into_iter().collect();
+            let (here, other) = (Spot::new(0.0, 0.0), Spot::new(x, z));
+            let level = battle.floor(here);
+            for dug in [0.0, done, done + (1.0 - done) * more] {
+                battle.has_dug(dug);
+                let has_dug = dug >= IS_LEFT_FROM;
+                let floor = battle.floor(here);
+                prop_assert_eq!(floor, if has_dug { level.min(-DEEP * dug) } else { level });
+                let man = battle.fighters[MAN];
+                let (eyes, shown) = (battle.eyes_of(&man), battle.shows(&man));
+                prop_assert_eq!((eyes.stands_at, shown.stands_at), (has_dug.then_some(floor), has_dug.then_some(floor)));
+                let anew = battle.clone();
+                prop_assert_eq!(battle.sees(other, shown), anew.sees(other, shown));
+                let standing = Shown { spot: other, tall: 1.7, stands_at: None };
+                prop_assert_eq!(battle.sees(eyes, standing), anew.sees(eyes, standing));
+            }
         }
 
         #[test]

@@ -32,8 +32,7 @@ const FROM_ABOVE := 2000.0
 const PLACE := 12
 const KINDS: Array[String] = ["finn", "soviet", "runner", "leader"]
 
-## The nearby and the distant model of each kind of tree, spruces first.
-var _tree_models: Array[Mesh] = [Models.tree("spruce"), Models.tree("spruce_far"), Models.tree("pine"), Models.tree("pine_far")]
+var _tree_models := LandMesh.tree_models()
 var _branches_within := BRANCHES_WITHIN
 var _wire := MeshInstance3D.new()
 var _cuts := MultiMeshInstance3D.new()
@@ -77,7 +76,7 @@ var _gaps_drawn: Dictionary = {}
 
 @onready var _ground: MeshInstance3D = $Ground
 @onready var _trees: Node3D = $Trees
-@onready var _craters: MultiMeshInstance3D = $Craters
+var _craters := Craters.new()
 @onready var _tank_parts: Node3D = $Tanks
 @onready var _bunkers: MultiMeshInstance3D = $Bunkers
 @onready var _ruins: MultiMeshInstance3D = $Ruins
@@ -85,7 +84,8 @@ var _gaps_drawn: Dictionary = {}
 
 
 func _ready() -> void:
-	_craters.multimesh = _many(Models.mesh("crater"))
+	_craters.name = "Craters"
+	add_child(_craters)
 	for kind in KINDS:
 		_people[kind] = Men.new(kind)
 		add_child(_people[kind])
@@ -242,7 +242,8 @@ func show_still(war: WarSession, around: Vector2) -> void:
 		_show_fieldworks(war)
 	_show_barbed_wire(war.gaps(), around)
 	_draw_lines(_wire, war.wire(), 0.6)
-	_fill(_craters.multimesh, war.craters(around, PEOPLE_WITHIN))
+	if _craters.show_craters(war.craters(around, PEOPLE_WITHIN), around):
+		_craters.show_felled_trees(war.felled_trees(around, PEOPLE_WITHIN))
 	_place(_bunkers.multimesh, war.bunker_transforms(false))
 	_place(_ruins.multimesh, war.bunker_transforms(true))
 	_place(_tank_guns.multimesh, war.tank_gun_transforms(false))
@@ -326,23 +327,14 @@ func _load_piece(corner: Vector2i) -> void:
 	for index in _tree_models.size():
 		var trees := MultiMeshInstance3D.new()
 		trees.multimesh = _many(_tree_models[index])
-		_fill(trees.multimesh, WarSession.trees(corner, LandMesh.SIDE, index >= 2))
-		_limit(trees, _is_distant(index))
+		_fill(trees.multimesh, WarSession.trees(corner, LandMesh.SIDE, LandMesh.is_a_pine(index)))
+		LandMesh.limit(trees, index, _branches_within)
 		piece.add_child(trees)
+	var lying := WarSession.lying(corner, LandMesh.SIDE)
+	for kind in LandMesh.LYING.size():
+		piece.add_child(LandMesh.lying(kind, lying[kind]))
 	_pieces[corner] = piece
 	_trees.add_child(piece)
-
-
-func _is_distant(tree_model: int) -> bool:
-	return tree_model % 2 == 1
-
-
-## Every tree is there twice, and only one of them is drawn, by how far off it is.
-func _limit(trees: MultiMeshInstance3D, is_distant: bool) -> void:
-	if is_distant:
-		trees.visibility_range_begin = _branches_within
-	else:
-		trees.visibility_range_end = _branches_within
 
 
 func _show_branches(within: float) -> void:
@@ -353,7 +345,7 @@ func _show_branches(within: float) -> void:
 		_isthmus.branches_within = within
 	for piece: MeshInstance3D in _pieces.values():
 		for index in _tree_models.size():
-			_limit(piece.get_child(index) as MultiMeshInstance3D, _is_distant(index))
+			LandMesh.limit(piece.get_child(index) as MultiMeshInstance3D, index, within)
 
 
 ## Builds the barbed wire of the strongpoints that come close, and again where tanks have driven over it.

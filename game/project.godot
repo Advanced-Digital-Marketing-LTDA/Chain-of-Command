@@ -28,6 +28,18 @@ surfaces_shape={
 "type": "sampler2DArray",
 "value": "res://textures/surfaces_shape.webp"
 }
+craters={
+"type": "sampler2D",
+"value": ""
+}
+felled={
+"type": "sampler2D",
+"value": ""
+}
+craters_from={
+"type": "vec3",
+"value": Vector3(0, 0, 256)
+}
 fine_detail={
 "type": "bool",
 "value": true

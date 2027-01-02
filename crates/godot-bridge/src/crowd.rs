@@ -242,7 +242,7 @@ impl WarSession {
             battle.works().cover_at(place),
             Cover::Trench | Cover::Bunker
         );
-        let floor = if dug_in { FLOOR } else { 0.0 };
+        let floor = if dug_in { FLOOR } else { battle.floor(place) };
         if fighter.fallen {
             return Man::dead(on_the_ground(on_the_map, floor), turned, who(index, 3));
         }
@@ -273,9 +273,9 @@ impl WarSession {
             .iter()
             .any(|shot| shot.from.distance(fighter.spot) < 0.5)
         {
-            (Pose::Aims, 0.0)
+            (Pose::Aims, floor)
         } else {
-            (Pose::Ready, 0.0)
+            (Pose::Ready, floor)
         };
         Man {
             at: Transform3D::new(
