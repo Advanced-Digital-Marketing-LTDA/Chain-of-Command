@@ -328,7 +328,8 @@ mod tests {
     use proptest::sample::select;
 
     use super::*;
-    use crate::air::AirMission;
+    use crate::air::{AirForce, AirMission, is_flown_in};
+    use crate::calendar::Day;
     use crate::day::NOON;
     use crate::soviets::Group;
     use crate::{Books, Land, Unit};
@@ -516,6 +517,34 @@ mod tests {
             prop_assert_eq!(hit > 0.0, men.0 > 0 && height.0 < RIFLES_REACH);
             prop_assert!(hit <= rifles_hit(men.0 + men.1, height.0));
             prop_assert!(hit >= rifles_hit(men.0, height.0 + height.1));
+        }
+
+        /// As many aircraft as the surrounded men need set out, if so many have come to the front by then, and nobody
+        /// flies in the dark or a storm. Nobody is sent while others are on their way, or has more than is there.
+        #[test]
+        fn the_soviets_send_what_they_have_to_their_surrounded_men(
+            seed: u64, men in 1..5_000_usize, day in 0..105_u64, hour in 0..24_u64,
+        ) {
+            let mut sector = a_pocket(seed, Side::Soviets, men, (0, 0.0, 0.0));
+            sector.steps = day * DAY + hour * DAY / 24;
+            let now = sector.steps;
+            let mut force = AirForce::new(seed);
+            for _ in 0..2 {
+                force.soviets_drop_supplies(now, &[&mut sector]);
+            }
+            let sent = force.soviet_supply_flights();
+            let (come, load) = AirForce::soviet_supply_aircraft(Day::at(now));
+            let wanted = sector.wants_from_the_air(Side::Soviets);
+            let needs = wanted.map_or(0, |(_, kg)| (kg / load).ceil() as usize);
+            prop_assert!(sent.len() <= 1);
+            if let Some(flight) = sent.first() {
+                prop_assert_eq!(flight.aircraft, needs.min(come));
+                prop_assert!(is_flown_in(sector.land, flight.target, flight.arrives_at()));
+            } else {
+                let at = sector.army.groups[0].at.into();
+                let then = force.would_drop_at(at, now);
+                prop_assert!(needs.min(come) == 0 || !is_flown_in(sector.land, at, then));
+            }
         }
 
         /// Only those whom nothing else can reach get Supply from the air, and only if they lack enough of it.

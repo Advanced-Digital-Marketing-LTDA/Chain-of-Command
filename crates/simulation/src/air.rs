@@ -1781,7 +1781,7 @@ impl AirForce {
 
     /// Soviet bombers bring Supply to those who are surrounded, first to those who lack the most, as long as some
     /// haven't flown today.
-    fn soviets_drop_supplies(&mut self, now: u64, sectors: &[&mut Sector]) {
+    pub(crate) fn soviets_drop_supplies(&mut self, now: u64, sectors: &[&mut Sector]) {
         let all = &records().soviet_supply_aircraft;
         let come = all.come.iter().filter(|it| it.from <= Day::at(now));
         let left = come.map(|it| it.aircraft).sum::<usize>();
@@ -2198,6 +2198,25 @@ fn wanted(sector: &Sector) -> u64 {
 
 #[cfg(test)]
 impl AirForce {
+    pub(crate) fn soviet_supply_flights(&self) -> Vec<Flight> {
+        let flights = self.flights.iter().copied();
+        flights.filter(|it| it.supplies.is_some()).collect()
+    }
+
+    /// How many aircraft with Supply the Soviets have on this day without losses, and what each carries.
+    pub(crate) fn soviet_supply_aircraft(day: Day) -> (usize, f32) {
+        let come = records().soviet_supply_aircraft.come.iter();
+        let come = come.filter(|it| it.from <= day).map(|it| it.aircraft);
+        (come.sum(), records().kinds.transports.load_kg)
+    }
+
+    /// When Soviets with Supply would be here if they left now.
+    pub(crate) fn would_drop_at(&self, at: Place, now: u64) -> u64 {
+        let what = (Side::Soviets, AirMission::SupplyDrop, at);
+        let flight = self.route(what, now, 1);
+        flight.expect("the Soviets have airfields").arrives_at()
+    }
+
     /// Where the bombs have landed that can cut railways now.
     pub(crate) fn craters(&self, now: u64) -> Vec<Point> {
         let all = self.flights.iter().filter(|it| it.has_just_bombed(now));
