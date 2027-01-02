@@ -165,7 +165,7 @@ impl Isthmus {
     pub(super) fn relief(&self, at: Point, metres: f32) -> f32 {
         let apart = metres.max(20.0);
         let height = |east: f32, north: f32| {
-            self.height(Point {
+            self.height_on_maps(Point {
                 east: at.east + east,
                 north: at.north + north,
             }) / apart

@@ -20,7 +20,7 @@ use crate::terrain::Point;
 use crate::trace::{self, Thing};
 use crate::war::steps_in;
 use crate::{
-    Fighter, Formation, Front, PLATOONS, Role, SeededRandom, Side, Site, Spot, UnitBattle,
+    Fighter, Formation, Front, Holes, PLATOONS, Role, SeededRandom, Side, Site, Spot, UnitBattle,
 };
 
 /// Whoever comes this close to the player's men is real, until they are this far away again, in metres.
@@ -91,7 +91,7 @@ pub struct Band {
 struct Around {
     now: u64,
     in_danger: bool,
-    holes: Vec<Point>,
+    holes: Holes,
 }
 
 impl Band {

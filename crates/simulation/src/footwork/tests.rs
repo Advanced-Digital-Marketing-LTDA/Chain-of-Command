@@ -3,13 +3,51 @@ use std::sync::LazyLock;
 use proptest::prelude::*;
 
 use super::*;
-use crate::{Ground, Land, Site};
+use crate::{Ground, Hole, Holes, Land, Site, Tree};
 
 const PIECE: u64 = UnitBattle::PIECE;
 const NORTH: f32 = 0.0;
 
 fn ground() -> &'static Terrain {
     &Land::summa().setting().ground
+}
+
+/// Whether something that stops bullets is right before someone here, on the side where the enemy is.
+fn something_covers(place: Point, stance: Stance, enemy: f32) -> bool {
+    let all: Vec<Obstacle> = what_stands_near(ground(), place, 10.0).collect();
+    let is_there = |at: Point| {
+        all.iter().any(|it| match it {
+            Obstacle::Tree(tree) => {
+                stance == Stance::Kneels && tree.height >= 5.0 && tree.at().distance(at) < 0.1
+            }
+            Obstacle::Lying(it) => {
+                let (nearest, reach) = it.nearest_to(at);
+                stance == Stance::Lies && nearest.distance(at) <= reach
+            }
+        })
+    };
+    (1..=10).any(|tenths| is_there(beside(place, enemy, tenths as f32 / 10.0, 0.0)))
+}
+
+/// Trees and boulders on the whole map that are close to a place in the woods, and how close men get to them.
+fn in_the_woods() -> &'static [(Point, f32)] {
+    static ALL: LazyLock<Vec<(Point, f32)>> = LazyLock::new(|| {
+        let corner = Place::from(amid(Ground::Woods, 30.0));
+        let corner = Place {
+            east: corner.east / 4 * 4 - 100,
+            north: corner.north / 4 * 4 - 100,
+        };
+        let all = ground().what_stands(corner, 200).into_iter();
+        let size = |it: Obstacle| match it {
+            Obstacle::Tree(tree) => Some((tree.at(), TRUNK)),
+            Obstacle::Lying(it) => match it.kind {
+                LyingKind::Boulder(reach) => Some((it.at, reach + BESIDE_A_BOULDER)),
+                _ => None,
+            },
+        };
+        all.filter_map(size).collect()
+    });
+    &ALL
 }
 
 fn every_house() -> &'static [Point] {
@@ -61,7 +99,7 @@ fn go_north(
             now: piece * PIECE,
             in_danger,
             is_close: true,
-            holes: &[],
+            holes: &Holes::default(),
         };
         let strides: Vec<_> = formation
             .ranks()
@@ -152,10 +190,16 @@ fn nobody_who_marches_goes_exactly_like_the_next_man() {
 #[test]
 fn men_who_wait_go_exactly_to_their_places_and_hide_if_enemies_are_close() {
     let formation = soviets(24, amid(Ground::Open, 100.0));
-    let hole = Point {
+    let middle = Point {
         east: formation.men_in_it().next().unwrap().east + 1.5,
         ..formation.men_in_it().next().unwrap()
     };
+    let hole: Holes = [Hole {
+        at: middle,
+        radius: 1.0,
+    }]
+    .into_iter()
+    .collect();
     let march = |in_danger, is_close| March {
         ground: ground(),
         formation: &formation,
@@ -163,7 +207,7 @@ fn men_who_wait_go_exactly_to_their_places_and_hide_if_enemies_are_close() {
         now: 0,
         in_danger,
         is_close,
-        holes: std::slice::from_ref(&hole),
+        holes: &hole,
     };
     for place in formation.ranks() {
         let here = (place.at, Stance::Up);
@@ -174,14 +218,14 @@ fn men_who_wait_go_exactly_to_their_places_and_hide_if_enemies_are_close() {
         let hides = march(true, true).stride(here, place);
         assert_ne!(hides.then, Stance::Up);
         assert!(hides.to.distance(place.at) <= COVER_BESIDE);
-        let is_in_it = hides.to.distance(hole) < 1.0;
+        let is_in_it = hides.to.distance(middle) < 1.0;
         assert_eq!(is_in_it, hides.to != place.at);
         // From far away nobody can tell, so he looks for nothing.
         assert_eq!(march(true, false).stride(here, place).to, place.at);
     }
     let first = formation.ranks().next().unwrap();
     let hides = march(true, true).stride((first.at, Stance::Up), first);
-    assert!(hides.then == Stance::Lies && hides.to.distance(hole) < 1.0);
+    assert!(hides.then == Stance::Lies && hides.to.distance(middle) < 1.0);
 }
 
 #[test]
@@ -199,7 +243,7 @@ fn men_in_a_trench_or_on_the_run_or_moved_far_go_straight() {
             now: 0,
             in_danger: true,
             is_close: false,
-            holes: &[],
+            holes: &Holes::default(),
         };
         let here = (at, Stance::Up);
         let mut all = formation.ranks();
@@ -214,14 +258,17 @@ fn men_in_a_trench_or_on_the_run_or_moved_far_go_straight() {
 #[test]
 fn everyone_goes_around_houses_and_trunks() {
     let mut met = 0;
-    let trunks = trunks_near(ground(), amid(Ground::Woods, 30.0), 30.0);
-    let trunks: Vec<_> = trunks.map(|it| (it, TRUNK)).collect();
-    assert!(trunks.len() > 20);
+    let middle = amid(Ground::Woods, 30.0);
+    let things = in_the_woods().iter().copied();
+    let things: Vec<_> = things
+        .filter(|(it, _)| it.distance(middle) < 30.0)
+        .collect();
+    assert!(things.len() > 20);
     let houses = ground()
         .houses(Place::default(), 7_000)
         .into_iter()
         .map(|it| (it, HOUSE));
-    for (thing, within) in houses.chain(trunks) {
+    for (thing, within) in houses.chain(things) {
         for way in 0..8 {
             let bearing = way as f32 * 0.785;
             let (from, to) = (
@@ -258,27 +305,31 @@ fn everyone_goes_around_houses_and_trunks() {
 #[test]
 fn men_hide_in_the_nearest_hole_or_behind_a_trunk() {
     let open = amid(Ground::Open, 60.0);
-    let holes = [beside(open, 0.0, 4.0, 0.0), beside(open, 0.0, -2.0, 0.0)];
+    let middles = [beside(open, 0.0, 4.0, 0.0), beside(open, 0.0, -2.0, 0.0)];
+    let holes: Holes = middles
+        .map(|at| Hole { at, radius: 1.0 })
+        .into_iter()
+        .collect();
     let finds = |within, who| cover_near(ground(), open, NORTH, within, &holes, who);
-    assert_eq!(finds(1.0, 0.0), None);
+    assert_eq!(finds(0.5, 0.0), None);
     let (one, stance) = finds(5.0, 0.1).expect("there is a hole");
     let (other, _) = finds(5.0, 0.6).expect("there is a hole");
     assert_eq!(stance, Stance::Lies);
-    assert!(one.distance(holes[1]) < 1.0 && other.distance(holes[1]) < 1.0);
-    assert!(one.distance(other) > 0.5);
+    assert!(one.distance(middles[1]) < 1.0 && other.distance(middles[1]) < 1.0);
+    assert!(one.distance(other) > 0.4);
     // The trunk is between him and the enemy.
     let woods = amid(Ground::Woods, 30.0);
     for enemy in [0.0, 1.5, 3.0, 4.5] {
-        let (place, stance) = cover_near(ground(), woods, enemy, 5.0, &[], 0.5).expect("trees");
-        let trunk = beside(place, enemy, BEHIND_A_TRUNK, 0.0);
-        assert_eq!(stance, Stance::Kneels);
+        let (place, stance) =
+            cover_near(ground(), woods, enemy, 5.0, &Holes::default(), 0.5).expect("trees");
         assert!(place.distance(woods) <= 5.0);
-        assert!(trunks_near(ground(), trunk, 0.05).next().is_some());
+        assert!(something_covers(place, stance, enemy));
     }
     // Next to a house he is at one of its corners.
     let house = ground().houses(Place::default(), 7_000)[0];
     let beside_it = beside(house, NORTH, -3.5, 3.0);
-    let (corner, stance) = cover_near(ground(), beside_it, NORTH, 1.0, &[], 0.5).expect("a corner");
+    let (corner, stance) =
+        cover_near(ground(), beside_it, NORTH, 1.0, &Holes::default(), 0.5).expect("a corner");
     assert_eq!(stance, Stance::Kneels);
     assert!(corner.distance(beside(house, NORTH, -3.5, 3.2)) < 0.01);
 }
@@ -320,7 +371,7 @@ proptest! {
 
     /// Also at the edge of the map, and beyond it.
     #[test]
-    fn the_trunks_near_a_place_are_all_those_that_stand_there(
+    fn what_stands_near_a_place_is_all_that_stands_there(
         side in 0..5_usize,
         along in 0.0..1.0_f32,
         off in -30..30_i32,
@@ -343,9 +394,9 @@ proptest! {
         };
         let rows = || around(at.north, Terrain::DEPTH / PATCH);
         let all = around(at.east, Terrain::WIDTH / PATCH).flat_map(|column| rows().map(move |row| (column, row)));
-        let there = all.flat_map(|(column, row)| trees_of(ground(), column, row));
-        let there = there.filter(|tree| tree.distance(at) <= within).count();
-        prop_assert_eq!(trunks_near(ground(), at, within).count(), there);
+        let there = all.flat_map(|(column, row)| super::patch(ground(), column, row));
+        let there = there.filter(|it| it.at().distance(at) <= within).count();
+        prop_assert_eq!(what_stands_near(ground(), at, within).count(), there);
     }
 
     /// Also far away from them, and beyond the edge of the map.
@@ -382,8 +433,12 @@ proptest! {
             },
         };
         let to = beside(from, bearing, metres, 0.0);
-        let trunks = trunks_near(ground(), from, metres + 1.0).map(|it| (it, TRUNK));
-        let things = trunks.chain(every_house().iter().map(|it| (*it, HOUSE)));
+        let things = what_stands_near(ground(), from, metres + 3.0).filter_map(|it| match it {
+            Obstacle::Tree(tree) => Some((tree.at(), TRUNK)),
+            Obstacle::Lying(Lying { at, kind: LyingKind::Boulder(reach) }) => Some((at, reach + BESIDE_A_BOULDER)),
+            Obstacle::Lying(_) => None,
+        });
+        let things = things.chain(every_house().iter().map(|it| (*it, HOUSE)));
         let (mut blocks, mut is_a_close_call) = (false, false);
         for (thing, within) in things {
             let (ahead, right) = seen_along(bearing, from, thing);
@@ -406,9 +461,8 @@ proptest! {
         bearing in 0.0..std::f32::consts::TAU,
         metres in prop_oneof![1 => 0.1..0.99_f32, 5 => 1.0..15.0_f32],
     ) {
-        let trunks: Vec<Point> = trunks_near(ground(), amid(Ground::Woods, 30.0), 30.0).collect();
-        let (all, size) = if is_house { (every_house(), HOUSE) } else { (&trunks[..], TRUNK) };
-        let from = beside(*thing.get(all), bearing, -ahead.min(metres), aside * size);
+        let (thing, size) = if is_house { (*thing.get(every_house()), HOUSE) } else { *thing.get(in_the_woods()) };
+        let from = beside(thing, bearing, -ahead.min(metres), aside * size);
         let to = beside(from, bearing, metres, 0.0);
         let goes = way_around(ground(), from, to);
         if metres < 1.0 || is_clear(ground(), from, to) {
@@ -437,14 +491,12 @@ proptest! {
         away in prop_oneof![Just(0.0), 0.05..2.0_f32],
     ) {
         const BESIDE: f32 = 0.3;
-        let trunks: Vec<Point> = trunks_near(ground(), amid(Ground::Woods, 30.0), 30.0).collect();
-        let (all, size) = if is_house { (every_house(), HOUSE) } else { (&trunks[..], TRUNK) };
-        let thing = *thing.get(all);
+        let (thing, size) = if is_house { (*thing.get(every_house()), HOUSE) } else { *thing.get(in_the_woods()) };
         let at = beside(thing, bearing, away * size, 0.0);
-        let others = trunks_near(ground(), at, TRUNK).filter(|it| *it != thing).count();
-        prop_assume!(is_house || others == 0);
+        let others = in_the_woods().iter().any(|(it, size)| *it != thing && it.distance(at) < *size);
+        prop_assume!(is_house || !others);
         let goes = free_place(ground(), at);
-        let is_free = trunks_near(ground(), at, TRUNK).next().is_none();
+        let is_free = in_the_way_near(ground(), at, 0.0).next().is_none();
         if at.distance(thing) < size {
             prop_assert!((size..size + BESIDE).contains(&goes.distance(thing)));
             prop_assert!(goes.distance(at) < size + BESIDE - at.distance(thing));
@@ -462,43 +514,71 @@ proptest! {
         (bearing, metres) in (0.0..std::f32::consts::TAU, 0.0..5.0_f32),
         enemy in 0.0..std::f32::consts::TAU,
         within in 0.5..5.0_f32,
-        holes in prop::collection::vec((0.0..std::f32::consts::TAU, 0.0..12.0_f32), 0..4),
+        holes in prop::collection::vec(((0.0..std::f32::consts::TAU, 0.0..12.0_f32), 1.0..=2.5_f32), 0..4),
         who in 0.0..1.0_f32,
     ) {
         const ROUNDING: f32 = 0.01;
-        let trunks: Vec<Point> = trunks_near(ground(), amid(Ground::Woods, 30.0), 30.0).collect();
-        let at = beside(*near.get(&trunks), bearing, metres, 0.0);
-        let holes: Vec<Point> = holes.iter().map(|(way, far)| beside(at, *way, *far, 0.0)).collect();
-        let took = cover_near(ground(), at, enemy, within, &holes, who);
+        let at = beside(near.get(in_the_woods()).0, bearing, metres, 0.0);
+        let holes = holes.iter().map(|((way, far), radius)| Hole { at: beside(at, *way, *far, 0.0), radius: *radius });
+        let holes: Vec<Hole> = holes.collect();
+        let finds = |holes: &[Hole], within, who| {
+            cover_near(ground(), at, enemy, within, &holes.iter().copied().collect(), who)
+        };
+        let took = finds(&holes, within, who);
         if let Some((place, _)) = took {
             prop_assert!(place.distance(at) <= within);
         }
-        if let Some((place, Stance::Lies)) = took {
-            // He lies at the same side of every hole.
-            let is_the_nearest = |his: &Point| {
-                let (north, east) = (place.north - his.north, place.east - his.east);
-                let mut there = holes.iter().map(|hole| beside(*hole, 0.0, north, east));
-                there.all(|it| it.distance(at) >= place.distance(at) - ROUNDING)
-            };
-            let mut his = holes.iter().filter(|hole| hole.distance(place) < 1.0);
-            let his = *his.find(|hole| is_the_nearest(hole)).expect("he is in the nearest hole");
-            let next = cover_near(ground(), at, enemy, within + 2.0, &[his], (who + 0.5) % 1.0);
+        if let Some((place, stance)) = took && took != finds(&[], within, who) {
+            prop_assert_eq!(stance, Stance::Lies);
+            // In the hole where he has the shortest way.
+            let away = |hole: &Hole| hole.lies_in(enemy, who).distance(at);
+            let his = holes.iter().min_by(|a, b| away(a).total_cmp(&away(b))).expect("there is one");
+            prop_assert!(place.distance(his.lies_in(enemy, who)) < ROUNDING);
+            let next = finds(&[*his], within + 5.0, (who + 0.5) % 1.0);
             let (next, _) = next.expect("there is room for another");
             prop_assert!(next.distance(place) > ROUNDING);
             return Ok(());
         }
-        prop_assert!(holes.iter().all(|hole| hole.distance(at) > within - 1.0));
-        let behind = |trunk: Point| beside(trunk, enemy, -BEHIND_A_TRUNK, 0.0);
-        let all = trunks_near(ground(), at, 20.0).map(|trunk| behind(trunk).distance(at));
-        let nearest = all.fold(f32::MAX, f32::min);
+        prop_assert!(holes.iter().all(|hole| hole.lies_in(enemy, who).distance(at) > within - ROUNDING));
+        let behind_a_trunk = |tree: Tree| beside(tree.at(), enemy, -BEHIND_A_TRUNK, 0.0);
+        let trees = what_stands_near(ground(), at, 20.0).filter_map(Obstacle::tree);
+        let trees = trees.filter(|tree| tree.height >= 5.0).map(|tree| behind_a_trunk(tree).distance(at));
+        let round = what_stands_near(ground(), at, 20.0).filter_map(Obstacle::lying);
+        let round = round.filter(|it| !matches!(it.kind, LyingKind::Trunk(..)));
+        let round = round.map(|it| {
+            let reach = it.nearest_to(it.at).1;
+            beside(it.at, enemy, -(reach + BEHIND_ITS_EDGE), 0.0).distance(at)
+        });
+        let nearest = trees.chain(round).fold(f32::MAX, f32::min);
         match took {
             Some((place, stance)) => {
-                prop_assert_eq!(stance, Stance::Kneels);
-                prop_assert!((place.distance(at) - nearest).abs() < ROUNDING);
-                let trunk = beside(place, enemy, BEHIND_A_TRUNK, 0.0);
-                prop_assert!(trunks_near(ground(), trunk, ROUNDING).next().is_some());
+                prop_assert!(something_covers(place, stance, enemy));
+                // A fallen trunk may be closer.
+                prop_assert!(place.distance(at) <= nearest + ROUNDING);
             }
             None => prop_assert!(nearest > within - ROUNDING),
+        }
+    }
+
+    /// Whoever lies behind a fallen trunk has it across his way to the enemy, and finds the same place wherever he
+    /// comes from beside it.
+    #[test]
+    fn a_fallen_trunk_covers_from_the_side_and_not_from_its_ends(
+        half in 2.5..4.5_f32, bearing in 0.0..std::f32::consts::PI, enemy in 0.0..std::f32::consts::TAU,
+        (way, far) in (0.0..std::f32::consts::TAU, 0.0..8.0_f32),
+    ) {
+        let at = amid(Ground::Woods, 30.0);
+        let it = Lying { at, kind: LyingKind::Trunk(half, bearing) };
+        let across = (bearing - enemy).sin().abs();
+        prop_assume!((across - ACROSS).abs() > 0.01);
+        let place = behind(it, beside(at, way, far, 0.0), enemy);
+        prop_assert_eq!(place.is_some(), across > ACROSS);
+        if let Some(place) = place {
+            let steps = (0..=100).map(|step| beside(place, enemy, step as f32 / 50.0, 0.0));
+            let meets = steps.map(|step| it.nearest_to(step)).zip((0..=100).map(|step| beside(place, enemy, step as f32 / 50.0, 0.0)));
+            prop_assert!(meets.into_iter().any(|((nearest, reach), step)| nearest.distance(step) <= reach));
+            let (nearest, reach) = it.nearest_to(place);
+            prop_assert!(nearest.distance(place) > reach);
         }
     }
 
@@ -514,10 +594,10 @@ proptest! {
         let house = *house.get(every_house());
         let places = [right, -right].map(|right| {
             let at = beside(house, enemy, -back, right);
-            let (place, stance) = cover_near(ground(), at, enemy, 2.0 * HOUSE, &[], 0.5)
+            let (place, stance) = cover_near(ground(), at, enemy, 2.0 * HOUSE, &Holes::default(), 0.5)
                 .expect("the house is close enough");
-            let has_trunk = trunks_near(ground(), place, 2.0 * BEHIND_A_TRUNK).next().is_some();
-            let finds = cover_near(ground(), place, enemy, looks, &[], 0.5);
+            let has_trunk = what_stands_near(ground(), place, 2.0 * BEHIND_A_TRUNK + Lying::REACHES).next().is_some();
+            let finds = cover_near(ground(), place, enemy, looks, &Holes::default(), 0.5);
             let stays = finds.is_some_and(|(there, _)| there.distance(place) < 0.01);
             (!has_trunk).then_some((seen_along(enemy, place, house), stance, stays))
         });
@@ -549,7 +629,7 @@ proptest! {
                 now: piece * PIECE,
                 in_danger: false,
                 is_close: false,
-                holes: &[],
+                holes: &Holes::default(),
             };
             let ranks = formation.ranks();
             let all = ranks.map(|it| {
@@ -600,7 +680,7 @@ proptest! {
                 now: (started + piece) * PIECE,
                 in_danger: true,
                 is_close: false,
-                holes: &[],
+                holes: &Holes::default(),
             };
             for ((place, man), ran) in formation.ranks().zip(&mut men).zip(&mut ran) {
                 let goes = march.stride(*man, place);
@@ -657,7 +737,7 @@ proptest! {
             now: piece * PIECE,
             in_danger: true,
             is_close: false,
-            holes: &[],
+            holes: &Holes::default(),
         };
         let far = metres * TAKE_TURNS as f32 + FAR_BEHIND + further;
         for place in formation.ranks() {

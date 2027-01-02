@@ -19,7 +19,8 @@ use std::sync::{LazyLock, OnceLock};
 use serde::Deserialize;
 
 use crate::ground::LINE;
-use crate::land::{CELL, trees_where};
+use crate::land::{CELL, Obstacle, what_stands_where};
+use crate::relief;
 use crate::terrain::{HALF_A_RIVER, HALF_A_ROAD, divide, is_cleared_by};
 use crate::{Ground, Land, Place, Point, SeededRandom, Site, Strongpoint, Terrain, Tree};
 use lines::{Lines, Places};
@@ -179,7 +180,7 @@ const BUNKERS_BESIDE: f32 = 36.0;
 const BUNKERS_AHEAD: f32 = 0.5;
 
 /// A number from 0 to 1 that wanders over the ground, in bends of so many metres.
-fn wandering(at: Point, bend: f32, which: u64) -> f32 {
+pub(crate) fn wandering(at: Point, bend: f32, which: u64) -> f32 {
     let (x, y) = (at.east / bend, at.north / bend);
     let (left, below) = (x.floor(), y.floor());
     let smooth = |part: f32| part * part * (3.0 - 2.0 * part);
@@ -371,17 +372,38 @@ impl Isthmus {
 
     /// How high the ground is here, in metres above the sea.
     pub fn height(&self, at: Point) -> f32 {
+        let region = |at| {
+            let region = self.region(at);
+            region.heights.at(at) + relief::rises(at, region.covers.relief_left(at))
+        };
+        self.with_summa(at, Terrain::height, region)
+    }
+
+    /// The same without the dips and mounds that are too small for a map.
+    pub(crate) fn height_on_maps(&self, at: Point) -> f32 {
+        self.with_summa(at, Terrain::height_on_maps, |at| {
+            self.region(at).heights.at(at)
+        })
+    }
+
+    /// Summa's own height on its own ground, and further away more and more that of the ground around it.
+    fn with_summa(
+        &self,
+        at: Point,
+        summas: impl Fn(&Terrain, Point) -> f32,
+        regions: impl Fn(Point) -> f32,
+    ) -> f32 {
         let (there, outside) = self.on_summas_map(at);
         if outside >= HEIGHTS_MEET_WITHIN {
-            return self.region(at).heights.at(at);
+            return regions(at);
         }
-        let own = self.by_hand.summa_lies + Self::summa().height(there);
+        let own = self.by_hand.summa_lies + summas(Self::summa(), there);
         if outside == 0.0 {
             return own;
         }
         let part = outside / HEIGHTS_MEET_WITHIN;
         let part = part * part * (3.0 - 2.0 * part);
-        own + (self.region(at).heights.at(at) - own) * part
+        own + (regions(at) - own) * part
     }
 
     /// The ground at exactly this point, as the map draws it.
@@ -435,12 +457,21 @@ impl Isthmus {
     /// The trees in a square, by its south-western corner. The corner and the sides are in steps of 4
     /// metres.
     pub fn trees(&self, corner: Place, side: i32) -> Vec<Tree> {
-        let grows =
-            |at| Self::inside(at) == at && self.exactly(at) == Surface::Ground(Ground::Woods);
+        let all = self.what_stands(corner, side).into_iter();
+        all.filter_map(Obstacle::tree).collect()
+    }
+
+    /// The same with what lies in the woods.
+    pub(crate) fn what_stands(&self, corner: Place, side: i32) -> Vec<Obstacle> {
+        let ground = |at| match self.exactly(at) {
+            Surface::Ground(ground) if Self::inside(at) == at => Some(ground),
+            _ => None,
+        };
         // Summa lies in steps of 4 metres too, but its trees grow as they do on its own map.
         let summa = self.by_hand.summa;
         let is_summas = |at: Point| self.on_summas_map(at).1 == 0.0;
-        let mut trees = trees_where(corner, side, |at| !is_summas(at) && grows(at));
+        let others = |at| if is_summas(at) { None } else { ground(at) };
+        let mut all = what_stands_where(corner, side, others);
         let its_own = Place {
             east: corner.east - summa.east,
             north: corner.north - summa.north,
@@ -454,23 +485,15 @@ impl Isthmus {
             && its_own.east < Terrain::WIDTH
             && its_own.north < Terrain::DEPTH;
         if is_there {
-            let own = Self::summa().trees(its_own, side).into_iter();
-            let here = own.map(|tree| {
-                let at = self.here(Point {
-                    east: -tree.x,
-                    north: tree.z,
-                });
-                (at, tree.height)
-            });
-            // None stands in a brook.
-            trees.extend(here.filter(|(at, _)| grows(*at)).map(|(at, height)| Tree {
-                x: -at.east,
-                z: at.north,
-                height,
-            }));
+            let own = Self::summa().what_stands(its_own, side).into_iter();
+            let here = own.map(|it| it.moved_to(self.here(it.at())));
+            // Nothing stands in a brook.
+            all.extend(
+                here.filter(|it| matches!(ground(it.at()), Some(Ground::Woods | Ground::Open))),
+            );
         }
-        walk::leaves_room(self, corner, side, &mut trees);
-        trees
+        walk::leaves_room(self, corner, side, &mut all);
+        all
     }
 
     /// Where the trees stand that are a few metres from here.
@@ -480,13 +503,8 @@ impl Isthmus {
             east: cell(at.east),
             north: cell(at.north),
         };
-        let trees = self.trees(corner, 3 * CELL).into_iter();
-        trees
-            .map(|tree| Point {
-                east: -tree.x,
-                north: tree.z,
-            })
-            .collect()
+        let trees = self.trees(corner, 3 * CELL);
+        trees.iter().map(Tree::at).collect()
     }
 
     /// Where the houses in a square stand.

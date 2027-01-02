@@ -7,6 +7,9 @@ uniform sampler2D ground : filter_linear, repeat_disable;
 
 // Where something is dug into it, which then has to show.
 uniform sampler2D holes : filter_linear, repeat_disable, hint_default_black;
+// The same for craters, as a picture from this corner that is this wide.
+global uniform sampler2D craters : filter_linear, repeat_disable, hint_default_black;
+global uniform vec3 craters_from;
 
 const vec3 FRESH = vec3(0.8, 0.83, 0.88);
 const vec3 TRAMPLED = vec3(0.7, 0.72, 0.76);
@@ -21,7 +24,9 @@ void vertex() {
 }
 
 void fragment() {
-	if (texture(holes, UV).r > 0.5) {
+	vec2 on_craters = (at - craters_from.xy) / craters_from.z;
+	bool is_near = on_craters == clamp(on_craters, 0.0, 1.0);
+	if (texture(holes, UV).r > 0.5 || is_near && texture(craters, on_craters).r > 0.5) {
 		discard;
 	}
 	vec3 lies = texture(ground, UV).rgb;

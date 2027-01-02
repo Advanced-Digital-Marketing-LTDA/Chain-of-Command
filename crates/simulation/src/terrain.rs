@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::country::Country;
 use crate::footwork::Obstacles;
+use crate::relief;
 use crate::unit::PLATOONS;
 use crate::{Extent, Frozen, Ice, Isthmus, REGIONS, Surface, Water};
 
@@ -152,6 +153,8 @@ struct Known {
     /// Which trench each telephone is in.
     trenches_with_telephones: Vec<Option<usize>>,
     obstacles: Obstacles,
+    /// How much of the small dips and mounds is left in squares of 20 metres.
+    relief_left: OnceLock<Vec<f32>>,
 }
 
 /// The number of the part of the map that each square belongs to, for one state of the ice.
@@ -574,6 +577,36 @@ impl Terrain {
     pub fn height(&self, point: Point) -> f32 {
         if self.region.is_some() {
             return Isthmus::get().height(point);
+        }
+        self.height_on_maps(point) + relief::rises(point, self.relief_left(point))
+    }
+
+    /// How much of the small dips and mounds is left here.
+    fn relief_left(&self, at: Point) -> f32 {
+        const WIDE: i32 = 20;
+        let Extent { corner, wide, deep } = self.extent();
+        let (columns, rows) = (wide / WIDE, deep / WIDE);
+        let middle = |from: i32, square: i32| from as f32 + (square as f32 + 0.5) * WIDE as f32;
+        let left = self.known.relief_left.get_or_init(|| {
+            let squares = (0..rows).flat_map(|row| (0..columns).map(move |column| (column, row)));
+            let left = squares.map(|(column, row)| {
+                relief::left_on(self.lies_here(Point {
+                    east: middle(corner.east, column),
+                    north: middle(corner.north, row),
+                }))
+            });
+            left.collect()
+        });
+        let from_the_corner = (at.east - corner.east as f32, at.north - corner.north as f32);
+        relief::left_between(from_the_corner, WIDE as f32, |column, row| {
+            left[(row.clamp(0, rows - 1) * columns + column.clamp(0, columns - 1)) as usize]
+        })
+    }
+
+    /// The same without the dips and mounds that are too small for a map.
+    pub(crate) fn height_on_maps(&self, point: Point) -> f32 {
+        if self.region.is_some() {
+            return Isthmus::get().height_on_maps(point);
         }
         let rises = |(top, reach): &(Point, i32)| {
             let part = point.distance(*top) / *reach as f32;

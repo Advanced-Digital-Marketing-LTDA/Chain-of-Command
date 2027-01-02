@@ -13,7 +13,9 @@ use crate::sector::Sector;
 use crate::tank::DRIVE;
 use crate::terrain::Point;
 use crate::trace::{self, What};
-use crate::{Formation, Front, Hit, Model, PLATOONS, Role, Side, Site, Spot, UnitBattle};
+use crate::{
+    Formation, Front, Hit, Hole, Holes, Model, PLATOONS, Role, Side, Site, Spot, UnitBattle,
+};
 
 /// Everyone this close to the player has a place of his own, in metres.
 const WITHIN: f32 = 1_300.0;
@@ -708,10 +710,13 @@ impl Front {
     }
 
     /// Where shells have left holes around the platoon, on the map.
-    pub(crate) fn holes(&self) -> Vec<Point> {
+    pub(crate) fn holes(&self) -> Holes {
         let craters = self.war.craters().iter();
         craters
-            .map(|it| self.site.point(Spot::new(it.x, it.z)))
+            .map(|it| Hole {
+                at: self.site.point(Spot::new(it.x, it.z)),
+                radius: it.radius,
+            })
             .collect()
     }
 

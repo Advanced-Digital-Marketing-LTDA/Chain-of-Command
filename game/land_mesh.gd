@@ -6,7 +6,7 @@ class_name LandMesh
 ## How wide a piece is, in metres. Each metre is one pixel of its picture.
 const SIDE := 100
 ## Heights are taken this far apart, in metres.
-const APART := 10
+const APART := 4
 ## Pixels for each metre of the picture that says where the ground is open, and how far a hole reaches, in metres.
 const HOLES_A_METRE := 4
 const HOLE := 0.85
@@ -21,6 +21,26 @@ const GROUNDS: Array[Color] = [
 	Color(0.75, 0.0, 0.0),
 	Color(0.0, 1.0, 0.0),
 ]
+
+## What lies on the ground, in the order that it comes in, and from how far off it is seen, in metres.
+const LYING: Array[String] = ["boulder", "stump", "fallen_trunk"]
+const LYING_SEEN_WITHIN := 300.0
+static var _lying_models: Array[Mesh] = []
+
+
+## All boulders, all stumps or all fallen trunks of a piece.
+static func lying(kind: int, places: PackedFloat32Array) -> MultiMeshInstance3D:
+	if _lying_models.is_empty():
+		_lying_models.assign(LYING.map(Models.mesh))
+	var copies := MultiMesh.new()
+	copies.transform_format = MultiMesh.TRANSFORM_3D
+	copies.mesh = _lying_models[kind]
+	copies.instance_count = places.size() / 12
+	copies.buffer = places
+	var all := MultiMeshInstance3D.new()
+	all.multimesh = copies
+	all.visibility_range_end = LYING_SEEN_WITHIN
+	return all
 
 
 ## The piece with this south-western corner on the map.

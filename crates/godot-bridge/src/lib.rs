@@ -814,7 +814,7 @@ impl WarSession {
             .iter()
             .map(|crater| {
                 let place = self.drawn(Spot::new(crater.x, crater.z));
-                standing_at(place.x, place.y, crater.radius)
+                lying_at(place.x, place.y, crater.radius)
             })
             .collect()
     }
@@ -939,19 +939,19 @@ impl WarSession {
         let place = fighter.drawn_at(self.session.part_of_step());
         let heading = fighter.heading + site.turn();
         let mut facing = Basis::from_axis_angle(Vector3::UP, heading);
-        let dug_in = matches!(
-            battle.works().cover_at(place),
-            Cover::Trench | Cover::Bunker
-        );
-        let mut height = if dug_in { IN_A_TRENCH } else { 0.0 };
+        let mut height = if battle.works().cover_at(place) == Cover::Bunker {
+            IN_A_TRENCH
+        } else {
+            battle.floor(place)
+        };
         if fighter.fallen {
             facing = lying(facing);
-            height = LIES_AT;
+            height += LIES_AT;
         } else if battle.keeps_down(fighter) {
             facing = facing * Basis::from_scale(Vector3::new(1.0, 0.6, 1.0));
         } else if battle.lies_down(fighter) {
             facing = prone(facing);
-            height = LIES_AT;
+            height += LIES_AT;
         }
         let place = crate::land::shown(site, place);
         Transform3D::new(facing, on_the_ground(place, height))
@@ -1159,6 +1159,20 @@ fn standing_at(x: f32, z: f32, scale: f32) -> Transform3D {
     let turned = Basis::from_axis_angle(Vector3::UP, own_number(x, z) * std::f32::consts::TAU);
     let size = Basis::from_scale(Vector3::splat(scale));
     Transform3D::new(turned * size, on_the_ground(Vector2::new(x, z), 0.0))
+}
+
+/// The same for something that reaches a metre to every side and lies along the slope of the ground.
+fn lying_at(x: f32, z: f32, scale: f32) -> Transform3D {
+    let level = standing_at(x, z, scale);
+    let height = |x: f32, z: f32| on_the_ground(Vector2::new(x, z), 0.0).y;
+    let east = (height(x + scale, z) - height(x - scale, z)) / (2.0 * scale);
+    let south = (height(x, z + scale) - height(x, z - scale)) / (2.0 * scale);
+    let slope = Basis::from_cols(
+        Vector3::new(1.0, east, 0.0),
+        Vector3::UP,
+        Vector3::new(0.0, south, 1.0),
+    );
+    Transform3D::new(slope * level.basis, level.origin)
 }
 
 /// From 0 to 1, always the same for what stands here.

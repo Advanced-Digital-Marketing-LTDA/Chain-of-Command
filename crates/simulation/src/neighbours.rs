@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::battle::{
     AIMED, BURST, Battle, Event, FINDS_HIDDEN_WITHIN, FINNISH_AIM, FLASHES, FURTHEST_SHOT, Fighter,
     MACHINE_GUN_RELOAD, NEXT_ROUND, REAR, SOVIET_AIM, SPRAYED, SWEPT, Shot, Weapon, along_the_line,
-    closeness,
+    closeness, nearest_where,
 };
 use crate::bullet::{Body, Muzzle};
 use crate::ground::{Bunker, LINE};
@@ -190,15 +190,18 @@ impl Battle {
         from: Spot,
         in_reach: impl Fn(Spot) -> bool,
     ) -> Option<(usize, f32)> {
-        let all = self.crossfire.strangers.iter().enumerate();
-        let away = all.filter_map(|(index, it)| {
-            let away = it.spot.distance(from);
-            let is_seen = away <= it.seen_within && (!it.keeps_down || away <= FINDS_HIDDEN_WITHIN);
-            let is_enemy = it.is_soviet != for_a_soviet;
-            (is_enemy && is_seen && away < FURTHEST_SHOT && in_reach(it.spot))
-                .then_some((index, away))
+        let strangers = &self.crossfire.strangers;
+        let away = |index: usize| strangers[index].spot.distance(from);
+        let close = (0..strangers.len()).filter(|index| {
+            let (it, away) = (&strangers[*index], away(*index));
+            let is_near = away <= it.seen_within && (!it.keeps_down || away <= FINDS_HIDDEN_WITHIN);
+            it.is_soviet != for_a_soviet && is_near && away < FURTHEST_SHOT
         });
-        away.min_by(|a, b| a.1.total_cmp(&b.1))
+        let is_seen = |index: &usize| {
+            let it = &strangers[*index];
+            in_reach(it.spot) && self.sees(from, it.spot, it.reaches.1)
+        };
+        nearest_where(close, away, is_seen).map(|index| (index, away(index)))
     }
 
     /// The Soviet of another fight who is nearest to this spot, whether he is seen or not.
@@ -922,6 +925,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::Holes;
     use crate::Land;
     use crate::Role;
     use crate::battle::PLATOON;
@@ -1343,14 +1347,20 @@ mod tests {
             spots in prop::collection::vec((-90.0..90.0_f32, -90.0..90.0_f32), 1..5),
         ) {
             let mut front = A_NEIGHBOUR.clone();
-            let mut holes = front.holes();
+            let before = front.holes();
+            let mut fell = Vec::new();
             for (x, z) in spots {
                 let spot = Spot::new(x, z);
                 front.war.our_shell_lands(spot);
                 front.war.fight(None, &mut Vec::new());
-                holes.push(front.site.point(spot));
+                fell.push(front.site.point(spot));
                 front.everyone_knows_the_holes();
-                prop_assert_eq!(&front.war.battle.holes, &holes);
+                let holes = front.war.battle.holes.clone();
+                prop_assert_eq!(&holes, &front.holes());
+                prop_assert!(fell.iter().all(|at| holes.near(*at, 0.01).next().is_some() && holes.rise(*at) < 0.0));
+                let everywhere = Point { east: 0.0, north: 0.0 };
+                let count = |holes: &Holes| holes.near(everywhere, f32::INFINITY).count();
+                prop_assert_eq!(count(&holes), count(&before) + fell.len());
                 for it in &front.neighbours {
                     prop_assert_eq!(&it.battle.holes, &holes);
                 }

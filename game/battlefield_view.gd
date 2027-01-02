@@ -76,7 +76,7 @@ var _gaps_drawn: Dictionary = {}
 
 @onready var _ground: MeshInstance3D = $Ground
 @onready var _trees: Node3D = $Trees
-@onready var _craters: MultiMeshInstance3D = $Craters
+var _craters := Craters.new()
 @onready var _tank_parts: Node3D = $Tanks
 @onready var _bunkers: MultiMeshInstance3D = $Bunkers
 @onready var _ruins: MultiMeshInstance3D = $Ruins
@@ -84,7 +84,7 @@ var _gaps_drawn: Dictionary = {}
 
 
 func _ready() -> void:
-	_craters.multimesh = _many(Models.mesh("crater"))
+	add_child(_craters)
 	for kind in KINDS:
 		_people[kind] = Men.new(kind)
 		add_child(_people[kind])
@@ -241,7 +241,7 @@ func show_moving(war: WarSession, chosen_squads: Array[int], around: Vector2, sh
 		_show_fieldworks(war, around)
 	_show_barbed_wire(war.gaps(), around)
 	_draw_lines(_wire, war.wire(), 0.6)
-	_place(_craters.multimesh, war.crater_transforms())
+	_craters.show_craters(war.crater_transforms())
 	bursts = war.bursts()
 	_bursts.show_bursts(bursts)
 	for engine in engines:
@@ -308,6 +308,9 @@ func _load_piece(corner: Vector2i) -> void:
 		_fill(trees.multimesh, WarSession.trees(corner, LandMesh.SIDE, index >= 2))
 		_limit(trees, _is_distant(index))
 		piece.add_child(trees)
+	var lying := WarSession.lying(corner, LandMesh.SIDE)
+	for kind in LandMesh.LYING.size():
+		piece.add_child(LandMesh.lying(kind, lying[kind]))
 	_pieces[corner] = piece
 	_trees.add_child(piece)
 

@@ -58,12 +58,14 @@ SOOTY_SNOW = (0.60, 0.59, 0.59)
 THROWN_EARTH = (0.36, 0.33, 0.31)
 DEEP_EARTH = (0.13, 0.105, 0.09)
 DEEPEST_EARTH = (0.09, 0.075, 0.065)
+GRANITE = (0.33, 0.325, 0.32)
+MOSSY = (0.24, 0.25, 0.2)
 BLOOD = (0.30, 0.03, 0.03)
 
 # What each color is the paint of, by the names in textures.py. Every color has to be here.
 MADE_OF = {
     "snow": (SNOW,), "steel": (OLIVE, OLIVE_DARK, STEEL, BRIGHT, GREY_BELOW, BLUE_BELOW, BRASS, WHITE, TRACK), "rust": (RUST, BURNT),
-    "wood": (LOG, LOG_DARK, LOG_END), "planks": (RED_PAINT, RED_PAINT_DARK, FRAME, BIRCH, DARK_BIRCH), "rough": (SOOTY_SNOW,), "earth": (EARTH, THROWN_EARTH, DEEP_EARTH, DEEPEST_EARTH), "concrete": (CONCRETE,), "brick": (BRICK,),
+    "wood": (LOG, LOG_DARK, LOG_END), "planks": (RED_PAINT, RED_PAINT_DARK, FRAME, BIRCH, DARK_BIRCH), "rough": (SOOTY_SNOW,), "earth": (EARTH, THROWN_EARTH, DEEP_EARTH, DEEPEST_EARTH), "concrete": (CONCRETE, GRANITE, MOSSY), "brick": (BRICK,),
     "cloth": (CANVAS, FUR, MITTEN, SLEEVE, MANE, LEATHER), "plain": (BLOOD, RUBBER, DARK, GLASS, SKIN, HOOF, CHESTNUT),
 }
 PAINTS = {color: name for name, colors in MADE_OF.items() for color in colors}
@@ -646,6 +648,65 @@ def foxhole():
     return model
 
 
+def boulder():
+    """It reaches a metre from its middle, and two thirds of that up. The rest of it is in the ground."""
+    model = Model()
+    state = random.Random(21)
+    stone = bmesh.new()
+    bmesh.ops.create_icosphere(stone, subdivisions=3, radius=1.0)
+    # Flat sides, as the ice has left them.
+    cuts = [(Vector((state.uniform(-1, 1), state.uniform(-0.3, 1), state.uniform(-1, 1))).normalized(), state.uniform(0.72, 0.95)) for _ in range(13)]
+    for vertex in stone.verts:
+        for way, far in cuts:
+            beyond = vertex.co.dot(way) - far
+            if beyond > 0:
+                vertex.co -= way * beyond * 0.9
+        vertex.co += Vector([state.uniform(-0.018, 0.018) for _ in range(3)])
+    across = max(np.hypot(vertex.co.x, vertex.co.z) for vertex in stone.verts)
+    high = max(vertex.co.y for vertex in stone.verts)
+    for vertex in stone.verts:
+        up = vertex.co.y / high
+        vertex.co = Vector((vertex.co.x / across, up * (2 / 3) if up > 0 else up * 0.4, vertex.co.z / across))
+    model.add(stone, GRANITE)
+    return model
+
+
+def stump():
+    model = Model()
+    state = random.Random(4)
+    sides = 14
+    # The roots spread out at its foot.
+    roots = [1 + 0.5 * max(0.0, np.sin(5 * 2 * np.pi * side / sides + 0.6)) for side in range(sides)]
+    rings = []
+    for radius, high, spread in ((0.24, -0.12, 1.0), (0.225, 0.04, 0.55), (0.205, 0.16, 0.15), (0.2, 0.47, 0.0)):
+        rings.append([(np.cos(2 * np.pi * side / sides) * radius * (1 + (roots[side] - 1) * spread), high + (state.uniform(-0.02, 0.03) if high > 0.4 else 0.0), np.sin(2 * np.pi * side / sides) * radius * (1 + (roots[side] - 1) * spread)) for side in range(sides)])
+    bark, top = bmesh.new(), bmesh.new()
+    loops = [[bark.verts.new(place) for place in ring] for ring in rings]
+    for one, other in zip(loops, loops[1:]):
+        for side in range(sides):
+            after = (side + 1) % sides
+            bark.faces.new((one[side], other[side], other[after], one[after]))
+    top.faces.new([top.verts.new(place) for place in rings[-1][::-1]])
+    model.add(bark, LOG_DARK, along=1, is_round=True)
+    model.add(top, LOG_END)
+    return model
+
+
+def fallen_trunk():
+    """Half a metre of it lies in the snow. It is stretched to the length it has, so it is two metres long."""
+    model = Model()
+    state = random.Random(12)
+    model.rod((0, 0.19, -1), (0, 0.24, 1), 0.2, LOG_DARK, sides=14, thin=0.15)
+    for end, radius in ((-1.001, 0.17), (1.001, 0.125)):
+        model.rod((0, 0.19 if end < 0 else 0.24, end * 0.999), (0, 0.19 if end < 0 else 0.24, end), radius, LOG_END, sides=12)
+    for _ in range(9):
+        angle, at = state.uniform(0.1, np.pi - 0.1), state.uniform(-0.5, 0.95)
+        out = Vector((np.cos(angle), np.sin(angle), 0))
+        foot = Vector((0, 0.21, at)) + out * 0.13
+        model.rod(foot, foot + out * state.uniform(0.12, 0.45), 0.022, LOG_DARK, sides=5, thin=0.008)
+    return model
+
+
 def ruin():
     model = Model()
     pit = bmesh.new()
@@ -709,29 +770,44 @@ def house():
 
 
 def crater():
-    """One metre in radius. The earth it threw out lies around it in a star."""
+    """A bowl one metre in radius with the earth from it heaped up around it, in the shape that `holes.rs` has. Around
+    that lies what flew further, in a star. The ground has to be cut away above it."""
     model = Model()
     state = random.Random(5)
-    sides = 22
-    rings = [(1.35, 0.004, SOOTY_SNOW), (0.98, 0.07, THROWN_EARTH), (0.74, 0.1, EARTH), (0.45, 0.02, DEEP_EARTH), (0.0, 0.012, DEEPEST_EARTH)]
+    sides = 36
+
+    def high(part):
+        return 0.54 * part * part - 0.42 if part < 1 else 0.12 * max(0.0, (1.35 - part) / 0.35)
+
+    # How far from the middle, and what it is made of up to the next ring.
+    rings = [(1.75, SOOTY_SNOW), (1.34, THROWN_EARTH), (1.15, THROWN_EARTH), (1.0, EARTH), (0.84, EARTH), (0.66, DEEP_EARTH), (0.45, DEEP_EARTH), (0.22, DEEPEST_EARTH)]
+    star = [state.uniform(0.78, 1.25) for _ in range(sides)]
     loops = []
-    for index, (radius, high, _) in enumerate(rings[:-1]):
-        spread = 0.24 if index == 0 else 0.06
-        loops.append([(np.cos(2 * np.pi * side / sides) * radius * (1 + state.uniform(-spread, spread)), high * state.uniform(0.6, 1.4), np.sin(2 * np.pi * side / sides) * radius * (1 + state.uniform(-spread, spread))) for side in range(sides)])
-    loops.append([(0, rings[-1][1], 0)] * sides)
-    for index in range(len(loops) - 1):
+    for index, (radius, _) in enumerate(rings):
+        loop = []
+        for side in range(sides):
+            angle = 2 * np.pi * side / sides
+            far = radius * (star[side] if index == 0 else 1 + state.uniform(-0.035, 0.035))
+            up = -0.05 if index == 0 else high(radius) + state.uniform(-0.02, 0.02) + (0.012 if index == 1 else 0)
+            loop.append((np.cos(angle) * far, up, np.sin(angle) * far))
+        loops.append(loop)
+    for (_, color), one, other in zip(rings, loops, loops[1:]):
         part = bmesh.new()
+        corners = [[part.verts.new(place) for place in loop] for loop in (one, other)]
         for side in range(sides):
             after = (side + 1) % sides
-            corners = [loops[index][side], loops[index + 1][side], loops[index + 1][after], loops[index][after]]
-            if index == len(loops) - 2:
-                corners.pop(2)
-            part.faces.new([part.verts.new(corner) for corner in corners])
-        bmesh.ops.remove_doubles(part, verts=part.verts, dist=1e-5)
-        bmesh.ops.recalc_face_normals(part, faces=part.faces)
-        if sum(face.normal.y for face in part.faces) < 0:
-            bmesh.ops.reverse_faces(part, faces=part.faces)
-        model.add(part, rings[index][2])
+            part.faces.new((corners[0][side], corners[1][side], corners[1][after], corners[0][after]))
+        model.add(part, color, along=1)
+    floor = bmesh.new()
+    floor.faces.new([floor.verts.new(place) for place in loops[-1][::-1]])
+    model.add(floor, DEEPEST_EARTH)
+    for _ in range(40):
+        angle, far = state.uniform(0, 2 * np.pi), state.uniform(0.5, 1.6)
+        clod = bmesh.new()
+        bmesh.ops.create_icosphere(clod, subdivisions=1, radius=state.uniform(0.02, 0.07))
+        for vertex in clod.verts:
+            vertex.co *= state.uniform(0.7, 1.25)
+        model.add(clod, THROWN_EARTH if state.random() < 0.5 else EARTH, (np.cos(angle) * far, high(far) + 0.01, np.sin(angle) * far))
     return model
 
 
@@ -948,7 +1024,7 @@ def main():
         "t26_hull": (t26_hull, 0.12), "t26_turret": (t26_turret, 0.12), "t28_hull": (t28_hull, 0.12), "t28_turret": (t28_turret, 0.12),
         "truck_white": (lambda: truck(WHITE), 0.4), "truck_green": (lambda: truck(OLIVE), 0.4),
         "sled_finnish": (lambda: sled(WHITE, SLEEVE), 0.25), "sled_soviet": (lambda: sled(CANVAS, EARTH), 0.25),
-        "tank_gun": (tank_gun, 0.3), "bunker": (bunker, 0.8), "ruin": (ruin, 0.1), "foxhole": (foxhole, 0.0), "house": (house, 0.75),
+        "tank_gun": (tank_gun, 0.3), "bunker": (bunker, 0.8), "ruin": (ruin, 0.1), "foxhole": (foxhole, 0.0), "boulder": (boulder, 0.9), "stump": (stump, 0.9), "fallen_trunk": (fallen_trunk, 0.9), "house": (house, 0.75),
         "crater": (crater, 0.0), "blood": (blood, 0.0),
     }
     for name, (build, snow) in standing.items():

@@ -3,8 +3,10 @@ use std::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
 
 use crate::battle::{
-    BLINDLY, Battle, EDGE, Event, Fighter, Role, SQUADS_OPEN_FIRE_WITHIN, Shot, Weapon, pace,
+    BLINDLY, Battle, EDGE, Event, Fighter, Role, SQUADS_OPEN_FIRE_WITHIN, Shot, Weapon,
+    nearest_where, pace,
 };
+use crate::bullet::TURRET;
 use crate::ground::LINE;
 use crate::heavy_fire::{Blow, FURTHEST_SHELL, Hard, takes_longer};
 use crate::neighbours::Fight;
@@ -625,24 +627,24 @@ impl Battle {
         } else {
             within
         };
-        let mut nearest = None;
-        for (index, finn) in self.fighters.iter().enumerate() {
-            let is_an_enemy = finn.role.is_soviet() != tank.is_soviet();
-            if !is_an_enemy || finn.fallen || !finn.is_here() || tank.is_crept_up_on_by(finn) {
-                continue;
+        let away = |index: usize| self.fighters[index].spot.distance(tank.spot);
+        let close = (0..self.fighters.len()).filter(|index| {
+            let man = &self.fighters[*index];
+            let is_an_enemy = man.role.is_soviet() != tank.is_soviet();
+            if !is_an_enemy || man.fallen || !man.is_here() || tank.is_crept_up_on_by(man) {
+                return false;
             }
-            let distance = finn.spot.distance(tank.spot);
-            let sees_within = if self.keeps_down(finn) {
+            let sees_within = if self.keeps_down(man) {
                 FINDS_HIDDEN_WITHIN
             } else {
-                furthest.min(self.is_seen_within(finn))
+                furthest.min(self.is_seen_within(man))
             };
-            let closest = nearest.is_none_or(|(_, other)| distance < other);
-            if closest && (BLIND_WITHIN..=sees_within).contains(&distance) {
-                nearest = Some((index, distance));
-            }
-        }
-        nearest.map(|(index, _)| index)
+            (BLIND_WITHIN..=sees_within).contains(&away(*index))
+        });
+        nearest_where(close, away, |index| {
+            let man = &self.fighters[*index];
+            self.sees_from(tank.spot, TURRET, man.spot, self.reaches_from_to(man).1)
+        })
     }
 
     /// The nearest bunker that has fired in front of a tank that hasn't reached the line.

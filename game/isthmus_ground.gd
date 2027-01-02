@@ -292,6 +292,8 @@ func _add_piece(made: Dictionary) -> void:
 	var piece := _ground(made, _uvs, _indices, LandMesh.material(made.picture))
 	for index in _tree_models.size():
 		piece.add_child(_trees(index, made.pines if index >= 2 else made.spruces))
+	for kind in LandMesh.LYING.size():
+		piece.add_child(LandMesh.lying(kind, made.lying[kind]))
 	var from := _walk.measured_from()
 	_houses[corner] = []
 	for house in _walk.houses(corner, IsthmusWalk.side()):

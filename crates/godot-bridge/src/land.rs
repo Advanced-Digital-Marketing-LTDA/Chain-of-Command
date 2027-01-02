@@ -3,7 +3,9 @@
 use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
 
 use godot::prelude::*;
-use simulation::{Extent, Ground, Isthmus, Land, Place, Point, Site, Spot, Terrain, Works};
+use simulation::{
+    Extent, Ground, Isthmus, Land, LyingKind, Place, Point, Site, Spot, Terrain, Works,
+};
 
 use crate::map::place;
 use crate::{WarSession, buffer, own_number, standing_at};
@@ -97,6 +99,28 @@ pub fn facing(bearing: f32) -> Basis {
 fn all_houses() -> Vec<Point> {
     let extent = ground().extent();
     ground().houses(extent.corner, extent.wide.max(extent.deep))
+}
+
+/// The boulders, the stumps and the fallen trunks that are drawn here, each as the buffer of a MultiMesh. A boulder
+/// reaches as far as a metre around its middle in its mesh, and a trunk a metre to either side.
+pub(crate) fn lying_by_kind(
+    all: impl Iterator<Item = (Vector3, LyingKind)>,
+) -> Array<PackedFloat32Array> {
+    let mut kinds = [Vec::new(), Vec::new(), Vec::new()];
+    for (at, kind) in all {
+        let by_chance = own_number(at.x, at.z) * std::f32::consts::TAU;
+        let (which, turned, size) = match kind {
+            LyingKind::Boulder(reach) => (0, by_chance, Vector3::splat(reach)),
+            LyingKind::Stump => (1, by_chance, Vector3::ONE),
+            LyingKind::Trunk(half, bearing) => (2, bearing, Vector3::new(1.0, 1.0, half)),
+        };
+        let basis = Basis::from_axis_angle(Vector3::UP, -turned) * Basis::from_scale(size);
+        kinds[which].push(Transform3D::new(basis, at));
+    }
+    kinds
+        .into_iter()
+        .map(|places| buffer(places.into_iter()))
+        .collect()
 }
 
 #[godot_api(secondary)]
@@ -194,10 +218,16 @@ impl WarSession {
     /// origin. They are the buffer of a MultiMesh.
     #[func]
     fn trees(corner: Vector2i, side: i32, pines: bool) -> PackedFloat32Array {
-        const ONE_PINE_IN: f32 = 0.3;
         let trees = ground().trees(place(corner), side).into_iter();
-        let wanted = trees.filter(|tree| (own_number(tree.z, tree.x) < ONE_PINE_IN) == pines);
+        let wanted = trees.filter(|tree| tree.is_a_pine() == pines);
         buffer(wanted.map(|tree| standing_at(tree.x, tree.z, tree.height)))
+    }
+
+    /// The boulders, stumps and fallen trunks in the same square, as such buffers.
+    #[func]
+    fn lying(corner: Vector2i, side: i32) -> Array<PackedFloat32Array> {
+        let lying = ground().lying(place(corner), side).into_iter();
+        lying_by_kind(lying.map(|it| (drawn(it.at, 0.0), it.kind)))
     }
 
     /// The same trees on the map, in metres from its south-western corner.
