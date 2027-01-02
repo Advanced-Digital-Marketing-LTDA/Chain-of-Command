@@ -84,7 +84,7 @@ Andrew asked on 2 January 2027 for the option to play a special mission [in Arma
 
 ## Going into buildings and bunkers
 
-Andrew asked for this on 2 January 2027, for raids and special forces that go into compounds and fortifications. They are played in this game's own first person, not in another game. Today houses and bunkers are closed: nobody goes in.
+Andrew asked for this on 2 January 2027, for raids and special forces that go into compounds and fortifications. They are played in this game's own first person, or [in Arma](arma.md) where it has a map of the place. Today houses and bunkers are closed: nobody goes in.
 
 ### What can be entered
 
