@@ -2142,6 +2142,72 @@ mod tests {
             }
         }
 
+        /// The player's crews wait until they are sent, and everyone else's go by themselves.
+        #[test]
+        fn crews_wait_for_the_player_who_sends_them_by_hand(
+            seed: u64, section in any::<prop::sample::Index>(), by_hand: bool, is_sent: bool,
+        ) {
+            let (mut rails, mut sectors) = front(seed);
+            goes_on(&mut rails, &mut sectors, 0..1);
+            let tracks = Network::get().sections.iter().enumerate().filter(|(_, it)| !it.is_road);
+            let tracks: Vec<usize> = tracks.map(|(number, _)| number).collect();
+            let section = *section.get(&tracks);
+            rails.is_cut_at((section, Network::get().sections[section].long / 2.0), Cut::Bombs);
+            prop_assume!(!rails.broken.is_empty());
+            let at = rails.broken[0].at;
+            for sector in &mut sectors {
+                sector.repairs_by_hand = by_hand;
+                sector.convoys.mend_first = is_sent.then(|| at.into());
+            }
+            let could = {
+                let (mut rails, mut sectors) = (rails.clone(), sectors.clone());
+                sectors.iter_mut().for_each(|it| it.repairs_by_hand = false);
+                goes_on(&mut rails, &mut sectors, 1..2);
+                rails.crews.iter().filter(|it| it.side == Side::Finns && it.job.is_some()).count()
+            };
+            goes_on(&mut rails, &mut sectors, 1..2);
+            let go = rails.crews.iter().filter(|it| it.side == Side::Finns && it.job.is_some()).count();
+            prop_assert_eq!(go, if by_hand && !is_sent { 0 } else { could });
+        }
+
+        /// Shells hit only the crews at work close to where they land. New men fill the gaps, as long as some wait.
+        #[test]
+        fn crews_lose_men_and_get_new_ones(
+            seed: u64, away in 0.0..600.0_f32, works: bool, shellings in 1..40_usize, waiting in 0..200_usize,
+        ) {
+            let (mut rails, mut sectors) = front(seed);
+            goes_on(&mut rails, &mut sectors, 0..1);
+            for sector in &mut sectors {
+                sector.replacements.those_sent();
+                sector.army.replacements.those_sent();
+            }
+            let crew = &mut rails.crews[0];
+            crew.job = works.then_some(0);
+            let (at, division) = (crew.at, crew.division);
+            for _ in 0..shellings {
+                rails.crews_are_hit(Point { east: at.east + away, ..at });
+            }
+            let crew = &rails.crews[0];
+            prop_assert_eq!(crew.gang.men() + crew.fallen, CREW);
+            prop_assert!(crew.fallen == 0 || works && away <= IS_HIT_WITHIN);
+            prop_assert!(crew.fallen > 0 || !works || away > IS_HIT_WITHIN || shellings < 5);
+            let lacks: usize = rails.crews.iter().filter(|it| it.division == division).map(|it| it.gang.lacks()).sum();
+            let side = crew.side;
+            let of_both = |sectors: &[Sector]| match side {
+                Side::Finns => sectors[division].replacements.waiting(),
+                Side::Soviets => sectors[division].army.replacements.waiting(),
+            };
+            match side {
+                Side::Finns => sectors[division].replacements.wait(waiting),
+                Side::Soviets => sectors[division].army.replacements.wait(waiting),
+            }
+            rails.crews_get_men(&mut sectors.iter_mut().collect::<Vec<_>>());
+            let still: usize = rails.crews.iter().filter(|it| it.division == division).map(|it| it.gang.lacks()).sum();
+            let came = lacks - still;
+            prop_assert_eq!(came, lacks.min(waiting));
+            prop_assert_eq!(of_both(&sectors), waiting - came);
+        }
+
         /// A cut road stops the lorries that go by there. Its own side sees it and can mend it, and the other
         /// one can't.
         #[test]

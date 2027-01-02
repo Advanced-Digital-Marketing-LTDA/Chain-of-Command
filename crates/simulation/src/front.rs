@@ -1839,9 +1839,10 @@ impl Front {
         let (line, works) = (self.site.line(), &mut self.war.battle.works);
         let (damaged, destroyed) = works.newly_lost();
         if damaged + destroyed > 0 {
-            let all = self.sector.trace.all();
-            let lost = all.filter(|(_, it)| it.what == What::BunkerIsLost);
-            let why = lost.last().map(|(id, _)| id);
+            let is_it = |what: &What| *what == What::BunkerIsLost;
+            let mut lost = (self.sector.trace.all().rev()).filter(|(_, it)| is_it(&it.what));
+            let why = lost.next().map(|(id, _)| id);
+            drop(lost);
             self.sector
                 .bunkers_are_lost(line, (damaged, destroyed), why);
         }
@@ -2532,18 +2533,6 @@ mod tests {
     }
 
     #[test]
-    fn a_strongpoint_stays_damaged_when_its_leader_leaves_and_comes_back() {
-        let mut front = Front::new(1);
-        let mut damaged = front.war.battle().works().clone();
-        damaged.bunkers_mut()[0].destroyed = true;
-        let site = front.site;
-        front.war.is_measured_from(&site, &site, damaged.clone());
-        front.switch();
-        front.switch();
-        assert_eq!(front.war.battle().works(), &damaged);
-    }
-
-    #[test]
     fn a_leader_who_comes_back_is_sent_where_the_company_went_meanwhile() {
         let mut front = Front::new(5);
         front.step();
@@ -2589,6 +2578,60 @@ mod tests {
         for (site, works) in front.strongpoints().filter(|(site, _)| **site != own) {
             let are_close = front.sector.soviets_within(TOO_CLOSE, site.line());
             assert_eq!(works.gaps().is_empty(), !are_close);
+        }
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig { cases: 16, ..Default::default() })]
+
+        /// The same bunkers are destroyed when the leader comes back, and the sector has heard of them by then.
+        #[test]
+        fn a_strongpoint_stays_damaged_when_its_leader_leaves_and_comes_back(
+            seed: u64, lost in proptest::collection::vec(proptest::prelude::any::<bool>(), 2),
+        ) {
+            let mut front = Front::new(seed);
+            let mut damaged = front.war.battle().works().clone();
+            for (bunker, is_lost) in damaged.bunkers_mut().iter_mut().zip(&lost) {
+                bunker.destroyed = *is_lost;
+            }
+            let site = front.site;
+            front.war.is_measured_from(&site, &site, damaged.clone());
+            front.switch();
+            front.switch();
+            for bunker in damaged.bunkers_mut() {
+                bunker.is_known = bunker.destroyed;
+            }
+            proptest::prop_assert_eq!(front.war.battle().works(), &damaged);
+        }
+
+        /// The sector knows of each bunker that is lost around the player once, and what became of it. Once engineers
+        /// have repaired them, they stand around the player as well.
+        #[test]
+        fn bunkers_around_the_player_are_the_same_ones(
+            seed: u64, lost in proptest::collection::vec(proptest::option::of(proptest::prelude::any::<bool>()), 1..4),
+        ) {
+            let mut front = Front::new(seed);
+            front.war.battle.works = Works::new();
+            let line = front.site.line();
+            let bunkers = front.war.battle.works.bunkers_mut();
+            for (bunker, harm) in bunkers.iter_mut().zip(&lost) {
+                bunker.destroyed = harm.is_some();
+                bunker.is_blown_up = *harm == Some(true);
+            }
+            let (all, blown_up) = bunkers.iter().fold((0, 0), |(all, up), it| {
+                (all + usize::from(it.destroyed), up + usize::from(it.is_blown_up))
+            });
+            for _ in 0..2 {
+                front.bunkers_are_shared();
+                proptest::prop_assert_eq!(front.sector.bunkers_lost_at(line), all);
+                let harms = front.sector.repairs().into_iter().filter(|it| {
+                    it.what == crate::Broken::Bunker(crate::Harm::Destroyed)
+                });
+                proptest::prop_assert_eq!(harms.count(), blown_up);
+            }
+            front.sector.engineers = crate::engineers::Engineers::of_a_division(line);
+            front.bunkers_are_shared();
+            proptest::prop_assert!(front.war.battle.works.bunkers().iter().all(|it| !it.destroyed));
         }
     }
 

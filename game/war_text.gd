@@ -289,6 +289,7 @@ static var commanded := 0
 ## The Post of whoever commands the player's platoon, or of the player.
 static var general := "Branch General"
 static var is_the_isthmus := false
+static var _airfields := []
 static var _names: Array[Dictionary] = []
 static var _places: Dictionary[Vector2i, String] = {}
 
@@ -709,7 +710,7 @@ static func airfield(field: Dictionary) -> String:
 		state = "closed until the ice bears aircraft"
 	var guns: Array = field.guns.map(func(its: Dictionary) -> String:
 		return air_guns(its) + ("" if its.is_there else " from %s, %s" % [clock(its.comes_at), date(its.comes_at)]))
-	return "%s: %s. %d aircraft there, %d%% of its fuel and bombs left. Guns: %s." % [field.name, state, field.aircraft, roundi(100.0 * field.stores), ", ".join(guns) if guns else "none"]
+	return "%s: %s. %s aircraft there, %d%% of its fuel and bombs left. Guns: %s." % [field.name, state, field.aircraft if field.aircraft else "No", roundi(100.0 * field.stores), ", ".join(guns) if guns else "none"]
 
 
 ## So many anti-aircraft guns of a kind. The smallest are machine guns.
@@ -1072,8 +1073,13 @@ static func where(place: Vector2i) -> String:
 	return _places[place]
 
 
-## The same for a Corps General, whose map has the Strategic Points of all their divisions.
+## The same for a Corps General, whose map has the Strategic Points of all their divisions, and airfields.
 static func near(place: Vector2i, points: Array) -> String:
+	if _airfields.is_empty():
+		_airfields = IsthmusWalk.landmarks().filter(func(landmark: Dictionary) -> bool: return landmark.kind == "airfield")
+	for airfield: Dictionary in _airfields:
+		if Vector2(place).distance_to(airfield.at) <= AT_WITHIN:
+			return "at the airfield %s" % airfield.name
 	return _from_the_nearest(place, points)
 
 
@@ -1087,9 +1093,11 @@ static func _from_the_nearest(place: Vector2i, names: Array) -> String:
 		if Vector2(place).distance_to(named.at) < Vector2(place).distance_to(nearest.at):
 			nearest = named
 	var from_there := Vector2(place) - Vector2(nearest.at)
+	# "The road to Hartonen" goes on in the middle of a sentence here.
+	var name: String = ("the " + nearest.name.trim_prefix("The ")) if nearest.name.begins_with("The ") else nearest.name
 	if from_there.length() <= AT_WITHIN:
-		return "at %s" % nearest.name
-	return "%.1f km %s of %s" % [from_there.length() / 1000.0, direction(from_there), nearest.name]
+		return "at %s" % name
+	return "%.1f km %s of %s" % [from_there.length() / 1000.0, direction(from_there), name]
 
 
 static func direction(way: Vector2) -> String:

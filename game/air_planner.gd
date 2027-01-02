@@ -66,7 +66,6 @@ func _init() -> void:
 	for choice in WarText.IN_BAD_WEATHER:
 		_in_bad_weather[choice] = _choice(WarText.IN_BAD_WEATHER[choice], _change.bind("in_bad_weather", choice))
 		add_child(_in_bad_weather[choice])
-	add_child(_outlook)
 	var answers := HBoxContainer.new()
 	_go = Ui.button("", func() -> void:
 		var what := plan
@@ -76,6 +75,8 @@ func _init() -> void:
 	answers.add_child(Ui.button("Cancel", close))
 	Ui.share(answers)
 	add_child(answers)
+	# What it says can be long, and the buttons shouldn't move with it.
+	add_child(_outlook)
 	add_child(HSeparator.new())
 	hide()
 

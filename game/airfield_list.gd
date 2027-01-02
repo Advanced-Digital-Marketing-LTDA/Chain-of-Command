@@ -67,23 +67,17 @@ func _places(fields: Array[Dictionary], divisions: Dictionary[int, String], from
 
 
 func _offer(guns: Dictionary, where: String, places: Array[Dictionary], goes: Callable) -> void:
-	var row := HBoxContainer.new()
-	var what := Ui.label("%s, %s" % [WarText.air_guns(guns), where])
-	what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	what.clip_text = true
-	what.tooltip_text = what.text
-	what.mouse_filter = Control.MOUSE_FILTER_PASS
-	row.add_child(what)
 	var choice := OptionButton.new()
 	choice.focus_mode = Control.FOCUS_NONE
-	choice.add_item("Move to")
+	choice.clip_text = true
+	choice.add_item("%s, %s" % [WarText.air_guns(guns), where])
+	choice.tooltip_text = choice.text
 	for place in places:
-		choice.add_item(place.name)
+		choice.add_item("To %s" % place.name)
 	choice.item_selected.connect(func(index: int) -> void:
 		if index == 0:
 			return
 		# They leave within a minute. Then the list is made anew.
 		choice.disabled = true
 		goes.call(places[index - 1]))
-	row.add_child(choice)
-	_guns.add_child(row)
+	_guns.add_child(choice)

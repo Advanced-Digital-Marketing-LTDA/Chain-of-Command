@@ -453,7 +453,7 @@ impl AirForce {
     /// Fighters that wait on the ground go for Soviets who come close to what they guard, each of them once.
     fn interceptors_take_off(&mut self, sectors: &[&mut Sector], now: u64) {
         let leaves_at = now + TAKES_OFF_IN;
-        let ready: Vec<Planned> = self.planned.iter().copied().collect();
+        let ready: Vec<Planned> = self.planned.clone();
         for planned in ready.into_iter().filter(|it| it.waits_at(now)) {
             let PlannedMission {
                 id, division, plan, ..

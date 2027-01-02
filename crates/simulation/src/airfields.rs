@@ -151,6 +151,12 @@ impl Airfield {
         self.place().into()
     }
 
+    /// Whether it is on a frozen lake.
+    #[cfg(test)]
+    pub(crate) fn is_on_ice(&self) -> bool {
+        self.record().is_on_ice
+    }
+
     /// Whether aircraft can take off and land.
     pub fn is_open(&self) -> bool {
         self.craters == 0 && !self.has_no_ice && !self.is_under_threat
