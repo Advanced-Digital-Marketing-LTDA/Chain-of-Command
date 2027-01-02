@@ -18,7 +18,7 @@ use crate::gun_positions::{LONG_GUNS_REACH, reaches};
 use crate::isthmus::Isthmus;
 use crate::points::Side;
 use crate::sector::{Mission, Sector};
-use crate::supply::{Books, Good, Goods};
+use crate::supply::{Books, Good, Goods, shared_out};
 use crate::terrain::{Point, along};
 use crate::unit::Unit;
 use crate::war::steps_in;
@@ -569,7 +569,13 @@ impl Railways {
     }
 
     /// A minute goes by, at the end of which all Sectors have met.
-    pub(crate) fn go_on(&mut self, now: u64, sectors: &mut [&mut Sector]) {
+    /// What comes for the Finns is shared out by how much each division `weighs`.
+    pub(crate) fn go_on(
+        &mut self,
+        now: u64,
+        sectors: &mut [&mut Sector],
+        weighs: impl Fn(usize, Land) -> usize,
+    ) {
         self.now = now;
         self.divisions_are_counted(sectors);
         let everyone = Everyone::of(sectors);
@@ -580,7 +586,7 @@ impl Railways {
             self.crews_get_men(sectors);
         }
         if now.is_multiple_of(DAY) {
-            self.a_day_comes(sectors);
+            self.a_day_comes(sectors, weighs);
         }
         if now.is_multiple_of(HOUR) || self.has_changed {
             self.railheads_are_chosen(now, sectors);
@@ -923,16 +929,27 @@ impl Railways {
     }
 
     /// The country sends what it really sent to each division, and new men, and trains for those that were
-    /// lost.
-    fn a_day_comes(&mut self, sectors: &mut [&mut Sector]) {
+    /// lost. What the Finns get is split as the Supreme Commander wants it, and none of it is lost by that.
+    fn a_day_comes(&mut self, sectors: &mut [&mut Sector], weighs: impl Fn(usize, Land) -> usize) {
         for side in SIDES {
             let has = &mut self.has[side as usize];
             *has = (*has + 1).min(TRAINS[side as usize]);
-            for (line, sector) in self.lines[side as usize].iter_mut().zip(&mut *sectors) {
+            let needs = sectors.iter().enumerate().map(|(number, sector)| {
+                let weighs = match side {
+                    Side::Finns => weighs(number, sector.land),
+                    Side::Soviets => 1,
+                };
+                match sector.winner() {
+                    Some(_) => (Goods::default(), 0),
+                    None => (sector.needs_a_day(side), weighs),
+                }
+            });
+            let gets = shared_out(&needs.collect::<Vec<_>>());
+            let lines = self.lines[side as usize].iter_mut().zip(&mut *sectors);
+            for ((line, sector), goods) in lines.zip(gets) {
                 if sector.winner().is_some() {
                     continue;
                 }
-                let goods = sector.needs_a_day(side);
                 line.goods += goods;
                 self.books[side as usize].came += goods;
                 if side == Side::Finns {
@@ -1573,7 +1590,7 @@ mod tests {
     fn goes_on(rails: &mut Railways, sectors: &mut [Sector], minutes: std::ops::Range<u64>) {
         for minute in minutes {
             let mut all: Vec<&mut Sector> = sectors.iter_mut().collect();
-            rails.go_on(minute * MINUTE, &mut all);
+            rails.go_on(minute * MINUTE, &mut all, |_, _| 1);
         }
     }
 

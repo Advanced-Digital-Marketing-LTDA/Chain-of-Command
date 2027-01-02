@@ -24,11 +24,12 @@ use crate::outcome::Outcome;
 use crate::points::Holders;
 use crate::railways::Railways;
 use crate::supply::Books;
+use crate::supreme::SupremeDesk;
 use crate::war::steps_in;
 use crate::{
     AirCover, AirOrder, AirOutlook, AirPlan, AirReport, AirRequest, Aircraft, Airfield,
-    ArmyCommand, Automation, EnemyUnit, Fleet, General, Land, Place, PlannedMission, Repair, Roll,
-    Sector, SeededRandom, Side, Station, StrategicPoint, Victory,
+    ArmyCommand, Automation, EnemyUnit, Fleet, General, Land, OnTheWay, Place, PlannedMission,
+    Repair, Roll, Sector, SeededRandom, Side, Station, StrategicPoint, SupremeCommand, Victory,
 };
 
 /// How often neighbours learn where the others are, and Soviets can go over from one to the other.
@@ -73,6 +74,8 @@ pub struct WholeFront {
     pub(crate) desk: Desk,
     /// Of the player, while they are the General of the Army.
     pub(crate) army_desk: ArmyDesk,
+    /// Of the player, since they have first been the Supreme Commander.
+    pub(crate) supreme_desk: SupremeDesk,
     crew: Arc<Crew>,
 }
 
@@ -91,6 +94,7 @@ struct Saved {
     intelligence: Intelligence,
     desk: Desk,
     army_desk: ArmyDesk,
+    supreme_desk: SupremeDesk,
     quarters: Vec<Option<Quarter>>,
 }
 
@@ -193,7 +197,7 @@ impl WholeFront {
         });
         let quarters = quarters.collect();
         let holders = lands.iter().map(|land| Holders::at_first(*land));
-        let saved = Saved {
+        let mut saved = Saved {
             rolls: lands.iter().map(|it| Roll::at_first(*it)).collect(),
             next_meeting: 0,
             holders: holders.collect(),
@@ -203,11 +207,13 @@ impl WholeFront {
             engineers: ArmyEngineers::new(),
             air_force: AirForce::new(random.next_u64()),
             desk: Desk::new(random.next_u64()),
+            supreme_desk: SupremeDesk::new(&ArmyDesk::new(0), 0),
             army_desk: ArmyDesk::new(random.next_u64()),
             intelligence: Intelligence::new(random.next_u64()),
             quarters,
             lands,
         };
+        saved.supreme_desk = SupremeDesk::new(&saved.army_desk, random.next_u64());
         Self::of(saved, crew)
     }
 
@@ -235,6 +241,7 @@ impl WholeFront {
             intelligence: saved.intelligence,
             desk: saved.desk,
             army_desk: saved.army_desk,
+            supreme_desk: saved.supreme_desk,
             quarters: saved.quarters.into_iter().map(shared).collect(),
             crew,
         }
@@ -314,15 +321,27 @@ impl WholeFront {
         self.taken.iter().any(|taken| taken.by == Side::Soviets)
     }
 
+    /// The player is the Supreme Commander from now on.
+    pub(crate) fn has_a_supreme_commander(&mut self, own: &mut Sector) {
+        let mut quarters = all(&self.quarters);
+        self.supreme_desk
+            .begins(&mut with_the_players(&mut quarters, own), &self.desk);
+    }
+
+    /// What lies on the desk of the Supreme Commander.
+    pub fn supreme_desk(&self) -> &SupremeDesk {
+        &self.supreme_desk
+    }
+
+    pub(crate) fn command_as_supreme(&mut self, command: SupremeCommand, now: u64) {
+        self.supreme_desk
+            .command(command, &self.rolls, &self.lands, now);
+    }
+
     /// The player leads the corps or the army with this name from now on, or neither.
     pub(crate) fn is_led(&mut self, corps: Option<String>, army: Option<String>, own: &mut Sector) {
-        let mut own = Some(own);
         let mut quarters = all(&self.quarters);
-        let sectors = quarters.iter_mut().map(|quarter| match quarter {
-            Some(quarter) => &mut quarter.sector,
-            None => own.take().expect("only the player's Sector is missing"),
-        });
-        let mut sectors: Vec<_> = sectors.collect();
+        let mut sectors = with_the_players(&mut quarters, own);
         // Whoever leaves one of them gives its divisions back first.
         let (desk, high_command) = (&mut self.desk, &mut self.high_command);
         if army.is_none() {
@@ -484,7 +503,16 @@ impl WholeFront {
                 &self.desk,
                 plans.as_deref(),
             );
-            self.railways.go_on(self.next_meeting, &mut sectors);
+            self.supreme_desk.goes_on(
+                self.next_meeting,
+                &mut sectors,
+                &mut self.high_command,
+                (&self.desk, &self.army_desk),
+                plans.is_some(),
+            );
+            let top = &self.high_command.from_the_top;
+            let weighs = |division, land| top.weighs_for_supply(division, land);
+            self.railways.go_on(self.next_meeting, &mut sectors, weighs);
             if self.next_meeting.is_multiple_of(HOUR) {
                 self.engineers.go_on(&mut sectors);
             }
@@ -495,6 +523,8 @@ impl WholeFront {
                 .bombs_cut(self.next_meeting, &mut self.railways);
             self.air_force
                 .goes_on(self.next_meeting, &mut sectors, &mut self.desk);
+            let sent = self.supreme_desk.takes_aircraft();
+            self.air_force.sends_elsewhere(sent, self.next_meeting);
             self.intelligence.goes_on(
                 self.next_meeting,
                 &sectors,
@@ -533,6 +563,11 @@ impl WholeFront {
     /// The aircraft of this kind that the corps with this name has.
     pub fn fleet(&self, corps: &str, aircraft: Aircraft) -> Fleet {
         self.air_force.fleet(corps, aircraft, self.next_meeting)
+    }
+
+    /// Aircraft that the Supreme Commander has sent to another corps, and that aren't there yet.
+    pub fn aircraft_on_the_way(&self) -> Vec<OnTheWay> {
+        self.air_force.on_the_way()
     }
 
     /// What the divisions of the player's corps have asked for and have no answer to.
@@ -617,6 +652,19 @@ fn all(quarters: &[Option<Arc<Shared<Quarter>>>]) -> Vec<Option<Look<'_, Quarter
     quarters.map(|it| it.as_deref().map(Shared::look)).collect()
 }
 
+/// Every Sector, with the player's own one in its place.
+fn with_the_players<'a>(
+    quarters: &'a mut [Option<Look<'_, Quarter>>],
+    own: &'a mut Sector,
+) -> Vec<&'a mut Sector> {
+    let mut own = Some(own);
+    let sectors = quarters.iter_mut().map(|quarter| match quarter {
+        Some(quarter) => &mut quarter.sector,
+        None => own.take().expect("only the player's Sector is missing"),
+    });
+    sectors.collect()
+}
+
 /// Every Sector with every other one.
 fn pairs(sectors: usize) -> impl Iterator<Item = (usize, usize)> {
     let all = (0..sectors).flat_map(move |one| (0..sectors).map(move |other| (one, other)));
@@ -671,6 +719,7 @@ impl Clone for WholeFront {
             intelligence: self.intelligence.clone(),
             desk: self.desk.clone(),
             army_desk: self.army_desk.clone(),
+            supreme_desk: self.supreme_desk.clone(),
             quarters: quarters.collect(),
         };
         Self {
@@ -698,6 +747,7 @@ impl PartialEq for WholeFront {
             && self.intelligence == other.intelligence
             && self.desk == other.desk
             && self.army_desk == other.army_desk
+            && self.supreme_desk == other.supreme_desk
             && both
                 .into_iter()
                 .all(|(one, other)| one.as_deref() == other.as_deref())
@@ -715,7 +765,7 @@ impl Serialize for WholeFront {
             .flatten()
             .map(|quarter| quarter.sector.trace.puts_away())
             .collect();
-        let mut save = to.serialize_struct("WholeFront", 12)?;
+        let mut save = to.serialize_struct("WholeFront", 13)?;
         save.serialize_field("lands", &self.lands)?;
         save.serialize_field("rolls", &self.rolls)?;
         save.serialize_field("holders", &self.holders)?;
@@ -727,6 +777,7 @@ impl Serialize for WholeFront {
         save.serialize_field("intelligence", &self.intelligence)?;
         save.serialize_field("desk", &self.desk)?;
         save.serialize_field("army_desk", &self.army_desk)?;
+        save.serialize_field("supreme_desk", &self.supreme_desk)?;
         save.serialize_field("next_meeting", &self.next_meeting)?;
         let plain: Vec<Option<&Quarter>> = quarters.iter().map(Option::as_deref).collect();
         let saved = save.serialize_field("quarters", &plain);

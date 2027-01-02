@@ -11,15 +11,15 @@ var _standing := Ui.label("")
 
 ## Above the name of who it is stands what they lead.
 func _init(top: HBoxContainer, what_they_lead: Control) -> void:
-	top.add_child(_stacked([what_they_lead, _leader]))
-	var order := _stacked([_order_from, _order])
+	top.add_child(stacked([what_they_lead, _leader]))
+	var order := stacked([_order_from, _order])
 	order.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(order)
 	_standing.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	top.add_child(_standing)
 
 
-static func _stacked(parts: Array[Control]) -> VBoxContainer:
+static func stacked(parts: Array[Control]) -> VBoxContainer:
 	var made := VBoxContainer.new()
 	made.add_theme_constant_override("separation", 2)
 	for part in parts:

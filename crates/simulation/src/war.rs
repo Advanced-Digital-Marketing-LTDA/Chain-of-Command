@@ -51,6 +51,8 @@ pub enum Post {
     CorpsGeneral,
     /// Only on a front of many divisions.
     ArmyGeneral,
+    /// Only on a front of many divisions.
+    SupremeCommander,
 }
 
 /// Everything a player can do. What their Post can't do is ignored, and so is everything from someone who
@@ -859,9 +861,10 @@ impl War {
             Post::PlatoonLeader => self.command_as_leader(command),
             Post::SquadLeader => self.command_as_squad_leader(command),
             Post::Soldier => self.command_as_soldier(command),
-            Post::BranchGeneral | Post::CorpsGeneral | Post::ArmyGeneral => {
-                self.command_as_general(command)
-            }
+            Post::BranchGeneral
+            | Post::CorpsGeneral
+            | Post::ArmyGeneral
+            | Post::SupremeCommander => self.command_as_general(command),
         }
         self.trace.has_acted();
     }
@@ -1190,9 +1193,10 @@ impl War {
             |alert: &Alert| matches!(alert, Alert::ReportArrived | Alert::BattleOver);
         match self.post {
             // The rest happens at the front, out of the Branch General's sight.
-            Post::BranchGeneral | Post::CorpsGeneral | Post::ArmyGeneral => {
-                alerts.retain(general_hears)
-            }
+            Post::BranchGeneral
+            | Post::CorpsGeneral
+            | Post::ArmyGeneral
+            | Post::SupremeCommander => alerts.retain(general_hears),
             Post::PlatoonLeader => alerts.retain(|alert| *alert != Alert::ReportArrived),
             Post::SquadLeader | Post::Soldier => {
                 alerts.retain(|alert| !alert.is_for_the_platoon_leader());
@@ -1845,9 +1849,10 @@ impl War {
         let roll_call = self.judge();
         self.in_charge.officer.offended = self.leads_itself() && self.leader_is_guilty();
         match self.post {
-            Post::BranchGeneral | Post::CorpsGeneral | Post::ArmyGeneral => {
-                Relations::judge_general(ending, losses)
-            }
+            Post::BranchGeneral
+            | Post::CorpsGeneral
+            | Post::ArmyGeneral
+            | Post::SupremeCommander => Relations::judge_general(ending, losses),
             Post::SquadLeader => {
                 let post = self.squad_post.as_mut().expect("the player leads a squad");
                 post.is_judged(&self.battle, roll_call.reason_served, &mut self.random)

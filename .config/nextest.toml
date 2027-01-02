@@ -214,6 +214,17 @@ not (
     test(=elsewhere::tests::a_player_can_lead_every_corps) |
     test(=railways::tests::bombs_cut_only_the_tracks_that_they_hit) |
     test(=long_war::tests::the_main_effort_gets_more_new_men) |
+    test(=air::tests::aircraft_sent_elsewhere_are_never_in_two_places) |
+    test(=long_war::tests::whoever_has_no_share_gets_no_new_men) |
+    test(=elsewhere::tests::only_the_supreme_commander_decides_for_the_whole_border) |
+    test(=supreme::tests::a_dated_attack_begins_on_its_first_day) |
+    test(=supreme::tests::a_successor_answers_what_the_one_before_refused) |
+    test(=supreme::tests::an_answer_is_never_lost) |
+    test(=supreme::tests::an_objective_is_for_the_corps_that_were_chosen) |
+    test(=supreme::tests::an_objective_is_over_once_the_place_is_taken) |
+    test(=supreme::tests::nobody_attacks_what_they_cannot_get_to) |
+    test(=supreme::tests::what_nobody_can_do_is_not_marked) |
+    test(=supreme::tests::whoever_leads_a_corps_is_told_of_its_objective) |
     test(=automation::tests::the_air_is_automated_apart_from_everyone_else) |
     test(=air::tests::a_corps_keeps_its_flights_when_divisions_change_places) |
     test(=air::tests::larger_divisions_never_get_fewer_aircraft) |

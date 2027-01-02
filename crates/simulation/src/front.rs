@@ -24,8 +24,8 @@ use crate::whole_front::WholeFront;
 use crate::{
     Alert, ArmyCommand, Automation, Band, Command, Commander, CorpsCommand, Dead, Fighter,
     Formation, General, Look, Mission, Neighbour, Place, Post, Priority, Punishment, Relations,
-    Sector, SectorCommand, SeededRandom, Side, Site, Spot, TankGun, Task, UnitBattle, War, Works,
-    Wreck,
+    Sector, SectorCommand, SeededRandom, Side, Site, Spot, SupremeCommand, TankGun, Task,
+    UnitBattle, War, Works, Wreck,
 };
 
 /// A line can't be taken up again with Soviets this close to it, in metres.
@@ -74,6 +74,8 @@ const TAKES_UP_THE_LINE_WITHIN: f32 = 25.0;
 /// Someone whom the player can be, wherever in the sector they are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Seat {
+    /// The Supreme Commander, whom everyone is under.
+    SupremeCommander,
     /// The general of the army that the player's division is in.
     ArmyGeneral,
     /// The general of the corps that the player's division is under.
@@ -207,7 +209,9 @@ impl Front {
                 });
                 front
             }
-            Post::CorpsGeneral | Post::ArmyGeneral => panic!("one division alone has no corps"),
+            Post::CorpsGeneral | Post::ArmyGeneral | Post::SupremeCommander => {
+                panic!("one division alone has nobody above it")
+            }
             Post::BranchGeneral => {
                 let sector = Sector::at(land, seed);
                 let general = General::who_waits(&sector);
@@ -224,6 +228,7 @@ impl Front {
         let above = match post {
             Post::CorpsGeneral => Some(Seat::CorpsGeneral),
             Post::ArmyGeneral => Some(Seat::ArmyGeneral),
+            Post::SupremeCommander => Some(Seat::SupremeCommander),
             _ => None,
         };
         let begins_as = above.map_or(post, |_| Post::BranchGeneral);
@@ -586,7 +591,7 @@ impl Front {
     pub fn is_led(&self) -> bool {
         !matches!(
             self.seat,
-            Seat::BranchGeneral | Seat::CorpsGeneral | Seat::ArmyGeneral
+            Seat::BranchGeneral | Seat::CorpsGeneral | Seat::ArmyGeneral | Seat::SupremeCommander
         )
     }
 
@@ -604,6 +609,7 @@ impl Front {
 
     pub fn post(&self) -> Post {
         match self.seat {
+            Seat::SupremeCommander => Post::SupremeCommander,
             Seat::ArmyGeneral => Post::ArmyGeneral,
             Seat::CorpsGeneral => Post::CorpsGeneral,
             Seat::BranchGeneral => Post::BranchGeneral,
@@ -635,6 +641,7 @@ impl Front {
             && seat != self.seat()
             && !self.has_fallen(seat)
             && match seat {
+                Seat::SupremeCommander => self.others.is_some() && self.sector.has_generals_above(),
                 Seat::ArmyGeneral => {
                     self.others.is_some() && self.sector.roll.army_general().is_some()
                 }
@@ -694,7 +701,10 @@ impl Front {
     /// The same Post as the player has now, in this platoon.
     pub fn like_mine_in(&self, (unit, index): (usize, usize)) -> Seat {
         match self.seat {
-            Seat::ArmyGeneral | Seat::CorpsGeneral | Seat::BranchGeneral => self.seat,
+            Seat::SupremeCommander
+            | Seat::ArmyGeneral
+            | Seat::CorpsGeneral
+            | Seat::BranchGeneral => self.seat,
             Seat::Platoon(..) => Seat::Platoon(unit, index),
             Seat::Squad(.., squad) => Seat::Squad(unit, index, squad),
             Seat::Soldier(.., squad, number) => Seat::Soldier(unit, index, squad, number),
@@ -728,7 +738,7 @@ impl Front {
     pub fn loses_the_post(&self) -> bool {
         match self.seat {
             // The next one goes on in the same Post.
-            Seat::ArmyGeneral | Seat::CorpsGeneral => false,
+            Seat::SupremeCommander | Seat::ArmyGeneral | Seat::CorpsGeneral => false,
             Seat::BranchGeneral => self.sector.loses_its_general(),
             Seat::Platoon(..) => self.war.is_followed_by_a_replacement(),
             Seat::Squad(..) | Seat::Soldier(..) => self.war.loses_the_squad(),
@@ -767,7 +777,10 @@ impl Front {
         for ((unit, index), at) in platoons {
             let is_its_own = (unit, index) == self.platoon;
             match self.seat {
-                Seat::ArmyGeneral | Seat::CorpsGeneral | Seat::BranchGeneral => return None,
+                Seat::SupremeCommander
+                | Seat::ArmyGeneral
+                | Seat::CorpsGeneral
+                | Seat::BranchGeneral => return None,
                 Seat::Platoon(..) => seats.push((Seat::Platoon(unit, index), at)),
                 Seat::Squad(..) if is_its_own => {
                     let battle = self.war.battle();
@@ -875,7 +888,7 @@ impl Front {
         }
     }
 
-    /// The player is the general of the division, or of the corps or the army that it is under.
+    /// The player is the general of the division, or someone above them.
     pub(crate) fn takes_a_headquarters(&mut self, seat: Seat) {
         self.seat = seat;
         let roll = &self.sector.roll;
@@ -883,9 +896,17 @@ impl Front {
         let (corps, army, who) = match seat {
             Seat::CorpsGeneral => (leads(roll.corps()), None, Who::Above(0)),
             Seat::ArmyGeneral => (None, leads(roll.army()), Who::Above(roll.above.len() - 1)),
+            Seat::SupremeCommander => (None, None, Who::SupremeCommander),
             _ => (None, None, Who::General),
         };
         self.leads_from_above(corps, army);
+        if let Some(others) = self
+            .others
+            .as_mut()
+            .filter(|_| seat == Seat::SupremeCommander)
+        {
+            others.has_a_supreme_commander(&mut self.sector);
+        }
         self.sector.player_takes_over(who);
     }
 
@@ -915,6 +936,16 @@ impl Front {
         }
     }
 
+    /// The player does something as the Supreme Commander. Nobody else can.
+    pub fn command_as_supreme(&mut self, command: SupremeCommand) {
+        let now = self.sector.steps();
+        if self.seat == Seat::SupremeCommander
+            && let Some(others) = &mut self.others
+        {
+            others.command_as_supreme(command, now);
+        }
+    }
+
     /// The war goes on where the corps or the army still has men, once the division that the player has been following has
     /// nobody left. Returns whether there is such a division.
     pub(crate) fn follows_another_division(&mut self) -> bool {
@@ -923,7 +954,9 @@ impl Front {
         };
         let fights = |it: &usize| {
             let roll = &others.rolls()[*it];
-            let is_led = others.desk.commands(roll) || others.army_desk.commands(roll);
+            let is_led = self.seat == Seat::SupremeCommander
+                || others.desk.commands(roll)
+                || others.army_desk.commands(roll);
             is_led && *it != own && others.left()[*it].anyone
         };
         let next = (0..others.sectors()).find(fights);
@@ -947,6 +980,7 @@ impl Front {
         others.map_or_else(Vec::new, |others| {
             let mut news = others.desk.takes_news();
             news.extend(others.army_desk.takes_news());
+            news.extend(others.supreme_desk.takes_news());
             news
         })
     }
@@ -2009,7 +2043,11 @@ impl Front {
         let (squad, number) = match self.seat() {
             Seat::Squad(_, _, squad) => (squad, None),
             Seat::Soldier(_, _, squad, number) => (squad, Some(number)),
-            Seat::ArmyGeneral | Seat::CorpsGeneral | Seat::BranchGeneral | Seat::Platoon(..) => {
+            Seat::SupremeCommander
+            | Seat::ArmyGeneral
+            | Seat::CorpsGeneral
+            | Seat::BranchGeneral
+            | Seat::Platoon(..) => {
                 return None;
             }
         };

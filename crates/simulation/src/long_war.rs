@@ -57,7 +57,7 @@ pub(crate) struct Refit {
 }
 
 /// The main effort of the army gets so many for each one that another corps gets.
-const MAIN_EFFORT_GETS: usize = 2;
+pub(crate) const MAIN_EFFORT_GETS: usize = 2;
 
 /// How many men someone lacks, and how much more each of them counts than usual.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -263,7 +263,7 @@ pub(crate) fn a_day_begins(
     now: u64,
     sectors: &mut [&mut Sector],
     refits: &[Refit],
-    is_main: impl Fn(&Sector) -> bool,
+    weighs: impl Fn(usize, &Sector) -> usize,
 ) {
     let day = Day::at(now);
     soviets_arrive(day, sectors);
@@ -273,7 +273,7 @@ pub(crate) fn a_day_begins(
         roll.soviet_army().map(str::to_owned)
     };
     let armies: Vec<Option<String>> = sectors.iter().map(|it| army(it)).collect();
-    finns_are_replaced(day, sectors, refits, is_main);
+    finns_are_replaced(day, sectors, refits, weighs);
     soviets_are_replaced(day, sectors, &armies);
 }
 
@@ -332,7 +332,7 @@ fn finns_are_replaced(
     day: Day,
     sectors: &mut [&mut Sector],
     refits: &[Refit],
-    is_main: impl Fn(&Sector) -> bool,
+    weighs: impl Fn(usize, &Sector) -> usize,
 ) {
     let men = Calendar::get().replacements(Side::Finns, "", day);
     let fills_up = |number: usize| {
@@ -348,7 +348,7 @@ fn finns_are_replaced(
                 false => 0,
                 true if fills_up(number) => FILLS_UP_FASTER,
                 true => 1,
-            } * if is_main(sector) { MAIN_EFFORT_GETS } else { 1 },
+            } * weighs(number, sector),
         })
         .collect();
     for (sector, men) in sectors.iter_mut().zip(shares(men, &lacks)) {
@@ -780,7 +780,7 @@ mod tests {
                 loses(sector, *left);
             }
             let lacked: Vec<usize> = sectors.iter().map(|it| it.lacks()).collect();
-            finns_are_replaced(Day(day), &mut everyone(&mut sectors), &[], |_| false);
+            finns_are_replaced(Day(day), &mut everyone(&mut sectors), &[], |_, _| 1);
             let got: Vec<usize> = sectors.iter().map(|it| it.replacements.waiting()).collect();
             let rate = Calendar::get().replacements(Side::Finns, "", Day(day));
             prop_assert_eq!(got.iter().sum::<usize>(), rate.min(lacked.iter().sum()));
@@ -797,7 +797,7 @@ mod tests {
                 for (number, sector) in sectors.iter_mut().enumerate() {
                     sector.number = number;
                 }
-                finns_are_replaced(Day(day), &mut everyone(&mut sectors), &[], |it| Some(it.number) == main);
+                finns_are_replaced(Day(day), &mut everyone(&mut sectors), &[], |number, _| if Some(number) == main { MAIN_EFFORT_GETS } else { 1 });
                 sectors.iter().map(|it| it.replacements.waiting()).collect::<Vec<usize>>()
             };
             let (before, after) = (men(None), men(Some(which)));
@@ -816,6 +816,23 @@ mod tests {
                 // One man more can go anywhere.
                 prop_assert!(after[other] <= before[other] + 1);
             }
+        }
+
+        /// Men whom some divisions don't get go to the others, and none are lost by it.
+        #[test]
+        fn whoever_has_no_share_gets_no_new_men(
+            seed: u64, day in 1..200_u64, left in 1..8_usize, shares in prop::collection::vec(0..4_usize, Land::on_the_first_day().len()),
+        ) {
+            let mut sectors = sectors_that_lost(seed, left);
+            finns_are_replaced(Day(day), &mut everyone(&mut sectors), &[], |number, _| shares[number]);
+            let (mut came, mut lacked) = (0, 0);
+            for (sector, share) in sectors.iter().zip(&shares) {
+                let gets = sector.replacements.waiting();
+                prop_assert!(*share > 0 || gets == 0);
+                came += gets;
+                lacked += if *share > 0 { gets + sector.lacks() } else { 0 };
+            }
+            prop_assert_eq!(came, Calendar::get().replacements(Side::Finns, "", Day(day)).min(lacked));
         }
 
         /// Only broken divisions are pulled out, the weakest first, and only for one that is fit and free.

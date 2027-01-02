@@ -106,6 +106,8 @@ pub enum Word {
     TakesOver,
     /// The Staff of the corps has found out that its general has lied.
     HasLied,
+    /// The place of an objective is in Finnish hands.
+    HasThePlace,
 }
 
 impl Word {
@@ -382,7 +384,7 @@ pub(crate) fn pressure(at: &Sector, of: &Sector) -> f32 {
 
 /// What a corps or an army should do if its divisions should do this: take back a place, or hold the last line
 /// that any of them needs.
-pub(crate) fn wants(plans: impl Iterator<Item = (Goal, Reason)> + Clone) -> Option<(Goal, Reason)> {
+fn wants(plans: impl Iterator<Item = (Goal, Reason)> + Clone) -> Option<(Goal, Reason)> {
     let attack = plans
         .clone()
         .find(|(goal, _)| matches!(goal, Goal::Attack(_)));
@@ -392,6 +394,19 @@ pub(crate) fn wants(plans: impl Iterator<Item = (Goal, Reason)> + Clone) -> Opti
     });
     let last = holds.max_by_key(|(line, _)| *line);
     attack.or(last.map(|(line, reason)| (Goal::Hold(line), reason)))
+}
+
+/// The same for everyone here. What the Supreme Commander has asked of any of these `divisions` comes first, and
+/// otherwise only those who `count` matter.
+pub(crate) fn wants_of_them(
+    divisions: &[usize],
+    count: &[usize],
+    plans: &[(Goal, Reason)],
+) -> Option<(Goal, Reason)> {
+    let of = |all: &[usize]| all.iter().map(|it| plans[*it]).collect::<Vec<_>>();
+    let asked = of(divisions).into_iter();
+    let asked = asked.filter(|(_, reason)| *reason == Reason::SupremeCommanderWantsIt);
+    wants(asked).or_else(|| wants(of(count).into_iter()))
 }
 
 /// Those of these divisions that fight. One without enemies holds whatever line it likes, so they count only if
@@ -1112,7 +1127,7 @@ impl Desk {
         now: u64,
     ) {
         let counts = who_counts(divisions, sectors);
-        let Some((goal, reason)) = wants(counts.iter().map(|it| plans[*it])) else {
+        let Some((goal, reason)) = wants_of_them(divisions, &counts, plans) else {
             return;
         };
         let due = self.from_the_army;
