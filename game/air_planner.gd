@@ -145,7 +145,7 @@ func close() -> void:
 
 ## Time goes on, and with it the forecast and who is free.
 func show_war() -> void:
-	if visible and _war.unix_time() / 60 != _minute:
+	if visible and WarText.minute(_war.unix_time()) != _minute:
 		_refresh()
 
 
@@ -180,7 +180,7 @@ func _change(key: String, value: Variant) -> void:
 
 
 func _refresh() -> void:
-	_minute = _war.unix_time() / 60
+	_minute = WarText.minute(_war.unix_time())
 	var outlook := _war.air_outlook(plan)
 	_offer(_aircraft, "aircraft", outlook.free, 1)
 	_offer(_escort, "escort", outlook.free_escort, 0)

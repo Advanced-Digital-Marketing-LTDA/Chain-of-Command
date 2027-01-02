@@ -218,7 +218,7 @@ func show_everything() -> void:
 
 func show_sector(marks: Array[Dictionary], enemies: Array[Dictionary], points: Array[Dictionary], guns: Dictionary, now: int) -> void:
 	# Marks fade too slowly to draw them more than once a minute.
-	if marks == _marks and enemies == _enemies and points == _points and guns == _guns and now / 60 == _now / 60:
+	if marks == _marks and enemies == _enemies and points == _points and guns == _guns and WarText.minute(now) == WarText.minute(_now):
 		return
 	_marks = marks
 	_enemies = enemies

@@ -548,6 +548,12 @@ static func flying_weather(told: Dictionary, now: int) -> String:
 	return "%s It should be good from about %s to %s." % [why, _soon(told.from, now), _soon(told.until, now)]
 
 
+## Which minute this time is in. Times before 1970 are negative, and a whole-number division would round
+## them up, so each minute would begin a second late.
+static func minute(time: int) -> int:
+	return floori(time / 60.0)
+
+
 ## The time, and the day too if it isn't today.
 static func _soon(time: int, now: int) -> String:
 	return clock(time) if date(time) == date(now) else "%s at %s" % [date(time), clock(time)]
