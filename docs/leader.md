@@ -1,6 +1,6 @@
 # The Leader
 
-Andrew's decisions of 28 December 2026 for phase 4. This is a plan, and nothing here is built. [The command levels](command-levels.md) says when each level comes. Terms are in the [glossary](../CONTEXT.md).
+Andrew's decisions of 28 December 2026 for the Leader, who comes in phase 5. This is a plan, and nothing here is built. [The command levels](command-levels.md) says when each level comes. Terms are in the [glossary](../CONTEXT.md).
 
 ## When it starts
 

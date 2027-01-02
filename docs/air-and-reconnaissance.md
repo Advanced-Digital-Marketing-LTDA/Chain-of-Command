@@ -21,7 +21,7 @@ Whoever sends aircraft picks what they are for, and not only which ones fly.
 - **One aircraft, one Air Mission.** Aircraft are counted, so fighters that wait for an interception can't patrol elsewhere.
 - **Interception and patrol are a real choice.** Waiting fighters save flights but can come too late. A patrol is there at once, but uses its flights even if nobody comes.
 - **Hits change real things.** Interdiction destroys the loads, trucks and rails that it hits, and the units that waited for them run short.
-- **Strategic bombing starts with targets that the game counts by then,** such as stations and main railway lines. Factories follow once [phase 4](leader.md#the-economy) counts production. Choosing strategic targets and what follows from them on all eight levels stays in [phase 5](phase-5.md#air-command).
+- **Strategic bombing starts with targets that the game counts by then,** such as stations and main railway lines. Factories follow once [phase 5](leader.md#the-economy) counts production. Choosing strategic targets and what follows from them on all eight levels stays in [phase 4](new-ways-to-fight.md#air-command).
 - **Both sides** use the same kinds and the same rules. The AI picks among them too, and "Automate air missions" covers all of them.
 - **The numbers stay historical.** More kinds of Air Mission don't bring more aircraft.
 
@@ -100,7 +100,7 @@ Aircraft, Patrols, platoons in the line, and everything that comes later make th
 | Aircraft | As soon as they report, as [today](air.md) |
 | A platoon or squad that sees enemies | When its Report arrives |
 | A Patrol | When it is back. One that is caught tells nothing |
-| [Special missions](phase-5.md#special-missions) in phase 5, such as watching a road or taking a prisoner | By radio, or when the men are home |
+| [Special missions](new-ways-to-fight.md#special-missions) in phase 4, such as watching a road or taking a prisoner | By radio, or when the men are home |
 
 **How it is built**
 
@@ -153,4 +153,4 @@ Andrew hasn't confirmed these.
 - That bombs on ruins add nothing, that the size of the target counts, and that the number can be chosen for every kind of mission
 - That planned aircraft are set aside, and where escorts come from
 
-[Dropping Supply](cut-off-supply.md#supply-from-the-air) to surrounded troops is one more kind, planned for phase 5.
+[Dropping Supply](cut-off-supply.md#supply-from-the-air) to surrounded troops is one more kind, built in phase 3.

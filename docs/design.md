@@ -32,8 +32,12 @@ The [pilot plan](pilot-plan.md) breaks this into steps.
 
 1. **Phase 2:** the Soldier, then the Corps General, the Army General and the Supreme Commander, with the whole front, the air force, weather and daylight
 2. **Phase 3:** commanders of regiments, battalions and companies who are simulated one by one
-3. **Phase 4:** the Leader with the full economy and peace talks
-4. **Phase 5:** [stealth, special missions, air command and their consequences](phase-5.md) on all eight levels, and Germany's invasion of the Soviet Union in 1941, with several fronts and a deeper economy
-5. All of Europe, then Asia and the rest of the world, with the navy where a Theater needs it
+3. **Phase 4:** [stealth, special missions, raids, motti in any weather, extreme cold, air command and their consequences](new-ways-to-fight.md), then phase 4.5 with better first person, graphics and maps
+4. **Phase 5:** the Leader with the full economy and peace talks
+5. **Phase 6:** [war on the sea](war-on-the-sea.md)
+6. **Phase 7:** Operation Barbarossa, Germany's invasion of the Soviet Union in 1941, with several fronts and a deeper economy
+7. **Phase 8:** all of Europe
+8. **Phase 9:** Asia
+9. **Phase 10:** the rest of the world
 
 The Soviet side of the Winter War won't be playable. Multiplayer waits until Andrew brings it up again.
