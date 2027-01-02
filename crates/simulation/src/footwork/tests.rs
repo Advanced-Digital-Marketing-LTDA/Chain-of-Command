@@ -13,8 +13,8 @@ fn ground() -> &'static Terrain {
 }
 
 /// Whether something that stops bullets is right before someone here, on the side where the enemy is.
-fn something_covers(place: Point, stance: Stance, enemy: f32) -> bool {
-    let all: Vec<Obstacle> = what_stands_near(ground(), place, 10.0).collect();
+fn something_covers(holes: &Holes, place: Point, stance: Stance, enemy: f32) -> bool {
+    let all: Vec<Obstacle> = holes.what_is_left_near(ground(), place, 10.0).collect();
     let is_there = |at: Point| {
         all.iter().any(|it| match it {
             Obstacle::Tree(tree) => {
@@ -323,7 +323,7 @@ fn men_hide_in_the_nearest_hole_or_behind_a_trunk() {
         let (place, stance) =
             cover_near(ground(), woods, enemy, 5.0, &Holes::default(), 0.5).expect("trees");
         assert!(place.distance(woods) <= 5.0);
-        assert!(something_covers(place, stance, enemy));
+        assert!(something_covers(&Holes::default(), place, stance, enemy));
     }
     // Next to a house he is at one of its corners.
     let house = ground().houses(Place::default(), 7_000)[0];
@@ -528,22 +528,26 @@ proptest! {
         if let Some((place, _)) = took {
             prop_assert!(place.distance(at) <= within);
         }
-        if let Some((place, stance)) = took && took != finds(&[], within, who) {
-            prop_assert_eq!(stance, Stance::Lies);
+        let away = |hole: &Hole| hole.lies_in(enemy, who).distance(at);
+        let closest = holes.iter().min_by(|a, b| away(a).total_cmp(&away(b)));
+        if let Some(his) = closest.filter(|hole| away(hole) < within - ROUNDING) {
             // In the hole where he has the shortest way.
-            let away = |hole: &Hole| hole.lies_in(enemy, who).distance(at);
-            let his = holes.iter().min_by(|a, b| away(a).total_cmp(&away(b))).expect("there is one");
+            let (place, stance) = took.expect("there is a hole");
+            prop_assert_eq!(stance, Stance::Lies);
             prop_assert!(place.distance(his.lies_in(enemy, who)) < ROUNDING);
             let next = finds(&[*his], within + 5.0, (who + 0.5) % 1.0);
             let (next, _) = next.expect("there is room for another");
             prop_assert!(next.distance(place) > ROUNDING);
             return Ok(());
         }
-        prop_assert!(holes.iter().all(|hole| hole.lies_in(enemy, who).distance(at) > within - ROUNDING));
+        prop_assume!(closest.is_none_or(|hole| away(hole) > within + ROUNDING));
+        // Trees that the shells have broken cover nobody any more, and what lies there now does.
+        let all: Holes = holes.iter().copied().collect();
+        let left = |metres| all.what_is_left_near(ground(), at, metres);
         let behind_a_trunk = |tree: Tree| beside(tree.at(), enemy, -BEHIND_A_TRUNK, 0.0);
-        let trees = what_stands_near(ground(), at, 20.0).filter_map(Obstacle::tree);
+        let trees = left(20.0).filter_map(Obstacle::tree);
         let trees = trees.filter(|tree| tree.height >= 5.0).map(|tree| behind_a_trunk(tree).distance(at));
-        let round = what_stands_near(ground(), at, 20.0).filter_map(Obstacle::lying);
+        let round = left(20.0).filter_map(Obstacle::lying);
         let round = round.filter(|it| !matches!(it.kind, LyingKind::Trunk(..)));
         let round = round.map(|it| {
             let reach = it.nearest_to(it.at).1;
@@ -552,7 +556,7 @@ proptest! {
         let nearest = trees.chain(round).fold(f32::MAX, f32::min);
         match took {
             Some((place, stance)) => {
-                prop_assert!(something_covers(place, stance, enemy));
+                prop_assert!(something_covers(&all, place, stance, enemy));
                 // A fallen trunk may be closer.
                 prop_assert!(place.distance(at) <= nearest + ROUNDING);
             }
