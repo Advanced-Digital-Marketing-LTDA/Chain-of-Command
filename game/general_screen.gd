@@ -327,7 +327,7 @@ func _build_unit(stack: VBoxContainer) -> void:
 	_supplies.add_child(_supply_row)
 	_build_its_commander(stack)
 	_build_the_leads(stack)
-	_for_a_company.append_array([_place, _place_buttons["patrol"], _engineers, _radio, _of_its_commander])
+	_for_a_company.append_array([_place, _place_buttons["patrol"], _engineers, _radio])
 
 
 ## Who the next Order goes to: the level, the regiment, and the number of the unit in it.
@@ -525,18 +525,10 @@ func _name_of_the_chosen() -> String:
 		Level.REGIMENT:
 			return WarText.groups()[_group()]
 		Level.BATTALION:
-			return _battalion(_chosen / WarSession.battalion_size())
+			return WarText.battalion(_chosen / WarSession.battalion_size())
 		Level.PLATOON:
 			return "%s of the %s" % [WarText.PLATOONS[_platoon], WarText.units[_chosen]]
 	return WarText.units[_chosen]
-
-
-## A battalion by its number in the division, such as "2nd Battalion of Infantry Regiment 11".
-func _battalion(number: int) -> String:
-	var its_name := WarText.BATTALIONS[number % WarText.BATTALIONS.size()]
-	if WarText.regiments.size() == 1:
-		return its_name
-	return "%s of %s" % [its_name, WarText.regiments[number / WarText.BATTALIONS.size()]]
 
 
 ## A button that makes the player this, in the chosen platoon.
@@ -717,7 +709,7 @@ func _marks(units: Array[Dictionary]) -> Array[Dictionary]:
 			var size := WarSession.battalion_size()
 			for battalion in WarText.commanded / size:
 				var its := companies.slice(battalion * size, (battalion + 1) * size)
-				marks.append(_together(its, _battalion(battalion), WarText.ROMAN[battalion % WarText.ROMAN.size()]))
+				marks.append(_together(its, WarText.battalion(battalion), WarText.ROMAN[battalion % WarText.ROMAN.size()]))
 				_marked.append(Vector2i(battalion * size, 0))
 		Level.COMPANY:
 			marks = companies
@@ -790,6 +782,7 @@ func _show_unit(units: Array[Dictionary]) -> void:
 	for control in _for_a_company:
 		control.visible = _level == Level.COMPANY
 	_leads.visible = _level == Level.PLATOON
+	_of_its_commander.visible = _level != Level.PLATOON
 	_supplies.visible = _level != Level.PLATOON
 	for priority in _priorities:
 		var has_it := func(company: int) -> bool: return units[company].priority == priority
@@ -808,15 +801,11 @@ func _show_unit(units: Array[Dictionary]) -> void:
 		where = WarText.where(platoons[platoons.size() / 2])
 	_name.text = WarText.units[_chosen]
 	_place.text = where[0].to_upper() + where.substr(1)
-	var records: Array = WarText.SERVICE_RECORDS[_war.unit_temperament(_chosen)]
-	_record.text = "%s %s" % [records[_war.unit_service_record(_chosen, records.size())], WarText.STRENGTHS[_war.unit_strength(_chosen)]]
-	_regard.text = "Standing with you %d, trust in you %d, fear of you %d. Fights of the company: %d." % [unit.standing, unit.trust, unit.fear, unit.fights]
+	var temperament := _war.unit_temperament(_chosen)
+	var record := _war.unit_service_record(_chosen, WarText.SERVICE_RECORDS[temperament].size())
+	_show_its_commander(unit, _war.unit_commander(_chosen), temperament, record, _war.unit_strength(_chosen))
+	_regard.text += " Fights of the company: %d." % unit.fights
 	_strength.text = WarText.strength(unit)
-	_regard.visible = not unit.awaits_a_replacement
-	if unit.awaits_a_replacement:
-		_record.text = "A new commander is on the way. It takes 20 to 35 minutes."
-	for button in _punish:
-		button.disabled = unit.awaits_a_replacement
 	var none_are_free: bool = _war.engineers().free == 0
 	_engineers.disabled = unit.engineers_sent or none_are_free
 	_engineers.text = "Engineers sent" if unit.engineers_sent else ("No engineers free" if none_are_free else "Send engineers")
@@ -824,6 +813,22 @@ func _show_unit(units: Array[Dictionary]) -> void:
 	if _radio.visible:
 		_radio.text = WarText.RADIO_HELP[unit.radio_needs]
 	_orders.text = _latest_orders(_since_dawn(_chosen))
+
+
+func _show_its_commander(officer: Dictionary, its_name: String, temperament: String, record: int, strength: String) -> void:
+	_record.text = "%s. %s %s" % [its_name, WarText.SERVICE_RECORDS[temperament][record], WarText.STRENGTHS[strength]]
+	_regard.text = "Standing with you %d, trust in you %d, fear of you %d." % [officer.standing, officer.trust, officer.fear]
+	_regard.visible = not officer.awaits_a_replacement
+	if officer.awaits_a_replacement:
+		_record.text = "A new commander is on the way. It takes 20 to 35 minutes."
+	for button in _punish:
+		button.disabled = officer.awaits_a_replacement
+
+
+## The number of the officer who leads the chosen regiment, battalion or covering group.
+func _superior() -> int:
+	var above := _war.superiors_of(_chosen)
+	return above[0] if _level == Level.REGIMENT else above[-1]
 
 
 ## The regiment, a battalion or a single platoon.
@@ -835,6 +840,9 @@ func _show_more_or_less(units: Array[Dictionary]) -> void:
 		_strength.text = "It is %s. Its company passes your Order on, and the other platoons stay." % place
 		_orders.text = _latest_orders(_war.unit_orders(_chosen).filter(func(order: Dictionary) -> bool: return order.get("platoon", -1) == _platoon))
 		return
+	var superior := _war.superiors()[_superior()]
+	var record := _war.superior_service_record(_superior(), WarText.SERVICE_RECORDS[superior.temperament].size())
+	_show_its_commander(superior, superior.name, superior.temperament, record, superior.strength)
 	var men := 0
 	var losses := 0
 	var lines: PackedStringArray = []
@@ -912,6 +920,7 @@ func _since_dawn(unit: int) -> Array[Dictionary]:
 
 func _latest_orders(orders: Array[Dictionary]) -> String:
 	var lines: PackedStringArray = []
+	var superiors := _war.superiors()
 	for index in range(orders.size() - 1, maxi(orders.size() - 3, -1), -1):
 		var order := orders[index]
 		var progress := "with the Staff"
@@ -925,6 +934,7 @@ func _latest_orders(orders: Array[Dictionary]) -> String:
 		if "to" in order:
 			task += ", %s" % WarText.where(order.to)
 		lines.append("%s  %s: %s." % [WarText.clock(order.written_at), task, progress])
+		lines.append_array(WarText.passed_on(order.passed_on, superiors))
 	return "\n".join(lines)
 
 
@@ -985,11 +995,17 @@ func _send_engineers() -> void:
 
 
 func _remove_commander() -> void:
-	_war.remove_commander(_chosen)
+	if _level == Level.COMPANY:
+		_war.remove_commander(_chosen)
+	else:
+		_war.remove_superior(_superior())
 
 
 func _execute_commander() -> void:
-	_war.execute_commander(_chosen)
+	if _level == Level.COMPANY:
+		_war.execute_commander(_chosen)
+	else:
+		_war.execute_superior(_superior())
 
 
 ## How far down the map begins.

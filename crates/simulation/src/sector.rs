@@ -34,6 +34,7 @@ use crate::sightings::Contact;
 use crate::skill::{FINNS_ARE_BETTER_BY, an_attack_teaches, grown};
 use crate::sky::Sky;
 use crate::soviets::{Doing, Group};
+use crate::superiors::{self, Superior};
 use crate::supply::{A_SHELL_WEIGHS, Good, Goods, Rations};
 use crate::tactics::{Mastery, SovietDrill};
 use crate::tank::SEES_ALONE_WITHIN;
@@ -167,8 +168,12 @@ pub enum SectorCommand {
     SendRadio(usize, RadioHelp),
     /// The Staff sends this company what it needs before or after the others.
     Prioritise(usize, Priority),
+    /// Of a company.
     RemoveCommander(usize),
     ExecuteCommander(usize),
+    /// Of a regiment, a battalion or the covering group, by the officer's number.
+    RemoveSuperior(usize),
+    ExecuteSuperior(usize),
     /// Asks those above to have another division take over the line until this one has filled up.
     AskForRelief,
     /// Ends the battle at once. The Soviets win it.
@@ -325,6 +330,8 @@ pub struct Sector {
     pub(crate) steps: u64,
     pub(crate) random: SeededRandom,
     pub(crate) units: Vec<Unit>,
+    /// The officers between the general and the companies.
+    pub(crate) superiors: Vec<Superior>,
     /// Who here acts by themselves, as the player wants it, and the number of the division on the front.
     pub(crate) automation: Automation,
     pub(crate) number: usize,
@@ -378,7 +385,7 @@ pub struct Sector {
     /// How many midnights in a row the Finns have held all their major points.
     nights_held: usize,
     /// How well the Branch General knows their trade.
-    general: Mastery,
+    pub(crate) general: Mastery,
     /// How well the Platoon Leaders know theirs.
     leaders: Mastery,
     pub(crate) replacements: Replacements,
@@ -464,6 +471,12 @@ impl Sector {
                 unit
             })
             .collect();
+        let superiors = superiors::at_first(
+            land.companies(),
+            units.len(),
+            relations.regard(),
+            &mut random,
+        );
         let holders = Holders::at_first(land);
         let (forts, flak) = if roll.above.is_empty() {
             (Vec::new(), Vec::new())
@@ -495,6 +508,7 @@ impl Sector {
             repairs_by_hand: false,
             number: 0,
             units,
+            superiors,
             guns: Guns {
                 shells: land.finns.shells_a_day,
                 missions: Vec::new(),
@@ -549,15 +563,18 @@ impl Sector {
         (self.verdict, self.ending) = (None, None);
         self.dead.are_buried();
         let night = self.trace.why(Thing::Day);
+        let superiors = self.superiors_tomorrow();
         for number in 0..self.units.len() {
             let unit = &mut self.units[number];
             let (before, regard) = (unit.regard, unit.regard_tomorrow());
             unit.new_day(self.steps, regard, &mut self.random);
             let mut because = night.clone();
             because.extend(self.trace.is_over(Thing::Losses(number)));
-            self.regard_changes(number, before, &because);
-            self.standing_changes(number, before.standing, &night);
+            let company = Who::Company(number);
+            self.regard_changes(company, before, regard, &because);
+            self.standing_changes(company, before.standing, regard.standing, &night);
         }
+        self.superiors_begin_a_day(superiors, &night);
         let day = self.happens(Who::General, What::DayBegins, night);
         self.trace.is_because(Thing::Day, [day]);
         self.hear_the_commanders();
@@ -750,6 +767,12 @@ impl Sector {
             // Punishing can wait until the day is over.
             SectorCommand::RemoveCommander(unit) => self.punish(unit, Punishment::Removal),
             SectorCommand::ExecuteCommander(unit) => self.punish(unit, Punishment::Execution),
+            SectorCommand::RemoveSuperior(number) => {
+                self.punish_superior(number, Punishment::Removal);
+            }
+            SectorCommand::ExecuteSuperior(number) => {
+                self.punish_superior(number, Punishment::Execution);
+            }
             _ if self.ending.is_some() => {}
             SectorCommand::Order { unit, task } => self.gives(unit, task),
             SectorCommand::OrderBattalion { battalion, task } => {
@@ -818,9 +841,11 @@ impl Sector {
     }
 
     pub(crate) fn gives(&mut self, unit: usize, task: Task) {
-        self.units[unit].give(task, self.steps, self.general);
+        self.sends_down(unit, task);
         let id = self.decides(Who::General, What::Orders(Who::Company(unit), task));
         self.units[unit].dispatches_mut().newest_order_is(id);
+        let number = self.units[unit].dispatches().orders().len() - 1;
+        self.officer_gets_an_order(unit, number, 0);
     }
 
     /// The guns fire once the Staff has passed it on and they are done with what came before. They don't if the
@@ -854,17 +879,7 @@ impl Sector {
         }
         let guilty = self.units[unit].is_guilty();
         let company = Who::Company(unit);
-        let id = self.decides(Who::General, What::Punishes(company, punishment));
-        self.trace.is_because(Thing::Replacement(company), [id]);
-        let before = self.regards();
-        for company in &mut self.units {
-            company.regard.hears_of_a_punishment(punishment, guilty);
-        }
-        self.regards_change(&before, &[id]);
-        let standing = self.relations.standing;
-        self.relations.answers_for(punishment, guilty);
-        self.general_is_judged(standing, self.relations.standing, &[id]);
-        self.hear_the_commanders();
+        let id = self.everyone_hears_of(company, punishment, guilty);
         if self.units[unit].in_charge.refuses {
             // Those who lead it now do what it was told.
             let because = self.trace.why(Thing::Order(company)).into_iter();
@@ -875,6 +890,29 @@ impl Sector {
             self.company_moves(unit, id);
         }
         self.units[unit].punish_commander(self.steps);
+    }
+
+    /// The general has someone punished. Every officer under them hears of it, and so do those above.
+    pub(crate) fn everyone_hears_of(
+        &mut self,
+        who: Who,
+        punishment: Punishment,
+        guilty: bool,
+    ) -> EventId {
+        let id = self.decides(Who::General, What::Punishes(who, punishment));
+        self.trace.is_because(Thing::Replacement(who), [id]);
+        let before = self.regards();
+        let companies = self.units.iter_mut().map(|it| &mut it.regard);
+        let superiors = self.superiors.iter_mut().map(|it| &mut it.regard);
+        for regard in companies.chain(superiors) {
+            regard.hears_of_a_punishment(punishment, guilty);
+        }
+        self.regards_change(&before, &[id]);
+        let standing = self.relations.standing;
+        self.relations.answers_for(punishment, guilty);
+        self.general_is_judged(standing, self.relations.standing, &[id]);
+        self.hear_the_commanders();
+        id
     }
 
     /// Moves the War on by one step. Returns whatever now needs the player.
@@ -888,6 +926,7 @@ impl Sector {
         if now < self.quiet_until {
             return Vec::new();
         }
+        self.superiors_go_on();
         for unit in 0..self.units.len() {
             let before = self.before_it_reaches(unit);
             let lines = Lines {
@@ -939,6 +978,7 @@ impl Sector {
             let back: Vec<_> = back.collect();
             self.everyone_rests(&back);
         }
+        self.officers_pass_reports_on();
         self.reports_have_arrived();
         let arriving = self
             .units
@@ -1172,7 +1212,9 @@ impl Sector {
         let events = self.units.iter().map(|unit| unit.next_event(self.steps));
         let tanks = self.tank_companies.iter();
         let tanks = tanks.map(|it| it.dispatches().next_event(self.steps));
-        events.chain(tanks).fold(next_piece, u64::min)
+        let superiors = self.next_superior_arrives();
+        let events = events.chain(tanks).chain(superiors);
+        events.fold(next_piece, u64::min)
     }
 
     /// Whether a Report that arrives now has to interrupt the Branch General. A company that will do

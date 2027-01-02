@@ -234,6 +234,16 @@ const STRENGTHS: Dictionary[String, String] = {
 	"judgement": "Good at knowing when to hold and when to go.",
 	"reporting": "Good at counting and writing it down.",
 }
+## What an officer between the general and a company has done to an Order or a Report that they passed on.
+const CHANGES: Dictionary[String, String] = {
+	"": "passed it on",
+	"stops_short": "lets the attack end before the place",
+	"later": "held it back before passing it on",
+	"more_losses": "wrote of more losses",
+	"fewer_losses": "wrote of fewer losses",
+	"more_enemies": "wrote of more enemies",
+	"hides_trouble": "left out the trouble",
+}
 ## Lines from a Platoon Leader's service record. They hint at a Temperament without naming it.
 const SERVICE_RECORDS: Dictionary[String, Array] = {
 	"cautious": [
@@ -314,6 +324,33 @@ static func companies_in_a_regiment() -> int:
 ## The regiment of a company, or the number after the last regiment for the group that covers the main line.
 static func group_of(unit: int) -> int:
 	return mini(unit / companies_in_a_regiment(), regiments.size())
+
+
+## A battalion by its number in the division, such as "2nd Battalion of Infantry Regiment 11".
+static func battalion(number: int) -> String:
+	var its_name := BATTALIONS[number % BATTALIONS.size()]
+	if regiments.size() == 1:
+		return its_name
+	return "%s of %s" % [its_name, regiments[number / BATTALIONS.size()]]
+
+
+## What an officer between the general and the companies leads.
+static func led_by(superior: Dictionary) -> String:
+	match superior.leads:
+		"regiment":
+			return regiments[superior.number]
+		"battalion":
+			return battalion(superior.number)
+	return covering_group
+
+
+## What each officer on its way has done to an Order or a Report, one line for each.
+static func passed_on(officers: Array[Dictionary], superiors: Array[Dictionary]) -> PackedStringArray:
+	var lines: PackedStringArray = []
+	for officer in officers:
+		var what := CHANGES[officer.change]
+		lines.append("%s  %s (%s) %s." % [clock(officer.at), officer.name, led_by(superiors[officer.by]), what])
+	return lines
 
 
 ## The regiments, and the group that covers the main line.

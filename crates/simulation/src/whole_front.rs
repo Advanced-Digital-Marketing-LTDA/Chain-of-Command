@@ -27,8 +27,8 @@ use crate::supply::Books;
 use crate::war::steps_in;
 use crate::{
     AirOrder, AirOutlook, AirPlan, AirReport, AirRequest, Aircraft, Airfield, ArmyCommand,
-    Automation, EnemyUnit, Fleet, General, Land, Place, PlannedMission, Repair, Roll, Sector, SeededRandom,
-    Side, StrategicPoint, Victory,
+    Automation, EnemyUnit, Fleet, General, Land, Place, PlannedMission, Repair, Roll, Sector,
+    SeededRandom, Side, StrategicPoint, Victory,
 };
 
 /// How often neighbours learn where the others are, and Soviets can go over from one to the other.

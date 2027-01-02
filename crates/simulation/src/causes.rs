@@ -149,6 +149,10 @@ impl Sector {
             }
             self.company_fares(unit, &[id]);
         }
+        for number in 0..self.superiors.len() {
+            let regard = Thing::Regard(Who::Superior(number));
+            self.trace.is_because(regard, [id]);
+        }
         self.soviets_have_a_plan(&[]);
     }
 
@@ -273,7 +277,8 @@ impl Sector {
             // Nobody answers for what the one before them did.
             self.trace.is_over(Thing::Deeds(company));
             self.trace.is_because(Thing::Standing(company), [id]);
-            self.regard_changes(unit, before.regard, &[id]);
+            let now = self.units[unit].regard;
+            self.regard_changes(company, before.regard, now, &[id]);
         }
         let engineers = self.units[unit].dispatches().engineers();
         if engineers.is_some_and(|sent| sent.arrives_at == now) {
@@ -438,39 +443,47 @@ impl Sector {
         }
     }
 
-    /// What a company's superior thinks of its commander after this day.
-    pub(crate) fn standing_changes(&mut self, unit: usize, before: i32, day: &[EventId]) {
-        let company = Who::Company(unit);
-        let deeds = self.trace.is_over(Thing::Deeds(company));
-        let now = self.units[unit].regard.standing;
+    /// What the general thinks of this officer after this day.
+    pub(crate) fn standing_changes(&mut self, who: Who, before: i32, now: i32, day: &[EventId]) {
+        let deeds = self.trace.is_over(Thing::Deeds(who));
         if before != now {
             let because = day.iter().copied().chain(deeds);
-            let id = self.happens(company, What::Stands(before, now), because);
-            self.trace.is_because(Thing::Standing(company), [id]);
+            let id = self.happens(who, What::Stands(before, now), because);
+            self.trace.is_because(Thing::Standing(who), [id]);
         }
     }
 
-    /// What this company's commander thinks has changed because of this.
-    pub(crate) fn regard_changes(&mut self, unit: usize, before: Regard, because: &[EventId]) {
-        let company = Who::Company(unit);
-        let now = self.units[unit].regard;
+    /// What this officer thinks has changed because of this.
+    pub(crate) fn regard_changes(
+        &mut self,
+        who: Who,
+        before: Regard,
+        now: Regard,
+        because: &[EventId],
+    ) {
         let changes = [
             (before.trust != now.trust).then_some(What::Trusts(before.trust, now.trust)),
             (before.fear != now.fear).then_some(What::Fears(before.fear, now.fear)),
         ];
         for what in changes.into_iter().flatten() {
-            let id = self.happens(company, what, because.iter().copied());
-            self.trace.is_also_because(Thing::Regard(company), id);
+            let id = self.happens(who, what, because.iter().copied());
+            self.trace.is_also_because(Thing::Regard(who), id);
         }
     }
 
-    pub(crate) fn regards(&self) -> Vec<Regard> {
-        self.units.iter().map(|unit| unit.regard).collect()
+    /// What every officer under the general thinks.
+    pub(crate) fn regards(&self) -> Vec<(Who, Regard)> {
+        let units = self.units.iter().enumerate();
+        let companies = units.map(|(number, it)| (Who::Company(number), it.regard));
+        let superiors = self.superiors.iter().enumerate();
+        let superiors = superiors.map(|(number, it)| (Who::Superior(number), it.regard));
+        companies.chain(superiors).collect()
     }
 
-    pub(crate) fn regards_change(&mut self, before: &[Regard], because: &[EventId]) {
-        for (unit, before) in before.iter().enumerate() {
-            self.regard_changes(unit, *before, because);
+    pub(crate) fn regards_change(&mut self, before: &[(Who, Regard)], because: &[EventId]) {
+        let now = self.regards();
+        for ((who, before), (_, now)) in before.iter().zip(now) {
+            self.regard_changes(*who, *before, now, because);
         }
     }
 
@@ -1465,7 +1478,7 @@ mod tests {
         sector.units[2].regard.fear += 6;
         let known = sector.trace.len();
         sector.regards_change(&before, &[why]);
-        let (trust, fear) = (before[1].trust, before[2].fear);
+        let (trust, fear) = (before[1].1.trust, before[2].1.fear);
         assert_eq!(
             since(&sector, known),
             [
@@ -1649,7 +1662,8 @@ mod tests {
                 }
                 let is = sector.units[1].regard.standing;
                 let known = sector.trace.len();
-                sector.standing_changes(1, was, &[day]);
+                let now = sector.units[1].regard.standing;
+                sector.standing_changes(Who::Company(1), was, now, &[day]);
                 if was == is {
                     prop_assert_eq!(sector.trace.len(), known);
                 } else {

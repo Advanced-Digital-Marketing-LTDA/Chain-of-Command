@@ -30,6 +30,8 @@ pub enum Level {
     /// The generals above the division.
     Above,
     General,
+    /// The commanders of regiments and battalions.
+    Superior,
     Company,
     Platoon,
     Squad,
@@ -57,6 +59,7 @@ impl Level {
         match who {
             Who::Above(_) => Self::Above,
             Who::General => Self::General,
+            Who::Superior(_) => Self::Superior,
             Who::Company(_) => Self::Company,
             Who::Platoon(..) => Self::Platoon,
             Who::Squad(..) => Self::Squad,
@@ -70,6 +73,7 @@ impl Level {
         match self {
             Self::Above => "General above the division",
             Self::General => "Branch General",
+            Self::Superior => "Regiment or battalion commander",
             Self::Company => "Company",
             Self::Platoon => "Platoon",
             Self::Squad => "Squad",

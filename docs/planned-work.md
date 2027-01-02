@@ -41,9 +41,16 @@ In the steps of [The full Winter War](winter-war-plan.md). Steps 2 to 5 are fini
 
 ## Phase 3: the commanders in between
 
+**Built, and waiting for Andrew to play them**
+
 | What | Task |
 | --- | --- |
 | [Commanders of regiments, battalions and companies](command-levels.md#the-commanders-in-between) as people of their own, in place of the unseen Staff | COC-27 |
+
+**To be built**
+
+| What | Task |
+| --- | --- |
 | [What helps and hurts a unit:](effects.md) a box at the mouse tells what a place does to attack, defense and speed, and a tab tells it for the chosen unit, from corps to squad | COC-118 |
 | [Kinds of Air Mission:](air-and-reconnaissance.md#kinds-of-air-mission) close air support, interdiction, attacks on airfields, interception and combat air patrol, [planned for a date and time](air-and-reconnaissance.md#when-to-fly), also at night, [waiting for good weather](air-and-reconnaissance.md#when-the-weather-is-bad), with [as many aircraft as the player chooses](air-and-reconnaissance.md#how-many-aircraft) and [an escort](air-and-reconnaissance.md#escorts). Built, except for strategic bombing. | COC-119 |
 | [No Supply past enemy lines:](cut-off-supply.md#no-supply-past-enemy-lines) the second the enemy takes a strategic point between units and their supply point, they are cut off | COC-121 |

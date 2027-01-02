@@ -156,7 +156,7 @@ mod tests {
     fn ordered_to(sector: &Sector, unit: usize) -> Point {
         let order = sector.units[unit].dispatches().orders().last();
         let order = order.expect("it was written");
-        order.task.place().expect("it names one").into()
+        order.asked.place().expect("it names one").into()
     }
 
     proptest! {

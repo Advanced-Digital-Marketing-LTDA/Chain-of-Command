@@ -262,7 +262,7 @@ mod tests {
             sector.army.groups.clear();
             sector.command(SectorCommand::Order { unit, task });
             let ordered = sector.units[unit].dispatches().orders().last().copied().expect("it was written");
-            prop_assert_eq!(ordered.task, task);
+            prop_assert_eq!(ordered.asked, task);
             // It goes on as before until the Order is there.
             prop_assert!(sector.units[unit].is_covering());
             let others = who_covers(&sector);
