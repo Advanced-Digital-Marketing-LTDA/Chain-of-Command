@@ -57,7 +57,7 @@ pub enum Status {
 impl Level {
     pub fn of(who: Who) -> Self {
         match who {
-            Who::Above(_) => Self::Above,
+            Who::Above(_) | Who::SupremeCommander => Self::Above,
             Who::General => Self::General,
             Who::Superior(_) => Self::Superior,
             Who::Company(_) => Self::Company,

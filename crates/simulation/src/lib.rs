@@ -95,6 +95,7 @@ mod squad_drill;
 mod superiors;
 mod supply;
 mod suppression;
+mod supreme;
 mod tactics;
 mod taking;
 mod tank;
@@ -115,7 +116,8 @@ pub use aim::{Hold, Look};
 pub use air::{
     AirAnswer, AirCover, AirMission, AirOrder, AirOutlook, AirPlan, AirReport, AirRequest,
     Aircraft, AircraftType, CrewsTell, Deeds, Delivery, Fleet, Flight, FlyingWeather,
-    GUARDS_WITHIN, GunsAt, InBadWeather, Mix, PlannedMission, Refusal, Station, Target, Toll,
+    GUARDS_WITHIN, GunsAt, InBadWeather, Mix, OnTheWay, PlannedMission, Refusal, Station, Target,
+    Toll,
 };
 pub use airfields::Airfield;
 pub use armour::TankCompany;
@@ -135,6 +137,7 @@ pub use corps::{
     ArmyAnswer, CorpsCommand, CorpsOrder, Desk, DivisionReport, FromAbove, Response, Subordinate,
     Told, Word,
 };
+pub use day::DAY;
 pub use directives::{Directive, Goal, Judged, Reason};
 pub use dispatches::{
     Answer, Claim, Detachment, Dispatches, Mistake, News, Order, Report, Sighting, Task,
@@ -181,6 +184,9 @@ pub use squad::{SquadOrder, SquadPost, SquadReport, SquadTask};
 pub use squad_drill::{Judgement, SquadDrill};
 pub use superiors::{Change, Leads, OfficerName, PassedOn, Superior};
 pub use supply::{Books, Good, Goods, Priority, Tally};
+pub use supreme::{
+    Aim, Charged, Frontier, Objective, Sent, Share, Shares, SupremeCommand, SupremeDesk,
+};
 pub use taking::Found;
 pub use tank::{CantHunt, Model, Tank, TankState};
 pub use tank_gun::TankGun;

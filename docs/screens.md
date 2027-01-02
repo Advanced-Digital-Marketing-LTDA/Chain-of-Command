@@ -4,7 +4,7 @@ Andrew's decision of 1 January 2027: every command level gets a new screen, beca
 
 ## One layout for every Post
 
-- **Top bar:** the time and weather, pause and speeds, how the front stands, all six Posts, each leader's with the military sign of what they lead, and the Menu. The Menu holds Save, Load, Causes, Automation, sound, and colors for color blindness. The frame rate is always next to the clock.
+- **Top bar:** the time and weather, pause and speeds, how the front stands, all seven Posts, each leader's with the military sign of what they lead, and the Menu. The Menu holds Save, Load, Causes, Automation, sound, and colors for color blindness. The frame rate is always next to the clock.
 - **Top left:** who the player is, their Order, and what others think of them.
 - **Middle:** the map or the battlefield. It gets all the room that is left.
 - **Right:** details.
@@ -14,6 +14,7 @@ Gold marks whoever the next Order goes to, and nothing else on the map or the bu
 
 ## By Post
 
+- **Supreme Commander:** the same tabs as the generals below. Orders holds the objectives, who goes after the next one, and its days. Air also sends aircraft to another corps, and Overview has every general, who can be removed there. Below the map is the share of new men and Supply that each part of the border gets.
 - **Army, Corps and Division General:** the right side has tabs. Orders is about the chosen unit, Reports counts what has come in since the player last looked, Air has the aircraft, and Overview holds the weather, the supplies and who commands. N goes through them.
 - **Division General:** Orders shows the commander of the chosen regiment, battalion or company, and under each Order who has passed it on and what they changed.
 - **Corps General:** the Air tab also holds the requests for aircraft, when it is good to fly, and what is planned. A click on the map for an Air Mission opens its plan there: how many go, when, and what they do in bad weather. The tab counts requests and reports that have come in since the player last looked.

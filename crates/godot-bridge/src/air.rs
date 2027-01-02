@@ -710,7 +710,7 @@ impl WarSession {
         reports.map(describe).collect()
     }
 
-    fn describe_fleets(&self, corps: &str) -> Array<VarDictionary> {
+    pub(crate) fn describe_fleets(&self, corps: &str) -> Array<VarDictionary> {
         let Some(others) = self.session.front().other_sectors() else {
             return Array::new();
         };

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::corps::{
     Career, Desk, FINDS_OUT_AFTER, HAS_TIME_FOR_IT, KEEPS, Kind, LOOKS_EVERY, PUTS_OFF_FOR, Truth,
     WRITES_EVERY, breached, everyone, is_put_under, miscounts, objects, responds,
-    someone_else_leads, turned_out, wants, who_counts, writes,
+    someone_else_leads, turned_out, wants_of_them, who_counts, writes,
 };
 use crate::dispatches::STAFF_TAKES;
 use crate::high_command::{HighCommand, PlayersArmy};
@@ -74,6 +74,8 @@ pub struct CorpsReport {
     pub taken: Vec<Place>,
     pub written_at: u64,
     pub arrives_at: u64,
+    /// The objective of the Supreme Commander that it is about, by its number.
+    pub objective: Option<u32>,
     has_arrived: bool,
 }
 
@@ -159,9 +161,15 @@ pub struct ArmyDesk {
 
 /// The name of the corps that the division is under, if this army has it.
 fn corps_in<'a>(roll: &'a Roll, army: &str) -> Option<&'a str> {
-    let is_its = roll.army().is_some_and(|it| it.leads == army);
-    let corps = roll.corps().filter(|_| is_its)?;
+    let corps = roll.corps().filter(|_| is_in(roll, army))?;
     Some(&corps.leads)
+}
+
+/// Whether the division is in this army. Every one is in the armed forces.
+fn is_in(roll: &Roll, army: &str) -> bool {
+    let is_everyone = army == Roll::supreme_commander().leads;
+    roll.army()
+        .is_some_and(|it| is_everyone || it.leads == army)
 }
 
 impl ArmyDesk {
@@ -182,6 +190,19 @@ impl ArmyDesk {
         }
     }
 
+    /// The desk of the Supreme Commander, who knows the same Corps Generals as the General of the Army.
+    pub(crate) fn of_the_supreme_commander(&self, seed: u64) -> Self {
+        Self {
+            army: Some(Roll::supreme_commander().leads.clone()),
+            random: SeededRandom::new(seed),
+            ..Self::new(self.seed)
+        }
+    }
+
+    fn is_of_the_supreme_commander(&self) -> bool {
+        self.army.as_ref() == Some(&Roll::supreme_commander().leads)
+    }
+
     /// The army that the player commands, if any.
     pub fn army(&self) -> Option<&str> {
         self.army.as_deref()
@@ -189,12 +210,12 @@ impl ArmyDesk {
 
     /// Whether this division is in the player's army, under a corps or not.
     pub fn commands(&self, roll: &Roll) -> bool {
-        self.army.is_some() && self.army.as_ref() == roll.army().map(|it| &it.leads)
+        self.army().is_some_and(|army| is_in(roll, army))
     }
 
     /// Whether this division is the player's reserve, and under no corps.
     fn keeps(&self, roll: &Roll) -> bool {
-        self.commands(roll) && roll.corps().is_none()
+        self.commands(roll) && roll.corps().is_none() && !self.is_of_the_supreme_commander()
     }
 
     /// Every corps of the army, by its name.
@@ -352,10 +373,15 @@ impl ArmyDesk {
             (it.told, it.last, it.last_heard) = (None, None, None);
         }
         high_command.players_army = self.army.clone().map(PlayersArmy::new);
+        self.hears_from_everyone(sectors, desk);
+    }
+
+    /// Every corps says how it is doing.
+    pub(crate) fn hears_from_everyone(&mut self, sectors: &mut [&mut Sector], desk: &Desk) {
         self.knows_its_generals(sectors);
         let now = sectors.first().map_or(0, |it| it.steps());
         for corps in self.every_corps(sectors) {
-            self.gets_a_report(&corps, sectors, desk, None, now);
+            self.gets_a_report(&corps, sectors, desk, (None, None), now);
             let report = self.reports.last_mut().expect("it has just been written");
             (report.arrives_at, report.has_arrived) = (now, true);
             let heard = Some(report.word);
@@ -363,18 +389,18 @@ impl ArmyDesk {
         }
     }
 
-    fn every_corps(&self, sectors: &[&mut Sector]) -> Vec<String> {
+    pub(crate) fn every_corps(&self, sectors: &[&mut Sector]) -> Vec<String> {
         let all = self.corps(sectors.iter().map(|it| &it.roll));
         all.into_iter().map(str::to_owned).collect()
     }
 
-    fn divisions_of(&self, corps: &str, sectors: &[&mut Sector]) -> Vec<usize> {
+    pub(crate) fn divisions_of(&self, corps: &str, sectors: &[&mut Sector]) -> Vec<usize> {
         let army = self.army().unwrap_or_default();
         let is_its = |it: &usize| corps_in(&sectors[*it].roll, army) == Some(corps);
         (0..sectors.len()).filter(is_its).collect()
     }
 
-    fn known(&mut self, corps: &str) -> &mut CorpsGeneral {
+    pub(crate) fn known(&mut self, corps: &str) -> &mut CorpsGeneral {
         let general = self.generals.get_mut(corps);
         general.expect("every corps has a general")
     }
@@ -382,7 +408,9 @@ impl ArmyDesk {
     /// Whoever leads each corps now, and which divisions only the player gives Orders. Returns every corps with
     /// someone new.
     fn knows_its_generals(&mut self, sectors: &mut [&mut Sector]) -> Vec<String> {
-        for sector in sectors.iter_mut().filter(|it| self.commands(&it.roll)) {
+        let is_supreme = self.is_of_the_supreme_commander();
+        let its = sectors.iter_mut();
+        for sector in its.filter(|it| self.commands(&it.roll) && !is_supreme) {
             sector.is_under_the_player =
                 self.keeps(&sector.roll) && !sector.is_automatic_from_above();
         }
@@ -419,9 +447,7 @@ impl ArmyDesk {
         if self.army.is_none() {
             return;
         }
-        for corps in self.knows_its_generals(sectors) {
-            self.gets_a_report(&corps, sectors, desk, Some(Word::TakesOver), now);
-        }
+        self.generals_take_over(sectors, desk, now);
         for corps in std::mem::take(&mut self.removals) {
             self.is_removed(&corps, sectors, desk, now);
         }
@@ -462,8 +488,28 @@ impl ArmyDesk {
         self.reports_arrive(now);
     }
 
+    /// Whoever leads a corps since the Sectors last met writes. Returns every corps with someone new.
+    pub(crate) fn generals_take_over(
+        &mut self,
+        sectors: &mut [&mut Sector],
+        desk: &Desk,
+        now: u64,
+    ) -> Vec<String> {
+        let new = self.knows_its_generals(sectors);
+        for corps in &new {
+            self.gets_a_report(corps, sectors, desk, (Some(Word::TakesOver), None), now);
+        }
+        new
+    }
+
     /// Someone else gets the corps, and every other Corps General hears of it.
-    fn is_removed(&mut self, corps: &str, sectors: &mut [&mut Sector], desk: &Desk, now: u64) {
+    pub(crate) fn is_removed(
+        &mut self,
+        corps: &str,
+        sectors: &mut [&mut Sector],
+        desk: &Desk,
+        now: u64,
+    ) {
         if self.divisions_of(corps, sectors).is_empty() {
             return;
         }
@@ -474,7 +520,16 @@ impl ArmyDesk {
                 .hears_of_a_punishment(Punishment::Removal, is_guilty);
         }
         self.knows_its_generals(sectors);
-        self.gets_a_report(corps, sectors, desk, Some(Word::TakesOver), now);
+        self.gets_a_report(corps, sectors, desk, (Some(Word::TakesOver), None), now);
+    }
+
+    /// How long the Staffs between here and this corps take over an Order or a Report.
+    pub(crate) fn takes_to(&mut self, corps: &str, sectors: &[&mut Sector]) -> u64 {
+        let roll = &sectors[self.divisions_of(corps, sectors)[0]].roll;
+        let army = roll.army_general();
+        let army = army.filter(|_| self.is_of_the_supreme_commander());
+        let takes = self.takes(roll.above[0].skill);
+        takes + army.map_or(0, |it| self.takes(it.skill))
     }
 
     fn takes(&mut self, skill: Mastery) -> u64 {
@@ -494,14 +549,13 @@ impl ArmyDesk {
             return;
         };
         if told.arrives_at.is_none() {
-            let first = self.divisions_of(corps, sectors)[0];
-            told.arrives_at = Some(now + self.takes(sectors[first].roll.above[0].skill));
+            told.arrives_at = Some(now + self.takes_to(corps, sectors));
             self.known(corps).told = Some(told);
         }
         let goal = told.order.goal();
         match (told.response, told.begins_at) {
             (None, _) if told.arrives_at <= Some(now) => {
-                let response = self.is_answered(corps, told.order, sectors);
+                let response = self.is_answered(corps, told.order, 0.0, sectors);
                 told.response = Some(response);
                 let word = match response {
                     Response::Obeys => {
@@ -513,8 +567,7 @@ impl ArmyDesk {
                         Word::PutsOff
                     }
                     Response::Refuses => {
-                        let it = self.known(corps);
-                        (it.disobeyed, it.has_offended) = (true, true);
+                        self.has_disobeyed(corps);
                         Word::Refuses
                     }
                     Response::Pretends => {
@@ -523,7 +576,7 @@ impl ArmyDesk {
                     }
                 };
                 self.known(corps).told = Some(told);
-                self.gets_a_report(corps, sectors, desk, Some(word), now);
+                self.gets_a_report(corps, sectors, desk, (Some(word), None), now);
             }
             (Some(Response::PutsOff), Some(begins_at)) if begins_at <= now => {
                 high_command.takes_up(corps, goal, sectors);
@@ -534,9 +587,20 @@ impl ArmyDesk {
         }
     }
 
+    pub(crate) fn has_disobeyed(&mut self, corps: &str) {
+        let it = self.known(corps);
+        (it.disobeyed, it.has_offended) = (true, true);
+    }
+
     /// What the general says to an Order. They count the enemies in front of their own corps, or for a place,
-    /// those of the division that has it.
-    fn is_answered(&mut self, corps: &str, order: ArmyOrder, sectors: &[&mut Sector]) -> Response {
+    /// those of the division that has it. A date that is close gives them so much `more` against it.
+    pub(crate) fn is_answered(
+        &mut self,
+        corps: &str,
+        order: ArmyOrder,
+        more: f32,
+        sectors: &[&mut Sector],
+    ) -> Response {
         let divisions = who_counts(&self.divisions_of(corps, sectors), sectors);
         let skill = sectors[divisions[0]].roll.above[0].skill;
         let furthest_back = divisions.iter().map(|it| sectors[*it].land.line()).max();
@@ -559,7 +623,7 @@ impl ArmyDesk {
         let pressure = enemies as f32 / men.max(1) as f32 * miscounts(skill, &mut self.random);
         let it = self.known(corps);
         let (who, regard) = (it.temperament, it.regard);
-        let objection = objects(who, 2.0 - skill.misjudges(), kind, pressure);
+        let objection = objects(who, 2.0 - skill.misjudges(), kind, pressure) + more;
         responds(objection, &regard, [(); 3].map(|()| self.random.unit()))
     }
 
@@ -568,10 +632,17 @@ impl ArmyDesk {
         self.known(corps).found_out_at.get_or_insert(at);
     }
 
-    fn is_found_out(&mut self, corps: &str, sectors: &mut [&mut Sector], desk: &Desk, now: u64) {
+    /// Returns whether the Staff has just found out about a lie.
+    pub(crate) fn is_found_out(
+        &mut self,
+        corps: &str,
+        sectors: &mut [&mut Sector],
+        desk: &Desk,
+        now: u64,
+    ) -> bool {
         let it = self.known(corps);
         if it.found_out_at.is_none_or(|at| at > now) {
-            return;
+            return false;
         }
         it.found_out_at = None;
         it.lies += 1;
@@ -582,7 +653,8 @@ impl ArmyDesk {
             told.response = Some(Response::Refuses);
             it.disobeyed = true;
         }
-        self.gets_a_report(corps, sectors, desk, Some(Word::HasLied), now);
+        self.gets_a_report(corps, sectors, desk, (Some(Word::HasLied), None), now);
+        true
     }
 
     /// How the corps is, as its Division Generals write it to their Corps General.
@@ -617,33 +689,38 @@ impl ArmyDesk {
         all
     }
 
-    fn writes_if_due(&mut self, corps: &str, sectors: &mut [&mut Sector], desk: &Desk, now: u64) {
+    pub(crate) fn writes_if_due(
+        &mut self,
+        corps: &str,
+        sectors: &mut [&mut Sector],
+        desk: &Desk,
+        now: u64,
+    ) {
         if now.is_multiple_of(WRITES_EVERY) {
-            self.gets_a_report(corps, sectors, desk, None, now);
+            self.gets_a_report(corps, sectors, desk, (None, None), now);
         } else if now.is_multiple_of(LOOKS_EVERY) {
             let divisions = self.divisions_of(corps, sectors);
             let known = self.as_its_divisions_write(&divisions, sectors, desk, |_, _| 1.0);
             let it = self.known(corps);
             let (word, ..) = writes(known, it.temperament, 1.0, false);
             if word.is_trouble() && it.last != Some(word) {
-                self.gets_a_report(corps, sectors, desk, None, now);
+                self.gets_a_report(corps, sectors, desk, (None, None), now);
             }
         }
     }
 
     /// The corps writes, or the Staff of the army writes about it. With no word of its own, a Report says how the
-    /// corps is doing.
-    fn gets_a_report(
+    /// corps is doing. It can be about an objective.
+    pub(crate) fn gets_a_report(
         &mut self,
         corps: &str,
         sectors: &[&mut Sector],
         desk: &Desk,
-        says: Option<Word>,
+        (says, objective): (Option<Word>, Option<u32>),
         now: u64,
     ) {
         let divisions = self.divisions_of(corps, sectors);
-        let skill = sectors[divisions[0]].roll.above[0].skill;
-        let takes = self.takes(skill);
+        let takes = self.takes_to(corps, sectors);
         let is_from_the_staff = says == Some(Word::HasLied);
         let (who, lies) = {
             let it = self.known(corps);
@@ -708,11 +785,12 @@ impl ArmyDesk {
             taken: taken.iter().map(|it| it.place).collect(),
             written_at: now,
             arrives_at: now + takes,
+            objective,
             has_arrived: false,
         });
     }
 
-    fn reports_arrive(&mut self, now: u64) {
+    pub(crate) fn reports_arrive(&mut self, now: u64) {
         let due = self.reports.iter_mut();
         for it in due.filter(|it| !it.has_arrived && it.arrives_at <= now) {
             it.has_arrived = true;
@@ -724,17 +802,22 @@ impl ArmyDesk {
             *heard = Some(it.word);
         }
         let mut kept = BTreeMap::new();
+        let mut answered = BTreeSet::new();
         self.reports.reverse();
         self.reports.retain(|it| {
             let count = kept.entry(it.corps.clone()).or_insert(0);
             *count += usize::from(it.has_arrived);
-            !it.has_arrived || *count <= KEEPS
+            // The last answer about each objective stays.
+            let is_the_answer = it.has_arrived
+                && it.objective.is_some()
+                && answered.insert((it.corps.clone(), it.objective));
+            !it.has_arrived || *count <= KEEPS || is_the_answer
         });
         self.reports.reverse();
     }
 
     /// What the day has done to how the Corps Generals and the player think of each other.
-    fn day_is_judged(&mut self, sectors: &[&mut Sector]) {
+    pub(crate) fn day_is_judged(&mut self, sectors: &[&mut Sector]) {
         for corps in self.every_corps(sectors) {
             let truths = self.divisions_of(&corps, sectors).into_iter();
             let truths = truths.map(|it| Truth::of(sectors[it]));
@@ -763,7 +846,7 @@ impl ArmyDesk {
             .filter(|it| self.commands(&sectors[*it].roll))
             .collect();
         let counts = who_counts(&all, sectors);
-        let Some((goal, reason)) = wants(counts.iter().map(|it| plans[*it])) else {
+        let Some((goal, reason)) = wants_of_them(&all, &counts, plans) else {
             return;
         };
         let due = self.from_above;
@@ -798,6 +881,20 @@ impl ArmyDesk {
             arrives_at: if is_the_same { now } else { now + takes },
             has_arrived: is_the_same,
         });
+    }
+
+    /// The Corps General is judged by what came of an objective.
+    pub(crate) fn judges(&mut self, corps: &str, standing: i32) {
+        let it = self.known(corps);
+        it.regard = it.regard.is_judged(standing);
+    }
+
+    /// Someone else leads this army, and every Corps General hears of it.
+    pub(crate) fn army_gets_someone_else(&mut self, army: &str, sectors: &mut [&mut Sector]) {
+        someone_else_leads(army, sectors);
+        for it in self.generals.values_mut() {
+            it.regard.hears_of_a_punishment(Punishment::Removal, false);
+        }
     }
 
     fn is_judged(&mut self, standing: i32, sectors: &mut [&mut Sector]) {
@@ -946,8 +1043,14 @@ mod tests {
             all.for_each(|it| it.holders.are_known_from(|_| side));
         }
 
+        /// Somewhere on the ground of the army.
         fn any_place(&self, (sector, point): (Index, Index)) -> Place {
-            point.get(&sector.get(&self.sectors).land.points).place
+            let its = self
+                .sectors
+                .iter()
+                .filter(|it| it.roll.army_general().is_some());
+            let its: Vec<&Sector> = its.collect();
+            point.get(&sector.get(&its).land.points).place
         }
     }
 
@@ -1062,7 +1165,7 @@ mod tests {
                 let known = it.known(&corps);
                 (known.temperament, known.regard) = (who, Regard::new(START, 0));
                 let sectors: Vec<_> = it.sectors.iter_mut().collect();
-                let answers = (0..300).map(|_| it.desk.is_answered(&corps, order, &sectors));
+                let answers = (0..300).map(|_| it.desk.is_answered(&corps, order, 0.0, &sectors));
                 answers.filter(|it| *it == Response::Obeys).count()
             };
             let (steady, stubborn) = (Temperament::Steady, Temperament::Stubborn);

@@ -9,7 +9,7 @@ use std::fs;
 
 use battles::Led::{
     ByAGeneral, ByAPlatoonLeader, ByASquadLeader, ByNobody, BySoldier, InACorps, InAnArmy,
-    OnTheIsthmus,
+    OfEveryone, OnTheIsthmus,
 };
 use proptest::prelude::*;
 use simulation::{Expected, Status, Times, Trace, expected, followed, unexpected};
@@ -70,6 +70,7 @@ proptest! {
             OnTheIsthmus(1),
             InACorps(1),
             InAnArmy(1),
+            OfEveryone(1),
         ];
         let battles: Vec<_> = led.into_iter().zip(seeds).collect();
         nothing_is_unexpected(&battles::play(&battles));

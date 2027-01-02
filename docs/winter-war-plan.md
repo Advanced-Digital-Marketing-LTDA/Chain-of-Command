@@ -200,7 +200,7 @@ Task: COC-89.
 
 ### 12. Supreme Commander
 
-Splits men, Supply and aircraft between the Isthmus, IV Corps and the north, and decides on big retreats. Task: COC-20. Nobody can remove them until the Leader is in the game.
+Splits men, Supply and aircraft between the Isthmus, IV Corps and the north, and decides on big retreats. Task: COC-20. Nobody can remove them until the Leader is in the game. [What they decide](supreme-commander.md) has what is built.
 
 They also mark [objectives](supreme-commander.md#objectives) for all Corps Generals or for chosen ones: attack here, or capture this place by a date, starting on a date.
 

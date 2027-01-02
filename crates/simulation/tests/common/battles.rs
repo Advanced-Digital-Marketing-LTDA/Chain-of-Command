@@ -4,9 +4,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 use simulation::{
-    Alert, Answer, ArmyCommand, ArmyOrder, Claim, Command, CorpsCommand, CorpsOrder, Front,
-    General, Judgement, Land, News, Place, Post, Priority, RadioHelp, Seat, Sector, SectorCommand,
-    Side, Spot, Task, Trace, War, WholeFront,
+    Aim, Aircraft, Alert, Answer, ArmyCommand, ArmyOrder, Claim, Command, CorpsCommand, CorpsOrder,
+    Front, Frontier, General, Judgement, Land, News, Place, Post, Priority, RadioHelp, Seat,
+    Sector, SectorCommand, Sent, Share, Side, Spot, SupremeCommand, SupremeDesk, Task, Trace, War,
+    WholeFront,
 };
 
 const HOUR: u64 = 60 * 60 * War::STEPS_PER_SECOND as u64;
@@ -29,6 +30,9 @@ pub enum Led {
     /// The player as the General of the Army, who gives every corps Orders, moves a division and the main effort,
     /// and removes a general a day.
     InAnArmy(u32),
+    /// The player as the Supreme Commander, who marks objectives, changes every share, sends aircraft elsewhere,
+    /// and removes a general a day.
+    OfEveryone(u32),
 }
 
 /// Plays all of them, as many at once as there are cores. Returns what has happened in each Sector.
@@ -59,6 +63,7 @@ fn plays_one(led: Led, seed: u64) -> Vec<Trace> {
         Led::OnTheIsthmus(days) => on_the_isthmus(seed, days),
         Led::InACorps(days) => in_a_corps(seed, days),
         Led::InAnArmy(days) => in_an_army(seed, days),
+        Led::OfEveryone(days) => of_everyone(seed, days),
     }
 }
 
@@ -321,6 +326,14 @@ fn in_an_army(seed: u64, days: u32) -> Vec<Trace> {
     })
 }
 
+fn of_everyone(seed: u64, days: u32) -> Vec<Trace> {
+    above_the_divisions(seed, days, Post::SupremeCommander, |front, turn| {
+        for command in to_everyone(front, turn) {
+            front.command_as_supreme(command);
+        }
+    })
+}
+
 /// Nobody has to begin a day for a general above the divisions, so their war goes on with every step.
 fn above_the_divisions(
     seed: u64,
@@ -396,6 +409,48 @@ fn to_the_corps(front: &Front, turn: u64) -> Vec<ArmyCommand> {
     commands.push(ArmyCommand::MainEffort(Some(next.clone())));
     if turn.is_multiple_of(8) {
         commands.push(ArmyCommand::Remove(next));
+    }
+    commands
+}
+
+fn to_everyone(front: &Front, turn: u64) -> Vec<SupremeCommand> {
+    let others = front.other_sectors().expect("there are other divisions");
+    let (desk, lands, rolls) = (others.supreme_desk(), others.lands(), others.rolls());
+    let all = desk.staff().corps(rolls.iter());
+    let all: Vec<String> = all.iter().map(ToString::to_string).collect();
+    let pick = |from: u64, of: usize| (turn + from) as usize % of;
+    let land = lands[pick(0, lands.len())];
+    let place = land.points.last().expect("it has some").place;
+    let to = SupremeDesk::can_go_to(place, rolls.iter().zip(lands));
+    let to = to.into_iter().map(str::to_owned).collect();
+    let today = u32::try_from(front.sector().steps() / (24 * HOUR)).expect("the war is short");
+    let aim = match turn % 3 {
+        0 => Aim::Attack(place),
+        1 => Aim::Capture {
+            place,
+            from: today,
+            until: today,
+        },
+        _ => Aim::Hold(land.lines()[0].line()),
+    };
+    let part = Frontier::ALL[pick(0, Frontier::ALL.len())];
+    let sent = Sent {
+        from: all[pick(0, all.len())].clone(),
+        to: all[pick(1, all.len())].clone(),
+        aircraft: Aircraft::ALL[pick(0, Aircraft::ALL.len())],
+        many: 3,
+    };
+    let mut commands = vec![
+        SupremeCommand::Mark(aim, to),
+        SupremeCommand::ShareMen(part, Share::ALL[pick(1, Share::ALL.len())]),
+        SupremeCommand::ShareSupply(part, Share::ALL[pick(2, Share::ALL.len())]),
+        SupremeCommand::SendAircraft(sent),
+    ];
+    if let Some(old) = desk.objectives().first().filter(|_| turn.is_multiple_of(4)) {
+        commands.push(SupremeCommand::CallOff(old.id));
+    }
+    if turn.is_multiple_of(8) {
+        commands.push(SupremeCommand::Remove(all[pick(0, all.len())].clone()));
     }
     commands
 }

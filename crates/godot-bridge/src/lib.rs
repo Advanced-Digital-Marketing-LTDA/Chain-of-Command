@@ -17,6 +17,7 @@ mod record;
 mod repairs;
 mod sector;
 mod supplies;
+mod supreme;
 mod weather;
 
 use std::mem;
@@ -638,9 +639,10 @@ impl WarSession {
             Post::PlatoonLeader | Post::SquadLeader | Post::Soldier => {
                 self.session.war().player_verdict()
             }
-            Post::BranchGeneral | Post::CorpsGeneral | Post::ArmyGeneral => {
-                self.session.sector().verdict()
-            }
+            Post::BranchGeneral
+            | Post::CorpsGeneral
+            | Post::ArmyGeneral
+            | Post::SupremeCommander => self.session.sector().verdict(),
         };
         let Some(verdict) = verdict else {
             return VarDictionary::new();
@@ -778,7 +780,7 @@ impl WarSession {
             Post::PlatoonLeader | Post::SquadLeader | Post::Soldier => self.session.war().ending(),
             Post::BranchGeneral => self.session.sector().ending(),
             // Nights pass without them, so their day ends only with the war.
-            Post::CorpsGeneral | Post::ArmyGeneral => {
+            Post::CorpsGeneral | Post::ArmyGeneral | Post::SupremeCommander => {
                 let sector = self.session.sector();
                 sector.ending().filter(|_| sector.winner().is_some())
             }
@@ -838,18 +840,20 @@ impl WarSession {
             Post::PlatoonLeader | Post::SquadLeader | Post::Soldier => {
                 self.session.war().player_relations()
             }
-            Post::BranchGeneral | Post::CorpsGeneral | Post::ArmyGeneral => {
-                self.session.sector().relations()
-            }
+            Post::BranchGeneral
+            | Post::CorpsGeneral
+            | Post::ArmyGeneral
+            | Post::SupremeCommander => self.session.sector().relations(),
         }
     }
 
     fn steps(&self) -> u64 {
         match self.session.post() {
             Post::PlatoonLeader | Post::SquadLeader | Post::Soldier => self.session.war().steps(),
-            Post::BranchGeneral | Post::CorpsGeneral | Post::ArmyGeneral => {
-                self.session.sector().steps()
-            }
+            Post::BranchGeneral
+            | Post::CorpsGeneral
+            | Post::ArmyGeneral
+            | Post::SupremeCommander => self.session.sector().steps(),
         }
     }
 
@@ -859,9 +863,10 @@ impl WarSession {
             Post::PlatoonLeader | Post::SquadLeader | Post::Soldier => {
                 self.session.war().unix_time_at(steps)
             }
-            Post::BranchGeneral | Post::CorpsGeneral | Post::ArmyGeneral => {
-                self.session.sector().unix_time_at(steps)
-            }
+            Post::BranchGeneral
+            | Post::CorpsGeneral
+            | Post::ArmyGeneral
+            | Post::SupremeCommander => self.session.sector().unix_time_at(steps),
         }
     }
 

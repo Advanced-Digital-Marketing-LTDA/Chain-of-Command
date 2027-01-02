@@ -310,7 +310,8 @@ impl WarSession {
     }
 }
 
-const RUNGS: [Rung; 6] = [
+const RUNGS: [Rung; 7] = [
+    Rung::Supreme,
     Rung::Army,
     Rung::Corps,
     Rung::Division,
@@ -321,6 +322,7 @@ const RUNGS: [Rung; 6] = [
 
 fn rung_name(rung: Rung) -> &'static str {
     match rung {
+        Rung::Supreme => "supreme",
         Rung::Army => "army",
         Rung::Corps => "corps",
         Rung::Division => "division",
@@ -351,6 +353,10 @@ fn describe_leader<'a>(
         _ => None,
     });
     let (leads, name) = match last {
+        Leader::Supreme => {
+            let general = Roll::supreme_commander();
+            (general.leads.clone(), general.name.clone())
+        }
         Leader::Army(leads) | Leader::Corps(leads) => {
             let mut generals = rolls.iter().flat_map(|it| &it.above);
             let general = generals.find(|it| it.leads == *leads);

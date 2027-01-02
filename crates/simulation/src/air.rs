@@ -27,7 +27,7 @@ use crate::war::steps_in;
 use crate::whole_front::MEETS_EVERY;
 use crate::{Alert, Effort, Land, Place, Roll, Sector, SeededRandom, Side, Sighting, War};
 
-pub use bases::{AirCover, Station};
+pub use bases::{AirCover, OnTheWay, Station};
 use bases::{Guests, Parked};
 use plans::Planned;
 pub use plans::{AirPlan, GUARDS_WITHIN, InBadWeather, PlannedMission};
@@ -1053,6 +1053,8 @@ pub(crate) struct AirForce {
     squadrons: Vec<[Squadron; Aircraft::ALL.len()]>,
     /// Those of them that stand at another airfield than theirs.
     guests: Vec<Guests>,
+    /// Those that go to another corps.
+    sent: Vec<OnTheWay>,
     /// The corps of each division when the Sectors last met.
     corps: Vec<Option<String>>,
     /// The last day whose new aircraft have come.
@@ -1088,6 +1090,7 @@ impl AirForce {
             airfields: Airfield::all(),
             squadrons: Vec::new(),
             guests: Vec::new(),
+            sent: Vec::new(),
             corps: Vec::new(),
             came_until: None,
             planned: Vec::new(),
@@ -2518,8 +2521,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::CorpsCommand;
     use crate::day::HOUR;
+    use crate::{CorpsCommand, Sent};
 
     fn a_mission() -> impl Strategy<Value = AirMission> {
         prop::sample::select(AirMission::ALL.to_vec())
@@ -3399,6 +3402,47 @@ mod tests {
                     prop_assert_eq!(known, flying);
                 }
             }
+        }
+
+        /// Aircraft that go to another corps are gone from the old one at once, and are there only once they have
+        /// arrived. None appears or is gone, and whoever flies goes nowhere.
+        #[test]
+        fn aircraft_sent_elsewhere_are_never_in_two_places(
+            seed: u64, from: prop::sample::Index, to: prop::sample::Index, aircraft in prop::sample::select(Aircraft::ALL.to_vec()),
+            many in 0..40_usize, asks in prop::collection::vec((0..Land::on_the_first_day().len(), a_mission(), a_place()), 0..8),
+        ) {
+            let (mut sectors, mut force) = (front(seed, false), AirForce::new(seed));
+            meets(&mut force, 0, &mut sectors);
+            let now = 11 * HOUR;
+            for (division, mission, at) in asks {
+                is_asked(&mut sectors[division], mission, at, 100, now);
+            }
+            meets(&mut force, now, &mut sectors);
+            let before = fleets(&force, &sectors, now);
+            let corps: Vec<String> = before.keys().map(|(corps, _)| corps.clone()).collect();
+            let (from, to) = (from.get(&corps).clone(), to.get(&corps).clone());
+            force.sends_elsewhere(vec![Sent { from: from.clone(), to: to.clone(), aircraft, many }], now);
+            let goes: usize = force.on_the_way().iter().map(OnTheWay::many).sum();
+            let old = before[&(from.clone(), aircraft)];
+            prop_assert!(goes <= many.min(old.left - old.in_the_air));
+            prop_assert!(from != to || goes == 0);
+            prop_assert!(from == to || old.in_the_air + old.planned + old.elsewhere > 0 || goes == many.min(old.left));
+            let there = |force: &AirForce, now, has_arrived: bool| {
+                fleets(force, &sectors, now).into_iter().all(|((corps, kind), fleet)| {
+                    let is_it = |other: &String| corps == *other && kind == aircraft;
+                    let left = before[&(corps.clone(), kind)].left;
+                    let gone = if is_it(&from) { goes } else { 0 };
+                    let came = if is_it(&to) && has_arrived { goes } else { 0 };
+                    fleet.left + gone == left + came
+                })
+            };
+            prop_assert!(there(&force, now, false));
+            let arrives_at = force.on_the_way().iter().map(|it| it.arrives_at).max().unwrap_or(now + 1);
+            prop_assert!(arrives_at > now);
+            force.sends_elsewhere(Vec::new(), arrives_at - 1);
+            prop_assert!(goes == 0 || !force.on_the_way().is_empty());
+            force.sends_elsewhere(Vec::new(), arrives_at);
+            prop_assert!(force.on_the_way().is_empty() && there(&force, arrives_at, true));
         }
 
         /// However many divisions change places at once, a flight stays with the corps that sent it, which still has

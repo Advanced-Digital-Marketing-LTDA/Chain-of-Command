@@ -84,10 +84,11 @@ const LEADERS: Dictionary[String, String] = {
 	"squad_leader": "Squad Leader",
 	"soldier": "soldier",
 }
-const POSTS: Array[String] = ["army_general", "corps_general", "general", "platoon_leader", "squad_leader", "soldier"]
+const POSTS: Array[String] = ["supreme_commander", "army_general", "corps_general", "general", "platoon_leader", "squad_leader", "soldier"]
 ## How far a soldier's squad has to be sent before they are told so again, in metres.
 const A_NEW_PLACE := 20
 const TAKEN: Dictionary[String, String] = {
+	"supreme_commander": "You are the Supreme Commander now. Your generals command the corps, as far as they obey you.",
 	"army_general": "You are the General of the Army now. Your Corps Generals command the divisions, as far as they obey you.",
 	"corps_general": "You are the Corps General now. The AI commands your divisions, as far as they obey you.",
 	"general": "You are the %s now. The AI leads your platoon.",
@@ -199,6 +200,7 @@ var _isthmus: IsthmusView
 @onready var _general: GeneralScreen = $GeneralScreen
 @onready var _corps: CorpsScreen = $CorpsScreen
 @onready var _army: ArmyScreen = $ArmyScreen
+@onready var _supreme: SupremeScreen = $SupremeScreen
 @onready var _day_end: DayEnd = $DayEnd
 @onready var _post_choice: PostChoice = $PostChoice
 
@@ -354,7 +356,7 @@ func _announce(alert: String) -> void:
 		_hud.announce(WarText.corps_troubles(war.corps(), war.unix_time()))
 		return
 	if alert == "corps_in_trouble":
-		_hud.announce(WarText.army_troubles(war.army(), war.unix_time()))
+		_hud.announce(WarText.army_troubles(war.supreme() if war.is_supreme_commander() else war.army(), war.unix_time()))
 		return
 	if alert == "air_support_asked_for":
 		_hud.announce(WarText.air_requests(war.corps_air().requests, war.corps().points))
@@ -735,6 +737,9 @@ func _press(key: Key) -> void:
 	if war.is_army_general():
 		_press_as_army_general(key)
 		return
+	if war.is_supreme_commander():
+		_press_as_supreme_commander(key)
+		return
 	if war.player_has_fallen() or war.ending() or war.post() == "soldier" and key in LEADERS_KEYS:
 		return
 	match key:
@@ -840,6 +845,20 @@ func _press_as_army_general(key: Key) -> void:
 			_army.pick_for(ArmyScreen.ATTACK)
 		KEY_ESCAPE:
 			_army.pick_for("")
+
+
+func _press_as_supreme_commander(key: Key) -> void:
+	match key:
+		KEY_N:
+			_supreme.show_the_next_tab()
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0:
+			_supreme.press_number(Ui.KEYS_IN_A_ROW.find(key))
+		KEY_H:
+			_supreme.pick_for(SupremeScreen.HOLD)
+		KEY_A:
+			_supreme.pick_for(SupremeScreen.ATTACK)
+		KEY_ESCAPE:
+			_supreme.pick_for("")
 
 
 func _press_as_general(key: Key) -> void:
@@ -986,6 +1005,7 @@ func _choose_post() -> void:
 	_general.hide()
 	_corps.hide()
 	_army.hide()
+	_supreme.hide()
 	_hud.show_a_war(false)
 	_hud.show_only_the_clock(false)
 	_post_choice.show()
@@ -998,7 +1018,7 @@ func _is_at_headquarters() -> bool:
 
 ## Whether the player knows nothing but what the generals under them write.
 func _knows_only_reports() -> bool:
-	return war.is_corps_general() or war.is_army_general()
+	return war.is_corps_general() or war.is_army_general() or war.is_supreme_commander()
 
 
 func _begin() -> void:
@@ -1020,6 +1040,7 @@ func _begin() -> void:
 	_general.visible = war.is_general()
 	_corps.visible = war.is_corps_general()
 	_army.visible = war.is_army_general()
+	_supreme.visible = war.is_supreme_commander()
 	_battlefield.visible = not _is_at_headquarters()
 	_hud.has_a_front(war.sectors() > 1 and not _knows_only_reports())
 	if war.is_general():
@@ -1028,6 +1049,8 @@ func _begin() -> void:
 		_corps.begin(war, _battlefield.walk)
 	elif war.is_army_general():
 		_army.begin(war, _battlefield.walk)
+	elif war.is_supreme_commander():
+		_supreme.begin(war, _battlefield.walk)
 	else:
 		_follows = true
 		# A new seat starts where the camera wants to be, without gliding over from the last one.
@@ -1180,6 +1203,10 @@ func _bring_the_screens_up_to_date() -> void:
 	if war.is_army_general():
 		_army.show_war()
 		_hud.place_messages(_army.map_from() - Ui.BAR, Desk.DOCK_WIDTH)
+		return
+	if war.is_supreme_commander():
+		_supreme.show_war()
+		_hud.place_messages(_supreme.map_from() - Ui.BAR, Desk.DOCK_WIDTH)
 		return
 	_leader.show_war(_in_first_person())
 	_battlefield.show_still(war, war.player_spot() if _in_first_person() or _follows else _looks_at)

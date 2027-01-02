@@ -241,6 +241,14 @@ impl Regard {
         share(self.fear - LIES_ABOVE, 60)
     }
 
+    /// This has come of an Order that they had.
+    pub(crate) fn is_judged(self, standing: i32) -> Self {
+        Self {
+            standing: within(self.standing + standing),
+            ..self
+        }
+    }
+
     /// The Branch General has punished them or someone they know.
     pub(crate) fn hears_of_a_punishment(&mut self, punishment: Punishment, guilty: bool) {
         let (fear, trust) = match (punishment, guilty) {

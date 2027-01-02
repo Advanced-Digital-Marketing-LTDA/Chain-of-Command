@@ -8,6 +8,7 @@ use super::{AirForce, AirMission, Aircraft, AircraftType, Flight, Mix, Refusal};
 use crate::airfields::Airfield;
 use crate::day::HOUR;
 use crate::sector::Sector;
+use crate::supreme::Sent;
 use crate::terrain::Point;
 use crate::war::steps_in;
 use crate::whole_front::MEETS_EVERY;
@@ -69,6 +70,23 @@ pub struct Station {
     pub at: usize,
     /// The airfield that they move to, and when they can fly from there.
     pub moves: Option<(usize, u64)>,
+}
+
+/// Aircraft that the Supreme Commander has sent to another corps. They can fly again once they are there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OnTheWay {
+    pub to: String,
+    pub aircraft: Aircraft,
+    types: Mix,
+    pub arrives_at: u64,
+    /// The division that answers for them once they are there, if it is still under that corps.
+    with: usize,
+}
+
+impl OnTheWay {
+    pub fn many(&self) -> usize {
+        self.types.all()
+    }
 }
 
 /// The ground around an airfield that its fighters cover.
@@ -491,6 +509,76 @@ impl AirForce {
             ready_at,
             has_flown: false,
         });
+    }
+
+    /// Everyone who is on the way to another corps.
+    pub fn on_the_way(&self) -> Vec<OnTheWay> {
+        self.sent.clone()
+    }
+
+    /// Of each of these, as many as the corps has on the ground leave it for the other one. That takes as long as a
+    /// move to its airfield. Those who have arrived join the division there that has the fewest.
+    pub fn sends_elsewhere(&mut self, sent: Vec<Sent>, now: u64) {
+        for it in self.sent.extract_if(.., |it| it.arrives_at <= now) {
+            let there = self.corps.iter().enumerate();
+            let there = there.filter(|(_, of)| of.as_deref() == Some(&it.to));
+            let has = |division: &usize| self.squadrons[*division][it.aircraft as usize].left();
+            let fewest = there.map(|(division, _)| division).min_by_key(has);
+            let joins = fewest.unwrap_or(it.with);
+            self.squadrons[joins][it.aircraft as usize].types += it.types;
+        }
+        for it in sent {
+            let Sent {
+                from,
+                to,
+                aircraft,
+                many,
+            } = it;
+            let kind = aircraft as usize;
+            let under = |corps: &str| {
+                let all =
+                    (0..self.corps.len()).filter(|it| self.corps[*it].as_deref() == Some(corps));
+                all.collect::<Vec<usize>>()
+            };
+            let (there, here) = (under(&to), under(&from));
+            let (Some(with), Some(first)) = (there.first().copied(), here.first()) else {
+                continue;
+            };
+            if from == to {
+                continue;
+            }
+            let new_base = self.squadrons[with][kind].base;
+            let left: usize = here.iter().map(|it| self.squadrons[*it][kind].left()).sum();
+            let mut goes = many.min(left.saturating_sub(self.away(*first, aircraft).all()));
+            for division in here {
+                let squadron = self.squadrons[division][kind];
+                if squadron.moves.is_some() {
+                    continue;
+                }
+                let there = self.belong_to(division, aircraft, squadron.base);
+                let can =
+                    self.on_the_ground(Some(&from), aircraft, (squadron.base, there), |_| true);
+                let ready = squadron.types.in_both(can);
+                let types = ready.draws(goes, &mut self.random);
+                if types.all() == 0 {
+                    continue;
+                }
+                goes -= types.all();
+                self.squadrons[division][kind].types -= types;
+                let takes = if squadron.base == new_base {
+                    PACKS + UNPACKS
+                } else {
+                    takes(&self.airfields[squadron.base], &self.airfields[new_base])
+                };
+                self.sent.push(OnTheWay {
+                    to: to.clone(),
+                    aircraft,
+                    types,
+                    arrives_at: now + takes,
+                    with,
+                });
+            }
+        }
     }
 
     /// Whoever moves flies over as soon as both airfields and the weather let them, and everyone who belongs to the
