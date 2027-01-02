@@ -78,9 +78,13 @@ Special forces and partisans also spot units, friend or enemy. The Situation Map
 
 The number of teams is the historical one. A lost team is gone, and new men need time to train.
 
+### Playing one in Arma
+
+Andrew asked on 2 January 2027 for the option to play a special mission [in Arma](arma.md) instead of in our own first person. The result counts in the War either way.
+
 ## Going into buildings and bunkers
 
-Andrew asked for this on 2 January 2027, for raids and special forces that go into compounds and fortifications. They are played in this game's own first person, not in another game. Today houses and bunkers are closed: nobody goes in.
+Andrew asked for this on 2 January 2027, for raids and special forces that go into compounds and fortifications. They are played in this game's own first person, or [in Arma](arma.md) where it has a map of the place. Today houses and bunkers are closed: nobody goes in.
 
 ### What can be entered
 
@@ -464,7 +468,7 @@ No source found so far says how long a whole division needed to get its vehicles
 1. **Being seen and heard,** because special missions depend on it.
 2. **Consequences,** because special missions and bombing need them to matter.
 3. **Going into buildings and bunkers,** because many special missions end inside one.
-4. **Special missions.**
+4. **Special missions,** and after them [playing one in Arma](arma.md).
 5. **Air command.**
 6. **Engineers who repair bunkers.**
 7. **Requesting defenses,** which needs those engineers.
