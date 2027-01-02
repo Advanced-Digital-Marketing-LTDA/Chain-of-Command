@@ -76,11 +76,78 @@ Special forces and partisans also spot units, friend or enemy. The Situation Map
 3. It does its task, or gives up if its leader decides so.
 4. It has to get back. Its Report arrives by radio if it has one, or else when the men are home. A lost team sends nothing.
 
+One man has missions of his own: [Simo Häyhä](#simo-häyhä-the-white-death), who always goes alone.
+
 The number of teams is the historical one. A lost team is gone, and new men need time to train.
 
 ### Playing one in Arma
 
 Andrew asked on 2 January 2027 for the option to play a special mission [in Arma](arma.md) instead of in our own first person. The result counts in the War either way.
+
+## Simo Häyhä, the White Death
+
+Andrew asked for this on 2 January 2027. Simo Häyhä (Finnish [ˈsimo ˈhæy̯hæ](https://en.wikipedia.org/wiki/Simo_H%C3%A4yh%C3%A4), roughly "SEE-mo HA-oo-ha" with each "a" as in "cat") was a Finnish sniper, and is the one soldier in the game with rules of his own. He is almost a superhero.
+
+### What Andrew decided
+
+| | Rule |
+| --- | --- |
+| What makes him worse | Counts half: cold, darkness, snow, tiredness, wounds, fear and everything else that would lower what he can do |
+| Being detected | Half as easy, in first person and on the map |
+| Supply | He needs half of what any other soldier needs |
+| His shots, when the AI plays him | Hit 50% more often, and never more than 99% of the time |
+| Morale of the enemy within 1 km | Cut in half, but he never brings it below 40 |
+| Missions | He can be sent on [special missions](#special-missions) like the special forces, always alone |
+
+### Morale near him
+
+Enemies near him fight badly, and he is never the reason that they run. Men [begin to run below 40](morale.md#the-amounts).
+
+- **Two numbers:** the game keeps counting a unit's own Morale as if he weren't there. Within 1 km of him, it acts with half of that. If half is less than 40, it acts with 40. If its own Morale is already below 40, he changes nothing.
+- **Running, surrendering and coming back** follow the unit's own Morale. So a lost battle, shells or hunger still make it run, just when they would have without him.
+- **Fighting** follows the lowered one. Below 55 men are shaken and aim worse.
+
+| The unit's own Morale | Within 1 km of him | What it does |
+| --- | --- | --- |
+| 100 | 50 | Shaken |
+| 80 | 40 | Shaken |
+| 50 | 40 | Shaken a little more than it already was |
+| 30 | 30 | May run, as it would without him |
+
+- It ends as soon as he is more than 1 km away or dead, and never counts twice.
+- Every platoon or man counts from their own place, so one end of a battalion can feel it while the other doesn't.
+
+### Being detected
+
+- **In first person,** each enemy sees and hears him from half the distance at which they would notice any other man in the same place, stance, light and weather. This comes on top of his fieldcraft.
+- **On the map,** enemy units, Patrols and aircraft also find him from half as far. The Soviet commander's map shows him only after such a [Sighting](air-and-reconnaissance.md#enemies-on-every-map), and it fades like any other.
+
+### Sending him out
+
+- **Who:** any general he serves under, from the Division General of the 12th Division up. He starts with the 6th Company of Infantry Regiment 34 at the Kollaa.
+- **What:** shoot at the enemy in an area, hunt officers, crews or other snipers, watch a road, or any [other mission](#the-missions) that one man can do.
+- **How:** he gets there on skis in real time, stays as long as the Order says, and comes back to report. He has no radio.
+- **Without an Order,** he picks his own place to shoot from, in front of his company, before dawn and goes back after dark.
+
+### Playing him
+
+- The player can take him over at any time as a [Soldier](../CONTEXT.md), and gets the same rules except for the better hits. The player aims for themselves.
+- **When the AI plays him,** the 50% multiplies his usual chance to hit, after everything else has counted. So 40% becomes 60%, and 70% becomes 99%.
+- **He can be hit, wounded and killed** like anyone. Nobody takes his place, and a player who dies as him goes on as an ordinary soldier.
+
+### What really happened
+
+- He served [in the 6th Company of Infantry Regiment 34](https://en.wikipedia.org/wiki/Simo_H%C3%A4yh%C3%A4) at the Kollaa, under Lieutenant Aarne Juutilainen.
+- He shot a Finnish M/28-30 rifle with [iron sights](https://365.military.com/daily-news/investigations-and-features/2026/01/06/legendary-finnish-sniper-who-killed-over-500-soviet-soldiers-most-confirmed-kills-military-history.html), mostly from 100 to 150 metres. His longest known shot at an enemy sniper was [about 450 metres](https://fi.wikipedia.org/wiki/Simo_H%C3%A4yh%C3%A4).
+- He wore white, packed the snow in front of his rifle and kept snow in his mouth to hide his breath.
+- **How many he killed is disputed:** his division commander credited him with [219 by rifle](https://en.wikipedia.org/wiki/Simo_H%C3%A4yh%C3%A4) by 17 February 1940, a chaplain's diary says 259, and his own memoir about 500.
+- The Soviets [shelled the woods he might be in and sent snipers after him](https://365.military.com/daily-news/investigations-and-features/2026/01/06/legendary-finnish-sniper-who-killed-over-500-soviet-soldiers-most-confirmed-kills-military-history.html). The Soviet AI can do the same.
+- On 6 March 1940 a bullet [shattered his jaw](https://en.wikipedia.org/wiki/Simo_H%C3%A4yh%C3%A4). He woke on 13 March, the day of the peace, and lived until 2002. The game doesn't repeat that wound on its date, because the course of the War is open.
+- The name "White Death" [may come from Finnish propaganda](https://en.wikipedia.org/wiki/Simo_H%C3%A4yh%C3%A4) and not from the Soviets.
+
+The halves, the 50%, the 99%, the 40, the 1 km and going alone are Andrew's. Everything else in these rules is a proposal.
+
+**Done when:** the player can send him out alone and take him over, enemies near him fight worse, and none of them runs who wouldn't have run without him.
 
 ## Going into buildings and bunkers
 
@@ -469,13 +536,14 @@ No source found so far says how long a whole division needed to get its vehicles
 2. **Consequences,** because special missions and bombing need them to matter.
 3. **Going into buildings and bunkers,** because many special missions end inside one.
 4. **Special missions,** and after them [playing one in Arma](arma.md).
-5. **Air command.**
-6. **Engineers who repair bunkers.**
-7. **Requesting defenses,** which needs those engineers.
-8. **Captured supplies.** They need only phase 2, so they can also come earlier.
-9. **Extreme cold and attrition,** because the cold is what wears down a surrounded column.
-10. **Motti and the war's other tactics,** after being seen and heard, special missions, captured supplies and extreme cold, which they use.
-11. **[Supply from the air](cut-off-supply.md#supply-from-the-air),** for whoever a motti has surrounded.
+5. **[Simo Häyhä](#simo-häyhä-the-white-death),** who needs being seen and heard, and special missions.
+6. **Air command.**
+7. **Engineers who repair bunkers.**
+8. **Requesting defenses,** which needs those engineers.
+9. **Captured supplies.** They need only phase 2, so they can also come earlier.
+10. **Extreme cold and attrition,** because the cold is what wears down a surrounded column.
+11. **Motti and the war's other tactics,** after being seen and heard, special missions, captured supplies and extreme cold, which they use.
+12. **[Supply from the air](cut-off-supply.md#supply-from-the-air),** for whoever a motti has surrounded.
 
 This order, the tables of who commands what and the size of each effect are proposals that Andrew hasn't confirmed yet.
 
