@@ -169,6 +169,7 @@ Andrew added these on 2 January 2027. They go on [special missions](#special-mis
 
 - **Both sides** have them, as with every rule.
 - **Hits:** if fog and darkness would take 40% off anyone else's chance, they take 30% off a sniper's 80%, which leaves 56%.
+- **Reach:** Häyhä and every other sniper can hit from up to 450 metres, his longest known shot, as Andrew approved. The farther the target, the lower their chance, and beyond that they never hit. Today no AI rifle shot reaches beyond 110 metres, and for everyone else that stays.
 - **Zoom:** a sniper whose rifle has a scope sees [as much as it really magnified](https://www.jaegerplatoon.net/RIFLES7.htm), 4x for the PE and the Zeiss.
 - **Taking the scope off:** every sniper can, and can put it back on. Without it the player still zooms in 1.5x, as Andrew decided, against Häyhä's 2x.
 - **Ordinary riflemen** have no zoom. Today the view closes in about 1.6x when the player aims over the iron sights. Andrew decided that this goes.
@@ -618,7 +619,6 @@ This order, the tables of who commands what and the size of each effect are prop
 
 ## Still open
 
-- How far away Häyhä and other snipers can hit. Today no AI rifle shot reaches beyond 110 metres, and Häyhä mostly shot from 100 to 150.
 - Which Soviet units had how many men without training, and when they arrived.
 - How many snipers each side had in the winter of 1939-40, and in which units.
 - The rooms of Finnish farmhouses and of each kind of bunker, from plans and photos.
