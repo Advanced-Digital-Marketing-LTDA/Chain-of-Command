@@ -18,6 +18,10 @@ func shows_the_army(army: Dictionary, chosen: String) -> void:
 		queue_redraw()
 
 
+func _is_chosen(corps: Dictionary) -> bool:
+	return corps.name == _chosen_corps
+
+
 ## The name of the corps whose sign is at this place, or nothing.
 func corps_at(at: Vector2) -> String:
 	for corps: Dictionary in _army.corps:
@@ -64,7 +68,7 @@ func _draw_lines_of(corps: Dictionary) -> void:
 	var held: String = corps.reports[-1].line if corps.reports else ""
 	for line: Dictionary in corps.lines:
 		for part: int in line.courses.size():
-			_draw_a_course(line.courses[part], corps.name == _chosen_corps, line.name == held, line.names[part])
+			_draw_a_course(line.courses[part], _is_chosen(corps), line.name == held, line.names[part])
 
 
 func _draw_a_course(course: PackedVector2Array, is_chosen: bool, is_held: bool, title: String) -> void:
@@ -95,6 +99,6 @@ func _every_point() -> Array:
 
 func _draw_corps(corps: Dictionary) -> void:
 	var box := _sign_of(corps)
-	_draw_sign(box, "XXX", corps.name.trim_suffix(" Corps"), corps.name == _chosen_corps, WarText.is_trouble(corps.reports[-1]))
+	_draw_sign(box, "XXX", corps.name.trim_suffix(" Corps"), _is_chosen(corps), WarText.is_trouble(corps.reports[-1]))
 	if corps.name == _army.main_effort:
 		_write_by(box, box.size.y + 17.0, "Main effort")

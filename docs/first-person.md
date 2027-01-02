@@ -14,8 +14,14 @@ Andrew's decisions of 28 December 2026 for the Squad Leader, and for the Platoon
 
 **Who hits**
 
-- The player aims, and the character's skill decides how far the shot goes astray. Someone average is off by up to 0.8 metres at 100 metres on their feet, and by 40% less when they crouch.
-- Running makes it three times worse, and shooting without the sights four times.
+- The bullet goes where the barrel points, within the 5 cm at 100 metres that no rifle is exact to. So whatever makes the player miss can be seen.
+- The barrel sways, and the character's skill and nerves decide how far. Someone average sways by up to 0.8 metres at 100 metres on their feet, and by 40% less when they crouch.
+- Running makes it three times worse, having no breath left twice, and not using the sights twice.
+- **Resting:** V puts the weapon on the edge of a trench, the loophole of a bunker or a trunk within 1.2 metres, which leaves 30% of the sway. It ends when the player moves.
+- **Breath:** Shift holds it over the sights for up to 6 seconds, which leaves a quarter of the sway. Afterwards the barrel sways up to 90% more until the player has caught it again, which takes 9 seconds.
+- **Weight:** the barrel stays behind when the player turns and then swings back. The heavier the weapon, the longer that takes.
+- **Recoil** follows from the [bullet](#bullet-drop) and the weight of the weapon. Half of the kick comes back by itself. The player pulls the other half down. Crouching and resting the weapon make it smaller.
+- There is no crosshair.
 - A bullet hits whatever is in its way first: a man, a tank, a tree or the ground.
 - Soviets who attack other platoons can be shot too, in first person and from above. They [shoot back](#how-far-every-man-is-real).
 - [Skill and experience](skill-and-experience.md#shooting) has the numbers for every soldier.
@@ -36,6 +42,8 @@ Andrew's decisions of 28 December 2026 for the Squad Leader, and for the Platoon
 - Each map opens wide enough to have the whole platoon or company on it.
 - **Enemies:** the Squad Leader's map shows those the platoon has seen in the last hour. The Platoon Leader's map adds those in their company's Reports, once these arrive.
 - Both show the Order too. Flags, guns, other companies and what they report are only on the General's map.
+
+**The weight of the weapons,** with rounds in them: [M/27 4.1 kg](https://www.jaegerplatoon.net/RIFLES2.htm), [Mosin-Nagant 4.0 kg](https://en.wikipedia.org/wiki/Mosin%E2%80%93Nagant), SVT-38 3.9 kg (from the [SVT-40](https://en.wikipedia.org/wiki/SVT-40)), [Suomi 6.2 kg with its drum](https://www.jaegerplatoon.net/MACHINEPISTOLS1.htm), [Lahti-Saloranta 9.8 kg and Degtyarev 11.9 kg](https://jaegerplatoon.net/LMG1.htm).
 
 ## Bullet drop
 

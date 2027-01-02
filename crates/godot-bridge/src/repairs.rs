@@ -218,6 +218,7 @@ impl WarSession {
         };
         match self.session.post() {
             Post::CorpsGeneral => others.desk().commands(roll),
+            Post::SupremeCommander => true,
             Post::ArmyGeneral => others.army_desk().commands(roll),
             _ => others.own() == Some(number),
         }

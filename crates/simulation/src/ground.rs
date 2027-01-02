@@ -3,6 +3,7 @@ use std::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
 
 use crate::arms::{Arm, Kit};
+use crate::foxholes::Foxhole;
 use crate::tank_gun::TankGun;
 use crate::terrain::Point;
 use crate::war::steps_in;
@@ -41,6 +42,8 @@ pub struct Works {
     /// Trenches that were dug here during the War, and squares whose houses have burnt.
     pub(crate) dug: Vec<[Point; 2]>,
     pub(crate) burnt: Vec<Point>,
+    /// Holes that men have dug for themselves.
+    pub(crate) foxholes: Vec<Foxhole>,
 }
 
 /// A log bunker with a machine gun, which fires while someone inside can work it.
@@ -156,6 +159,7 @@ impl Works {
             site: None,
             dug: Vec::new(),
             burnt: Vec::new(),
+            foxholes: Vec::new(),
         }
     }
 
@@ -271,14 +275,19 @@ impl Works {
         if self.bunkers.iter().any(|bunker| bunker.holds(spot)) {
             return Some(Cover::Bunker);
         }
-        let is_in_a_trench = match &self.site {
+        let is_in_it = self.is_in_a_trench(spot) || self.is_in_a_foxhole(spot);
+        is_in_it.then_some(Cover::Trench)
+    }
+
+    /// Whether someone here is in a trench of the platoon or one that the engineers have dug.
+    pub(crate) fn is_in_a_trench(&self, spot: Spot) -> bool {
+        match &self.site {
             Some(site) => {
                 site.is_in_a_trench(spot)
                     || !self.dug.is_empty() && self.is_in_a_dug_trench(site.point(spot))
             }
             None => spot.x.abs() <= WORKS_END && TRENCH.contains(&spot.z),
-        };
-        is_in_a_trench.then_some(Cover::Trench)
+        }
     }
 
     pub(crate) fn is_dug_in(&self, spot: Spot) -> bool {

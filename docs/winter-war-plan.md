@@ -36,7 +36,7 @@ So the whole war is up to about 61 times the pilot. This is what that means, mea
 
 - **Speed** is within reach, as long as each part of the front only looks at its own neighbours. It needs several cores, and quiet parts that cost almost nothing.
 - **Saves** are the real problem, because they hold the history of every event and its cause. That history adds about 0.6 MB a day. Without it a save stays at 0.45 MB, which is 27 MB for 61 pilots. So the full war's saves leave the long history out. Andrew decided this on 29 December 2026.
-- **At 960×,** 105 days take 2 hours and 40 minutes. That fits the 4 to 6 hours planned for a War in the upper Posts.
+- **At 480×,** [the fastest speed](performance.md#what-is-built), 105 days take 5 hours and 15 minutes. That fits the 4 to 6 hours planned for a War in the upper Posts.
 
 ## Steps
 
@@ -200,7 +200,7 @@ Task: COC-89.
 
 ### 12. Supreme Commander
 
-Splits men, Supply and aircraft between the Isthmus, IV Corps and the north, and decides on big retreats. Task: COC-20. Nobody can remove them until the Leader is in the game.
+Splits men, Supply and aircraft between the Isthmus, IV Corps and the north, and decides on big retreats. Task: COC-20. Nobody can remove them until the Leader is in the game. [What they decide](supreme-commander.md) has what is built.
 
 They also mark [objectives](supreme-commander.md#objectives) for all Corps Generals or for chosen ones: attack here, or capture this place by a date, starting on a date.
 

@@ -20,10 +20,8 @@ const BEHIND_THE_LINE: f32 = 30.0;
 pub(crate) const SHELLED_WITHIN: f32 = TO_EACH_SIDE;
 /// In square metres.
 pub(crate) const SHELLED_AREA: f32 = 2.0 * TO_EACH_SIDE * (BEFORE_THE_LINE + BEHIND_THE_LINE);
-/// Fresh snow hides a crater after a day.
-const CRATER_LASTS: u64 = steps_in(24 * 60 * 60);
 
-/// A shell hole. Distances are in metres.
+/// A shell hole, which stays for good. Distances are in metres.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Crater {
     pub x: f32,
@@ -82,7 +80,6 @@ impl Shelling {
     }
 
     pub fn step(&mut self, now: u64, random: &mut SeededRandom) -> Option<Landed> {
-        self.old_craters_fill_in(now);
         if now < self.next_shell_at {
             return None;
         }
@@ -92,7 +89,7 @@ impl Shelling {
         }
         let crater = land_shell(now, self.on_the_line, random);
         let spot = Spot::new(crater.x, crater.z);
-        self.craters.push(crater);
+        self.leaves(crater);
         self.shells_left -= 1;
         self.on_the_line &= self.shells_left > 0;
         let wait = if self.shells_left == 0 {
@@ -111,18 +108,25 @@ impl Shelling {
         if self.next_shell_at <= now {
             self.next_shell_at = now + random.pick(BETWEEN_BARRAGES);
         }
-        self.old_craters_fill_in(now);
     }
 
-    fn old_craters_fill_in(&mut self, now: u64) {
-        let is_old = |crater: &Crater| now >= crater.made_at + CRATER_LASTS;
-        let old = self.craters.iter().take_while(|it| is_old(it)).count();
-        self.craters.drain(..old);
+    /// It takes the place of the older ones whose middle lies in it, so there is never more than one per
+    /// few square metres.
+    fn leaves(&mut self, crater: Crater) {
+        let middle = Spot::new(crater.x, crater.z);
+        let is_gone = |it: &Crater| Spot::new(it.x, it.z).distance(middle) < crater.radius;
+        self.craters.retain(|it| !is_gone(it));
+        self.craters.push(crater);
+    }
+
+    /// Another platoon's fight begins on the same ground, where these have been left already.
+    pub fn has_craters(&mut self, craters: Vec<Crater>) {
+        self.craters = craters;
     }
 
     /// A shell of the Finnish guns leaves a crater too.
     pub fn is_joined_by(&mut self, now: u64, spot: Spot, random: &mut SeededRandom) {
-        self.craters.push(Crater::new(now, spot, random));
+        self.leaves(Crater::new(now, spot, random));
     }
 
     /// Whether a shell falls on this step, unless the guns can't reach.

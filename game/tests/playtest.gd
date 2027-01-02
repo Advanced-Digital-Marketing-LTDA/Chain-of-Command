@@ -102,16 +102,16 @@ func frames(count: int) -> void:
 		await process_frame
 
 
-## Plays at the fastest speed until this holds, for at most a day. A slower speed doesn't miss what is
-## over in a minute.
-func fast_forward_until(done: Callable, speed := 960) -> void:
-	for _frame in 60000:
+## Plays at the fastest speed until this holds, for at most 11 days of the War, because bad weather can keep
+## everyone on the ground for several. A slower speed doesn't miss what is over in a minute.
+func fast_forward_until(done: Callable, speed := WarSession.speeds()[-1]) -> void:
+	for _frame in 120000:
 		if done.call():
 			return
 		if game.war.speed() != speed or game.war.is_paused():
 			game.play_at(speed)
 		await process_frame
-	check(false, "the wait is over within a day")
+	check(false, "the wait is over in time")
 
 
 ## A general who doesn't decide about aircraft sees every flight on the map, and reads how many each of these
@@ -129,10 +129,13 @@ func check_the_sky(screen: CanvasLayer, tab: VBoxContainer, corps: Array, points
 		for fleet: Dictionary in war.aircraft_of(name):
 			var row := "|".join([AirOverview.KINDS[fleet.aircraft], fleet.left, fleet.in_the_air, fleet.planned, fleet.can_fly, fleet.lost])
 			check(row in part, "the %s has its %s counted" % [name, fleet.aircraft])
+			check(fleet.types.is_empty() or WarText.types(fleet.types) in part, "and named by type")
 		for mission: Dictionary in war.air_missions().filter(func(one: Dictionary) -> bool: return one.corps == name):
 			check(WarText.air_mission(mission, points) in part, "and the player reads what they do")
 		for report: Dictionary in war.air_reports().filter(func(one: Dictionary) -> bool: return one.corps == name).slice(0, AirReports.NEWEST):
 			check(WarText.air_report(report) in part, "and what came of it")
+	for delivery: Dictionary in war.aircraft_from_abroad():
+		check(WarText.delivery(delivery) in told, "the player reads which aircraft come from abroad")
 
 
 ## An enemy unit at this place, as `WarSession.enemy_units()` describes them.
@@ -181,6 +184,8 @@ func _run() -> void:
 	game = (load("res://main.tscn") as PackedScene).instantiate()
 	# The War goes the same way however fast the machine is.
 	game.war_time_per_frame = INF
+	# What the checks do to the War directly is on the screens in the next frame.
+	game.screens_rest_for = 0.0
 	root.add_child(game)
 	# After the game is loaded, because the engine takes random numbers for that.
 	seed(war_seed)

@@ -218,13 +218,14 @@ func show_everything() -> void:
 
 func show_sector(marks: Array[Dictionary], enemies: Array[Dictionary], points: Array[Dictionary], guns: Dictionary, now: int) -> void:
 	# Marks fade too slowly to draw them more than once a minute.
-	if marks == _marks and enemies == _enemies and points == _points and guns == _guns and now / 60 == _now / 60:
+	if marks == _marks and enemies == _enemies and points == _points and guns == _guns and WarText.minute(now) == WarText.minute(_now):
 		return
 	_marks = marks
 	_enemies = enemies
 	_points = points
-	_ground.points.assign(points.map(func(point: Dictionary) -> Vector2: return point.at))
-	_ground.queue_redraw()
+	var places: Array[Vector2] = []
+	places.assign(points.map(func(point: Dictionary) -> Vector2: return point.at))
+	_ground.points = places
 	_guns = guns
 	_now = now
 	queue_redraw()
@@ -533,6 +534,8 @@ func _draw_flag(at: Vector2, is_finnish: bool, is_major: bool) -> void:
 
 ## The ground may have its name already. Major points are always called so.
 func _name_point(point: Dictionary) -> void:
+	if not Rect2(Vector2.ZERO, size).grow(POINT + SMALL).has_point(spot(point.at)):
+		return
 	var words: PackedStringArray = []
 	if not _ground.has_name_at(point.at, point.name):
 		words.append(point.name)

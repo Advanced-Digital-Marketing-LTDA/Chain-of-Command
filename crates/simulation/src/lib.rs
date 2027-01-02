@@ -34,11 +34,13 @@ mod drawn;
 mod elsewhere;
 mod engineers;
 mod expected;
+mod felled;
 mod fieldworks;
 mod flight;
 mod footing;
 mod footwork;
 mod forts;
+mod foxholes;
 mod front;
 mod front_line;
 mod gang;
@@ -47,8 +49,10 @@ mod general;
 mod grenades;
 mod ground;
 mod gun_positions;
+mod handling;
 mod heavy_fire;
 mod high_command;
+mod holes;
 mod in_charge;
 mod intelligence;
 mod isthmus;
@@ -73,6 +77,7 @@ mod railways;
 mod random;
 mod ranks;
 mod relations;
+mod relief;
 mod replacements;
 mod runners;
 mod save;
@@ -81,6 +86,7 @@ mod sector;
 mod session;
 mod setting;
 mod shelling;
+mod sight;
 mod sightings;
 mod site;
 mod skill;
@@ -92,6 +98,8 @@ mod squad;
 mod squad_drill;
 mod superiors;
 mod supply;
+mod suppression;
+mod supreme;
 mod tactics;
 mod taking;
 mod tank;
@@ -108,11 +116,12 @@ mod weather;
 mod whole_front;
 mod wounds;
 
-pub use aim::Look;
+pub use aim::{Hold, Look};
 pub use air::{
     AirAnswer, AirCover, AirMission, AirOrder, AirOutlook, AirPlan, AirReport, AirRequest,
-    Aircraft, CrewsTell, Deeds, Fleet, Flight, FlyingWeather, GUARDS_WITHIN, GunsAt, InBadWeather,
-    PlannedMission, Refusal, Station, Target, Toll,
+    Aircraft, AircraftType, CrewsTell, Deeds, Delivery, Fleet, Flight, FlyingWeather,
+    GUARDS_WITHIN, GunsAt, InBadWeather, Mix, OnTheWay, PlannedMission, Refusal, Station, Target,
+    Toll,
 };
 pub use airfields::Airfield;
 pub use armour::TankCompany;
@@ -132,22 +141,28 @@ pub use corps::{
     ArmyAnswer, CorpsCommand, CorpsOrder, Desk, DivisionReport, FromAbove, Response, Subordinate,
     Told, Word,
 };
+pub use day::DAY;
 pub use directives::{Directive, Goal, Judged, Reason};
 pub use dispatches::{
     Answer, Claim, Detachment, Dispatches, Mistake, News, Order, Report, Sighting, Task,
 };
 pub use engineers::{Broken, Harm, Progress, Repair, WaitsFor};
 pub use expected::{Expected, Level, Status, Times, expected, followed, unexpected};
+pub use felled::Felled;
 pub use fieldworks::{Dug, Fieldworks};
 pub use footwork::Stance;
+pub use foxholes::{DEEP, Foxhole};
 pub use front::{Front, Seat};
 pub use general::General;
 pub use ground::{Bunker, Cover, Works};
+pub use handling::{Handling, Turn};
 pub use high_command::Effort;
+pub use holes::{Hole, Holes};
 pub use isthmus::{
     Extent, Far, Inks, Isthmus, Kind, Name, Paint, Piece, REGIONS, Sheet, Stands, Surface, Walk,
 };
 pub use jobs::Trade;
+pub use land::{Lying, LyingKind};
 pub use links::{Carrier, Location, RadioHelp, wire};
 pub use morale::Mood;
 pub use neighbours::Neighbour;
@@ -176,6 +191,9 @@ pub use squad::{SquadOrder, SquadPost, SquadReport, SquadTask};
 pub use squad_drill::{Judgement, SquadDrill};
 pub use superiors::{Change, Leads, OfficerName, PassedOn, Superior};
 pub use supply::{Books, Good, Goods, Priority, Tally};
+pub use supreme::{
+    Aim, Charged, Frontier, Objective, Sent, Share, Shares, SupremeCommand, SupremeDesk,
+};
 pub use taking::Found;
 pub use tank::{CantHunt, Model, Tank, TankState};
 pub use tank_gun::TankGun;

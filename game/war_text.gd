@@ -20,6 +20,7 @@ const WORDS: Dictionary[String, String] = {
 	"nowhere_to_go": "No station behind the front is left where the division could wait.",
 	"takes_over": "I have taken over the division.",
 	"has_lied": "Your Staff has found out that the general lied to you.",
+	"has_the_place": "We hold the place.",
 }
 ## What a Corps General writes to the army instead, where it is something else.
 const CORPS_WORDS: Dictionary[String, String] = {
@@ -428,7 +429,7 @@ static func air_mission(flight: Dictionary, points: Array) -> String:
 		phase %= clock(flight.arrives_at)
 	elif flight.phase == "flies_back":
 		phase += ", lands at %s" % clock(flight.lands_at)
-	return "%s, %s. %s: %s." % [AIR_MISSIONS[flight.mission], near(flight.at, points), _first_up(who_flies(flight.mission, flight.aircraft, flight.escort)), phase]
+	return "%s, %s. %s (%s): %s." % [AIR_MISSIONS[flight.mission], near(flight.at, points), _first_up(who_flies(flight.mission, flight.aircraft, flight.escort)), types(flight.types), phase]
 
 
 static func _first_up(text: String) -> String:
@@ -439,6 +440,16 @@ static func _first_up(text: String) -> String:
 static func who_flies(mission: String, aircraft: int, escort: int) -> String:
 	var text := count_aircraft(FLOWN_BY[mission], aircraft)
 	return "%s with %s" % [text, count_aircraft("fighters", escort)] if escort else text
+
+
+## Which aircraft those are, such as "3 Fokker D.XXI, 1 Bristol Bulldog".
+static func types(all: Array) -> String:
+	return ", ".join(all.map(func(type: Dictionary) -> String: return "%d %s" % [type.many, type.name]))
+
+
+## Aircraft from abroad, as `WarSession.aircraft_from_abroad()` describes them.
+static func delivery(its: Dictionary) -> String:
+	return "%s: %d %s from %s" % [date(its.comes_at), its.many, its.name, its.country]
 
 
 static func count_aircraft(kind: String, number: int) -> String:
@@ -460,7 +471,7 @@ static func planned_mission(planned: Dictionary, points: Array) -> String:
 ## Where the aircraft of a division stand, as `WarSession.air_stations()` describes them.
 static func air_station(station: Dictionary) -> String:
 	var kind := "reconnaissance aircraft" if station.aircraft == "scouts" else AIRCRAFT[station.aircraft] + ("" if station.many == 1 else "s")
-	var text := "%d %s of the %s, at %s." % [station.many, kind, station.name, station.at]
+	var text := "%d %s (%s) of the %s, at %s." % [station.many, kind, types(station.types), station.name, station.at]
 	if station.has("to"):
 		text += " Moving to %s, ready at %s, %s." % [station.to, clock(station.ready_at), date(station.ready_at)]
 	return text
@@ -538,6 +549,12 @@ static func flying_weather(told: Dictionary, now: int) -> String:
 	return "%s It should be good from about %s to %s." % [why, _soon(told.from, now), _soon(told.until, now)]
 
 
+## Which minute this time is in. Times before 1970 are negative, and a whole-number division would round
+## them up, so each minute would begin a second late.
+static func minute(time: int) -> int:
+	return floori(time / 60.0)
+
+
 ## The time, and the day too if it isn't today.
 static func _soon(time: int, now: int) -> String:
 	return clock(time) if date(time) == date(now) else "%s at %s" % [date(time), clock(time)]
@@ -545,7 +562,7 @@ static func _soon(time: int, now: int) -> String:
 
 ## Which Air Mission a report is about.
 static func air_report_title(report: Dictionary, points: Array) -> String:
-	return "%s, %s, by %s, over at %s" % [AIR_MISSIONS[report.mission], near(report.at, points), who_flies(report.mission, report.sent, report.escort_sent), clock(report.ended_at)]
+	return "%s, %s, by %s (%s), over at %s" % [AIR_MISSIONS[report.mission], near(report.at, points), who_flies(report.mission, report.sent, report.escort_sent), types(report.types), clock(report.ended_at)]
 
 
 ## What came of an Air Mission, as `WarSession.air_reports()` describes it.
@@ -1072,7 +1089,7 @@ static func which_line(line: Dictionary) -> String:
 
 
 static func is_trouble(report: Dictionary) -> bool:
-	return report.word not in ["holds", "obeys", "takes_over"]
+	return report.word not in ["holds", "obeys", "takes_over", "has_the_place"]
 
 
 ## What a Division General has written, such as "The line holds. It is at the Summa line with 8208 men, ..."
@@ -1083,6 +1100,26 @@ static func of_a_division(report: Dictionary) -> String:
 ## What a Corps General has written. It names the line of its division furthest back.
 static func of_a_corps(report: Dictionary) -> String:
 	return corps_word(report.word) + " It holds the %s line with %d men, lost %d today, and counts %d enemies." % [report.line, report.men, report.losses, report.enemies] + _of_points(report)
+
+
+## What the Supreme Commander wants, such as "Capture Terijoki by 9 December, starting on 5 December". `began_at`
+## is the time when the War began.
+static func objective(wanted: Dictionary, began_at: int) -> String:
+	var place: String = wanted.get("place", "")
+	if place.begins_with("The "):
+		place = "the " + place.trim_prefix("The ")
+	if "from" in wanted:
+		return "Capture %s by %s, starting on %s" % [place, date(began_at + wanted.until * 86400), date(began_at + wanted.from * 86400)]
+	return "Attack %s" % place if place else goal(wanted)
+
+
+## How one corps stands to an objective: how it turned out, or else what its general has written about it last.
+static func on_an_objective(corps: Dictionary) -> String:
+	if "is_taken" in corps:
+		if corps.is_taken:
+			return "The place was taken in time."
+		return "The place wasn't taken in time." if corps.was_obeyed else "It didn't attack in time, and the place wasn't taken."
+	return corps_word(corps.word) if "word" in corps else "No answer yet."
 
 
 static func corps_word(word: String) -> String:

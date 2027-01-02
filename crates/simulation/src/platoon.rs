@@ -22,7 +22,7 @@ pub(crate) const ATTACK_BREAKS_AT: f32 = 0.4;
 const DEFENCE_BREAKS_AT: f32 = 0.6;
 /// How well both sides and the tanks hit in such a fight, compared with one shot aimed at one man. With
 /// these it goes about the way it does man by man.
-const ON_THE_ATTACK: f32 = 0.9;
+const ON_THE_ATTACK: f32 = 0.75;
 const AT_ATTACKERS: f32 = 2.7;
 /// How much of the attackers' fire counts at night, because they only see where the others' shots flash.
 const ATTACKS_AT_FLASHES: f32 = 0.93;
@@ -174,6 +174,8 @@ pub(crate) struct Underway {
     /// How far apart both sides are, in metres.
     pub distance: f32,
     pub bunkers: usize,
+    /// How deep the holes are that the platoon has dug for itself, from 0 to 1.
+    pub dug: f32,
 }
 
 /// A platoon closing in on Soviets who stay where they are.
@@ -346,10 +348,12 @@ impl Platoon {
         someone_goes && !self.way.is_empty() && !self.is_fighting() && !self.by_hand
     }
 
-    /// It digs in where it stays. An attack takes it out of its holes.
-    pub(crate) fn digs(&mut self, steps: u64) {
+    /// It digs in where it stays, and only begins while it is quiet. An attack takes it out of its holes.
+    pub(crate) fn digs(&mut self, is_quiet: bool, steps: u64) {
         let attacks = self.fight.as_ref().is_some_and(Fight::is_an_attack);
-        self.digging.goes_on(self.way.is_empty() && !attacks, steps);
+        let stays = self.way.is_empty() && !attacks;
+        let is_quiet = is_quiet && !self.is_fighting();
+        self.digging.goes_on_if_quiet(stays, is_quiet, steps);
     }
 
     fn footing(&self) -> Footing {
@@ -694,7 +698,7 @@ impl Fight {
     }
 
     /// The player watches it from now on.
-    pub fn is_watched(&mut self, finns: usize) -> Underway {
+    pub fn is_watched(&mut self, finns: usize, dug: f32) -> Underway {
         let scene = self.scene().expect("someone still fights");
         let underway = Underway {
             attacks: self.is_an_attack(),
@@ -702,6 +706,7 @@ impl Fight {
             left: self.soviets_left(),
             distance: scene.distance,
             bunkers: self.bunkers(),
+            dug,
         };
         self.kind = Kind::Watched(Watched {
             attacks: underway.attacks,
@@ -922,6 +927,8 @@ mod tests {
         let attack = |seed| {
             let random = &mut SeededRandom::new(seed);
             let mut platoon = Platoon::new(Land::summa(), PLATOON, at, Morale::usual(50, 1.0));
+            // In foxholes they are as safe anywhere.
+            platoon.digging = Digging::default();
             platoon.is_attacked_by(0, Attackers::new(50, 0), 0, true, POOR, random);
             let mut now = 0;
             while platoon.fights_on(now, Odds::EVEN, random).is_none() {

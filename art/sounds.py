@@ -188,6 +188,13 @@ def whiz():
     return add(sound, high(noise(0.01), 2000) * fades(0.01, 0.0003, 0.002), 0.075, 1.6)
 
 
+def ringing():
+    """Ears after a shell: a few high notes that beat against each other."""
+    at = seconds(7.0)
+    notes = [(4100, 1.0), (4107, 0.7), (5230, 0.5), (6480, 0.25)]
+    return sum(loud * np.sin(2 * np.pi * hertz * at) for hertz, loud in notes) * fades(7.0, 0.05, 2.2)
+
+
 def telephone():
     """The bell of a field telephone, cranked twice."""
     sound = np.zeros(int(2.4 * RATE))
@@ -291,6 +298,7 @@ def main():
     write("tank", loop(6, lambda length: engine(length, 34, True)))
     write("truck", loop(6, lambda length: engine(length, 52, False)))
     write("plane", loop(6, drone))
+    write("ringing", ends_softly(ringing()))
 
 
 if __name__ == "__main__":

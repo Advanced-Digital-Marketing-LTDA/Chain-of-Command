@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::fieldworks::TRENCH_TAKES;
+use crate::foxholes::can_be_dug;
 use crate::terrain::Point;
 use crate::war::steps_in;
 use crate::{Cover, Ground, Land};
@@ -17,9 +18,7 @@ pub(crate) struct Footing {
 }
 
 /// Infantry that stays where it is has dug in after this long.
-const DIGS_FOR: u64 = steps_in(2 * 60 * 60);
-/// What holes in the ground leave of the chance to be hit, where there is no trench.
-const DUG_IN: f32 = 0.6;
+pub(crate) const DIGS_FOR: u64 = steps_in(2 * 60 * 60);
 
 /// How long someone has stayed in one place, up to the time it takes to dig a trench, and what men have made
 /// of the ground there.
@@ -43,6 +42,25 @@ impl Digging {
         } else {
             0
         };
+    }
+
+    /// Nobody begins a hole with enemies around. Whoever already has one digs on towards a trench.
+    pub fn goes_on_if_quiet(&mut self, stays: bool, is_quiet: bool, steps: u64) {
+        let waits = stays && !is_quiet && !self.is_done();
+        self.goes_on(stays, if waits { 0 } else { steps });
+    }
+
+    /// How deep the holes are that its men have dug for themselves here, from 0 to 1. In a trench and in a
+    /// village they need none.
+    pub fn foxholes(self, land: Land, at: Point) -> f32 {
+        let needs_none = self.is_in_a_trench
+            || land.ground.is_entrenched(at)
+            || !can_be_dug(land, at, self.is_burnt);
+        if needs_none {
+            0.0
+        } else {
+            (self.stayed as f32 / DIGS_FOR as f32).min(1.0)
+        }
     }
 
     pub fn is_done(self) -> bool {
@@ -112,11 +130,10 @@ impl Footing {
             footing
         };
         let trench = Self::behind(Cover::Trench);
-        if land.ground.is_entrenched(at) || digging.is_in_a_trench {
+        // In a village they dig in under the houses. Nobody gets into ice.
+        let has_foxholes = digging.is_done() && land.ground.fought_over(at) != Ground::Ice;
+        if land.ground.is_entrenched(at) || digging.is_in_a_trench || has_foxholes {
             footing.at_most(trench.hit, trench.shells)
-        } else if digging.is_done() {
-            let hit = (footing.hit * DUG_IN).max(trench.hit);
-            footing.at_most(hit, trench.shells)
         } else {
             footing
         }
@@ -302,9 +319,14 @@ mod tests {
             let (before, after) = (infantry(at), dug_in(at));
             let trench = Footing::behind(Cover::Trench);
             prop_assert_eq!(after.attack, before.attack);
-            prop_assert_eq!(after.shells, trench.shells);
             prop_assert!(after.hit >= trench.hit);
-            prop_assert!(after.hit < before.hit || kind.2 && after.hit == before.hit);
+            // Nobody digs into ice, or a better hole than a trench.
+            if kind.0 == Ground::Ice || kind.2 {
+                prop_assert_eq!((after.hit, after.shells), (before.hit, before.shells));
+            } else {
+                prop_assert_eq!(after.shells, trench.shells);
+                prop_assert!(after.hit < before.hit);
+            }
             for footing in [before, after, tanks(at)] {
                 prop_assert!(footing.attack > 0.0 && footing.hit > 0.0 && footing.shells > 0.0);
                 prop_assert!(footing.attack <= 1.0 && footing.shells <= 1.0);

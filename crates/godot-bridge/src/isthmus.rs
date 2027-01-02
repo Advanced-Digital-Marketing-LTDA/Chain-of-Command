@@ -12,9 +12,10 @@ use simulation::{
     Sheet, Strongpoint, Walk,
 };
 
+use crate::land::lying_by_kind;
 use crate::land::{facing, rectangle};
 use crate::map::place;
-use crate::{count, own_number, rows, side_name};
+use crate::{buffer, count, own_number, side_name};
 
 /// The point that everything is measured from is always a multiple of this many metres, so that the pattern
 /// of the snow goes on where it was. It moves once the player is so far from it.
@@ -477,24 +478,21 @@ impl IsthmusWalk {
         };
         self.awaited
             .remove(&(piece.corner.east, piece.corner.north));
-        let trees = |pines: bool| -> PackedFloat32Array {
-            let trees = piece.trees.iter().filter(|[east, north, ..]| {
-                let its_own = own_number(
-                    north + piece.corner.north as f32,
-                    -east - piece.corner.east as f32,
-                );
-                (its_own < ONE_PINE_IN) == pines
-            });
-            let numbers = trees.flat_map(|[east, north, ground, tall]| {
+        let trees = |all: &[[f32; 4]]| {
+            let places = all.iter().map(|[east, north, ground, tall]| {
                 let turned = own_number(-east, *north) * std::f32::consts::TAU;
                 let basis = Basis::from_axis_angle(Vector3::UP, turned)
                     * Basis::from_scale(Vector3::splat(*tall));
-                let at = Transform3D::new(basis, Vector3::new(-east, *ground, *north));
-                rows(at).into_iter().flatten()
+                Transform3D::new(basis, Vector3::new(-east, *ground, *north))
             });
-            numbers.collect()
+            buffer(places)
         };
-        let (spruces, pines) = (trees(false), trees(true));
+        let (spruces, pines) = (trees(&piece.spruces), trees(&piece.pines));
+        let lying = piece
+            .lying
+            .iter()
+            .map(|([east, north, ground], kind)| (Vector3::new(-east, *ground, *north), *kind));
+        let lying = lying_by_kind(lying);
         let mut made = ground(
             piece.corner,
             &piece.heights,
@@ -504,6 +502,7 @@ impl IsthmusWalk {
         );
         made.set("spruces", &spruces);
         made.set("pines", &pines);
+        made.set("lying", &lying);
         made
     }
 
@@ -666,9 +665,6 @@ impl IsthmusWalk {
         stations.chain(airfields).collect()
     }
 }
-
-/// One tree in so many is a pine, as in Summa.
-const ONE_PINE_IN: f32 = 0.3;
 
 fn fields() -> impl Iterator<Item = (Point, Strongpoint)> {
     let parts = Isthmus::get().strongpoints();

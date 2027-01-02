@@ -324,7 +324,6 @@ fn whoever_falls_leading_a_squad_can_be_someone_else_but_not_the_same_today() {
         let look = Look {
             heading: 0.0,
             pitch: 0.0,
-            sights: true,
         };
         let rounds = front.war().battle().player().kit;
         front.fires(look);

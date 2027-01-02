@@ -9,3 +9,5 @@ cc 8561f8498f1a7b5d97a853cb8e92f7d167c4bf50a6508d5625711de0beff472b # shrinks to
 cc 6d89956129e2b5f5b10ece202335132cfa71f1205b631f0a9d31d6811c250078 # a tree 402 m away stops a bullet that flies 400 m
 cc c12d6cb97eb476de85acd742d0af3df10c0fcf7b54c59f9383b838b43e7c4c56 # rounding decides whether a bullet reaches a man exactly 400 m away
 cc 4c588be3774b400d1d7a7bc8550a9d2a6b1ea9b40794e1b3b1eef46ee6869b16 # someone who runs comes closer while the bullet flies, so it gets to him a step sooner
+cc b45bfe8f8ed730e80a95fd04aa1381d2ee996c519ac5fa780bdeed8359fa7215 # trees beside the edge of the map stop bullets that fly over it
+cc 8bd0b190853be88d75bcf7d3399eeb6b203a98b5c4664a081cbb45cb28252530 # the same

@@ -12,6 +12,7 @@ use crate::{Front, Roll, Seat, Sector};
 /// The levels of the chain of command, from the highest to the lowest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Rung {
+    Supreme,
     Army,
     Corps,
     Division,
@@ -23,6 +24,7 @@ pub enum Rung {
 /// Someone who leads: what they lead, by its name or by its number under whoever is above them.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Leader {
+    Supreme,
     Army(String),
     Corps(String),
     Division(usize),
@@ -34,6 +36,7 @@ pub enum Leader {
 impl Leader {
     pub fn rung(&self) -> Rung {
         match self {
+            Self::Supreme => Rung::Supreme,
             Self::Army(_) => Rung::Army,
             Self::Corps(_) => Rung::Corps,
             Self::Division(_) => Rung::Division,
@@ -133,12 +136,10 @@ impl Automation {
 impl Roll {
     /// Everyone above the general of this division, the highest first.
     pub fn chain_above(&self) -> Chain {
-        let above = self.above.iter().rev().enumerate();
-        let above = above.map(|(place, it)| match place {
-            0 => Leader::Army(it.leads.clone()),
-            _ => Leader::Corps(it.leads.clone()),
-        });
-        above.collect()
+        let supreme = (!self.above.is_empty()).then_some(Leader::Supreme);
+        let army = self.army_general().map(|it| Leader::Army(it.leads.clone()));
+        let corps = self.corps().map(|it| Leader::Corps(it.leads.clone()));
+        supreme.into_iter().chain(army).chain(corps).collect()
     }
 
     /// The general of this division, which has this number on the front, with everyone above them.
@@ -207,9 +208,10 @@ impl Front {
                 let above = self.sector.roll.chain_above();
                 return above == chain && self.sector.automation.chosen(chain).is_none();
             }
-            Seat::ArmyGeneral => {
+            seat @ (Seat::SupremeCommander | Seat::ArmyGeneral) => {
                 let above = self.sector.roll.chain_above();
-                return above.get(..1) == Some(chain)
+                let length = if seat == Seat::ArmyGeneral { 2 } else { 1 };
+                return above.get(..length) == Some(chain)
                     && self.sector.automation.chosen(chain).is_none();
             }
             Seat::Platoon(unit, index) => {
@@ -363,6 +365,7 @@ mod tests {
     fn a_leader(rung: usize, which: usize) -> Leader {
         let name = || ["I", "II"][which % 2].to_string();
         [
+            Leader::Supreme,
             Leader::Army(name()),
             Leader::Corps(name()),
             Leader::Division(which),
@@ -375,7 +378,7 @@ mod tests {
 
     /// Few enough that many are above, below or beside each other. Some have no corps.
     fn a_chain() -> impl Strategy<Value = Chain> {
-        (prop::collection::vec(0..2_usize, 1..=6), any::<bool>()).prop_map(
+        (prop::collection::vec(0..2_usize, 1..=7), any::<bool>()).prop_map(
             |(which, has_a_corps)| {
                 let chain = which
                     .iter()
@@ -390,7 +393,7 @@ mod tests {
     fn whom() -> impl Strategy<Value = Whom> {
         prop_oneof![
             a_chain().prop_map(Whom::One),
-            (0..6_usize).prop_map(|rung| Whom::All(a_leader(rung, 0).rung())),
+            (0..7_usize).prop_map(|rung| Whom::All(a_leader(rung, 0).rung())),
         ]
     }
 
@@ -433,7 +436,7 @@ mod tests {
     fn a_front() -> impl Strategy<Value = (Front, Chain)> {
         let divisions = Land::on_the_first_day().len();
         let some = (any::<u64>(), prop::sample::select(&POSTS[..]), 0..divisions);
-        (some, any::<prop::sample::Index>(), 0..6_usize).prop_map(
+        (some, any::<prop::sample::Index>(), 0..7_usize).prop_map(
             |((seed, post, own), who, rungs)| {
                 let front = Front::of_many(seed, post, Land::on_the_first_day(), own);
                 let mut who = who.get(&front.everyone_who_leads()).clone();

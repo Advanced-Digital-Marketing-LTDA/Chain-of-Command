@@ -20,7 +20,7 @@ use crate::terrain::Point;
 use crate::trace::{self, Thing};
 use crate::war::steps_in;
 use crate::{
-    Fighter, Formation, Front, PLATOONS, Role, SeededRandom, Side, Site, Spot, UnitBattle,
+    Fighter, Formation, Front, Holes, PLATOONS, Role, SeededRandom, Side, Site, Spot, UnitBattle,
 };
 
 /// Whoever comes this close to the player's men is real, until they are this far away again, in metres.
@@ -91,7 +91,7 @@ pub struct Band {
 struct Around {
     now: u64,
     in_danger: bool,
-    holes: Vec<Point>,
+    holes: Holes,
 }
 
 impl Band {
@@ -141,6 +141,7 @@ impl Band {
             was_at: formation.at,
         };
         band.fills_up(formation, (morale, gunners), random);
+        band.battle.has_dug(formation.digs);
         band
     }
 
@@ -167,6 +168,7 @@ impl Band {
             man.spot = band.site.spot(at);
             (man.was, man.goal) = (man.spot, man.spot);
         }
+        band.battle.has_dug(formation.digs);
         band
     }
 
@@ -312,6 +314,7 @@ impl Band {
     /// Everyone goes on by one step.
     fn step(&mut self, now: u64, random: &mut SeededRandom) {
         self.battle.sees_the_clock(now);
+        self.battle.everyone_calms_down();
         self.battle.bullets_fly(now, random);
         self.battle.own_men_were_hit(&mut Vec::new());
         self.battle.shots_fade(now);
@@ -319,6 +322,7 @@ impl Band {
             self.sees_who_is_there(now, random);
         }
         self.battle.a_band_moves(&self.ways, now);
+        self.battle.everyone_digs(now);
         if self.looks_around(now) {
             let battle = &mut self.battle;
             battle.everyone_shoots(now, random);
@@ -364,7 +368,7 @@ impl Battle {
         self.fighters.iter().any(|man| {
             man.can_fight()
                 && self
-                    .nearest_stranger(man.role.is_soviet(), man.spot, |_| true)
+                    .nearest_stranger(man.role.is_soviet(), self.eyes_of(man), |_| true)
                     .is_some()
         })
     }
@@ -379,7 +383,7 @@ impl Battle {
     ) -> Vec<Option<(Spot, f32)>> {
         let way = |man: &Fighter| {
             let is_soviet = man.role.is_soviet();
-            let seen = self.nearest_stranger(is_soviet, man.spot, |_| true);
+            let seen = self.nearest_stranger(is_soviet, self.eyes_of(man), |_| true);
             let seen = seen.map(|(at, _)| self.crossfire.strangers[at]);
             let there = seen.map_or(looks_at, |it| (!it.is_dug_in).then_some(it.spot));
             let there = there.filter(|there| chases && there.distance(man.goal) <= CHASES_WITHIN);
@@ -419,6 +423,7 @@ impl Battle {
                     man.stops = gets_down(own(man.rhythm as usize, index));
                     (there, MARCH)
                 }
+                Some(way) if let Some(hides) = self.goes_under_fire(&man, way) => hides,
                 Some((there, pace)) if pace == ATTACK => {
                     self.finds_a_way(&mut man, there, pace, now)
                 }
@@ -450,7 +455,8 @@ impl Battle {
             if !soviet.role.is_soviet() || !soviet.can_fight() {
                 continue;
             }
-            let Some((at, away)) = self.nearest_stranger(true, soviet.spot, |_| true) else {
+            let Some((at, away)) = self.nearest_stranger(true, self.eyes_of(&soviet), |_| true)
+            else {
                 continue;
             };
             if away > HAND_TO_HAND || !random.chance(ONE_FALLS * steps as f32) {
@@ -944,7 +950,6 @@ mod tests {
         let up = Look {
             heading: 0.0,
             pitch: 1.0,
-            sights: true,
         };
         front.fires(up);
         assert!(is_seen(&mut front));
@@ -1000,7 +1005,6 @@ mod tests {
         let up = Look {
             heading: 0.0,
             pitch: 1.0,
-            sights: true,
         };
         front.fires(up);
         for _ in 0..MINUTE {
@@ -1020,7 +1024,6 @@ mod tests {
             let high = Look {
                 heading: 0.0,
                 pitch: 0.75,
-                sights: false,
             };
             front.war.battle.holds_fire.fill(true);
             front.war.battle.player_throws(high, front.war.steps());

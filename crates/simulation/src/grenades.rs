@@ -72,7 +72,7 @@ impl Battle {
             if index == player || man.kit.grenades == 0 || !is_free {
                 continue;
             }
-            let own = self.nearest_enemy(man.role, man.spot);
+            let own = self.nearest_enemy(man.role, self.eyes_of(&man));
             let stranger = self
                 .stranger_before(&man, own, &self.muzzle_of(index))
                 .map(|(at, _)| at);
@@ -167,6 +167,7 @@ impl Battle {
             let chance = cover.hit_by_a_shell(man.spot.distance(at) / throws, on_his_feet);
             man.may_fall(chance, HitBy::Shell, random);
         }
+        self.bursts_beside_them(at, throws);
     }
 }
 
@@ -219,11 +220,7 @@ mod tests {
     }
 
     fn looks(heading: f32, pitch: f32) -> Look {
-        Look {
-            heading,
-            pitch,
-            sights: false,
-        }
+        Look { heading, pitch }
     }
 
     proptest! {
@@ -529,7 +526,8 @@ mod tests {
             let hits = |mut battle: Battle, throws| {
                 let before = battle.fighters[MAN];
                 battle.splinters_fly(at, throws, &mut SeededRandom::new(seed));
-                (battle.fighters[MAN] != before, battle.fighters[MAN].fallen)
+                let man = battle.fighters[MAN];
+                (man.wounds != before.wounds || man.fallen != before.fallen, man.fallen)
             };
             let battle = scene(metres, walks);
             let reaches = battle.splinters_reach(at, throws);

@@ -3,7 +3,9 @@
 use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
 
 use godot::prelude::*;
-use simulation::{Extent, Ground, Isthmus, Land, Place, Point, Site, Spot, Terrain, Works};
+use simulation::{
+    Extent, Ground, Isthmus, Land, LyingKind, Place, Point, Site, Spot, Terrain, Works,
+};
 
 use crate::map::place;
 use crate::{WarSession, buffer, own_number, standing_at};
@@ -93,21 +95,32 @@ pub fn facing(bearing: f32) -> Basis {
     Basis::from_axis_angle(Vector3::UP, std::f32::consts::PI - bearing)
 }
 
-/// How much steeper slopes look than they are.
-const STEEPER: f32 = 3.0;
-
-/// How light the ground is here for its slope, where 1 is flat ground.
-fn slope_shade(east: i32, north: i32) -> f32 {
-    let height = |east, north| height(Place { east, north }.into());
-    let here = height(east, north);
-    let falls = (here - height(east - 1, north)) + (here - height(east, north + 1));
-    (1.0 + STEEPER * falls).clamp(0.6, 1.1)
-}
-
 /// Every house of Summa. Those of the whole Isthmus come with their pieces of ground.
 fn all_houses() -> Vec<Point> {
     let extent = ground().extent();
     ground().houses(extent.corner, extent.wide.max(extent.deep))
+}
+
+/// The boulders, the stumps and the fallen trunks that are drawn here, each as the buffer of a MultiMesh. A boulder
+/// reaches as far as a metre around its middle in its mesh, and a trunk a metre to either side.
+pub(crate) fn lying_by_kind(
+    all: impl Iterator<Item = (Vector3, LyingKind)>,
+) -> Array<PackedFloat32Array> {
+    let mut kinds = [Vec::new(), Vec::new(), Vec::new()];
+    for (at, kind) in all {
+        let by_chance = own_number(at.x, at.z) * std::f32::consts::TAU;
+        let (which, turned, size) = match kind {
+            LyingKind::Boulder(reach) => (0, by_chance, Vector3::splat(reach)),
+            LyingKind::Stump => (1, by_chance, Vector3::ONE),
+            LyingKind::Trunk(half, bearing) => (2, bearing, Vector3::new(1.0, 1.0, half)),
+        };
+        let basis = Basis::from_axis_angle(Vector3::UP, -turned) * Basis::from_scale(size);
+        kinds[which].push(Transform3D::new(basis, at));
+    }
+    kinds
+        .into_iter()
+        .map(|places| buffer(places.into_iter()))
+        .collect()
 }
 
 #[godot_api(secondary)]
@@ -170,8 +183,7 @@ impl WarSession {
     }
 
     /// The same square as a picture with one pixel for each metre, three bytes each, from the north-west
-    /// to the south-east. The colors are for woods, open ground, swamp, ice, villages, roads and rivers,
-    /// lighter on slopes that face the north-west and darker behind them, like hills on a map.
+    /// to the south-east. The colors are for woods, open ground, swamp, ice, villages, roads and rivers.
     #[func]
     fn ground_picture(corner: Vector2i, side: i32, colors: PackedColorArray) -> PackedByteArray {
         let color_at = |point: Point| {
@@ -196,8 +208,7 @@ impl WarSession {
                     };
                     mixed + color_at(point) * 0.25
                 });
-                let shaded = mixed * slope_shade(corner.x + east, corner.y + north);
-                picture.extend([shaded.r8(), shaded.g8(), shaded.b8()]);
+                picture.extend([mixed.r8(), mixed.g8(), mixed.b8()]);
             }
         }
         picture.into()
@@ -207,10 +218,16 @@ impl WarSession {
     /// origin. They are the buffer of a MultiMesh.
     #[func]
     fn trees(corner: Vector2i, side: i32, pines: bool) -> PackedFloat32Array {
-        const ONE_PINE_IN: f32 = 0.3;
         let trees = ground().trees(place(corner), side).into_iter();
-        let wanted = trees.filter(|tree| (own_number(tree.z, tree.x) < ONE_PINE_IN) == pines);
+        let wanted = trees.filter(|tree| tree.is_a_pine() == pines);
         buffer(wanted.map(|tree| standing_at(tree.x, tree.z, tree.height)))
+    }
+
+    /// The boulders, stumps and fallen trunks in the same square, as such buffers.
+    #[func]
+    fn lying(corner: Vector2i, side: i32) -> Array<PackedFloat32Array> {
+        let lying = ground().lying(place(corner), side).into_iter();
+        lying_by_kind(lying.map(|it| (drawn(it.at, 0.0), it.kind)))
     }
 
     /// The same trees on the map, in metres from its south-western corner.

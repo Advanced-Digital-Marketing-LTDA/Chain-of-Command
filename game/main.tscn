@@ -12,6 +12,7 @@
 [ext_resource type="Script" path="res://eye_level.gd" id="10"]
 [ext_resource type="Script" path="res://corps_screen.gd" id="11"]
 [ext_resource type="Script" path="res://army_screen.gd" id="12"]
+[ext_resource type="Script" path="res://supreme_screen.gd" id="supreme"]
 
 [sub_resource type="Environment" id="Environment_1"]
 background_mode = 1
@@ -53,8 +54,6 @@ material_override = SubResource("Snow_1")
 
 [node name="Trees" type="Node3D" parent="Battlefield"]
 
-[node name="Craters" type="MultiMeshInstance3D" parent="Battlefield"]
-
 [node name="Chosen" type="MultiMeshInstance3D" parent="Battlefield"]
 
 [node name="Tanks" type="Node3D" parent="Battlefield"]
@@ -89,6 +88,11 @@ script = ExtResource("11")
 layer = 0
 visible = false
 script = ExtResource("12")
+
+[node name="SupremeScreen" type="CanvasLayer" parent="."]
+layer = 0
+visible = false
+script = ExtResource("supreme")
 
 [node name="DayEnd" type="CanvasLayer" parent="."]
 layer = 2

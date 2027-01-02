@@ -595,9 +595,11 @@ func show_war() -> void:
 		_map.show_supplies(_war.supply_station(), _war.trucks_on_the_way(), _war.sleds_on_the_way())
 	_show_unit(units)
 	_show_guns(guns)
-	_weather.text = WarText.forecast(_war.forecast())
+	# A text that changes and changes back in one frame is laid out again each time.
+	var weather := WarText.forecast(_war.forecast())
 	if WarText.is_the_isthmus:
-		_weather.text += "\n" + WarText.ice(_war.ice())
+		weather += "\n" + WarText.ice(_war.ice())
+	_weather.text = weather
 	var relations := _war.relations()
 	_relations.text = "Standing %d    Trust %d    Fear %d" % [relations.standing, relations.trust, relations.fear]
 	_relations.tooltip_text = "Your Standing with %s, and how much your commanders trust and fear you." % WarText.superior()
@@ -637,7 +639,7 @@ func _show_the_staff() -> void:
 
 func _show_the_defenses() -> void:
 	var forts := _war.forts()
-	var minute := _war.unix_time() / 60
+	var minute := WarText.minute(_war.unix_time())
 	if minute != _works_of:
 		_works_of = minute
 		_map.show_fieldworks(_war.fieldworks(), forts)
@@ -822,8 +824,7 @@ func _show_unit(units: Array[Dictionary]) -> void:
 	_place.text = where[0].to_upper() + where.substr(1)
 	var temperament := _war.unit_temperament(_chosen)
 	var record := _war.unit_service_record(_chosen, WarText.SERVICE_RECORDS[temperament].size())
-	_show_its_commander(unit, _war.unit_commander(_chosen), temperament, record, _war.unit_strength(_chosen))
-	_regard.text += " Fights of the company: %d." % unit.fights
+	_show_its_commander(unit, _war.unit_commander(_chosen), temperament, record, _war.unit_strength(_chosen), " Fights of the company: %d." % unit.fights)
 	_strength.text = WarText.strength(unit)
 	var none_are_free: bool = _war.engineers().free == 0
 	_engineers.disabled = unit.engineers_sent or none_are_free
@@ -834,9 +835,9 @@ func _show_unit(units: Array[Dictionary]) -> void:
 	_orders.text = _latest_orders(_since_dawn(_chosen))
 
 
-func _show_its_commander(officer: Dictionary, its_name: String, temperament: String, record: int, strength: String) -> void:
+func _show_its_commander(officer: Dictionary, its_name: String, temperament: String, record: int, strength: String, more := "") -> void:
 	_record.text = "%s. %s %s" % [its_name, WarText.SERVICE_RECORDS[temperament][record], WarText.STRENGTHS[strength]]
-	_regard.text = "Standing with you %d, trust in you %d, fear of you %d." % [officer.standing, officer.trust, officer.fear]
+	_regard.text = "Standing with you %d, trust in you %d, fear of you %d.%s" % [officer.standing, officer.trust, officer.fear, more]
 	_regard.visible = not officer.awaits_a_replacement
 	if officer.awaits_a_replacement:
 		_record.text = "A new commander is on the way. It takes 20 to 35 minutes."
@@ -870,8 +871,7 @@ func _show_more_or_less(units: Array[Dictionary]) -> void:
 		losses += units[company].losses
 		var orders := _latest_orders(_since_dawn(company)).get_slice("\n", 0)
 		lines.append("%s: %s. %s" % [WarText.units[company], WarText.men(units[company].men), orders])
-	_strength.text = "%s left, %d lost." % [WarText.men(men), losses]
-	_strength.text += " One Order goes to all of its companies, and they gather close to the place, on dry land."
+	_strength.text = "%s left, %d lost. One Order goes to all of its companies, and they gather close to the place, on dry land." % [WarText.men(men), losses]
 	_orders.text = "\n".join(lines)
 
 

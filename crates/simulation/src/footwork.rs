@@ -6,9 +6,10 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
+use crate::land::{Lying, LyingKind, Obstacle};
 use crate::scene::Standing;
 use crate::terrain::Point;
-use crate::{Extent, Formation, Place, Side, Terrain, UnitBattle};
+use crate::{Battlefield, Extent, Formation, Holes, Place, Side, Terrain, UnitBattle};
 
 /// Groups with an enemy this close go in rushes, in metres.
 pub(crate) const RUSHES_WITHIN: f32 = 300.0;
@@ -35,8 +36,13 @@ const MAN_DRIFTS: f32 = 1.2;
 /// How close men get to the middle of a trunk and of a house.
 const TRUNK: f32 = 0.4;
 const HOUSE: f32 = 4.6;
-/// How far behind a trunk someone kneels.
+/// How far behind a trunk someone kneels, and how far behind the edge of whatever lies in the woods he lies.
 const BEHIND_A_TRUNK: f32 = 0.8;
+const BEHIND_ITS_EDGE: f32 = 0.5;
+/// How close men get to the edge of a boulder. They step over stumps and fallen trunks.
+const BESIDE_A_BOULDER: f32 = 0.25;
+/// A fallen trunk covers whoever lies behind it if the enemy sees at least this part of its length.
+const ACROSS: f32 = 0.5;
 /// The way around something leads this far to either side of where he wanted to go.
 const ASIDE: [f32; 11] = [0.0, 0.8, -0.8, 1.6, -1.6, 2.8, -2.8, 4.5, -4.5, 7.0, -7.0];
 /// The trees of so many metres by as many are kept together.
@@ -74,7 +80,7 @@ pub(crate) struct March<'a> {
     /// Whether the player could see where he steps.
     pub is_close: bool,
     /// Where shells have left holes.
-    pub holes: &'a [Point],
+    pub holes: &'a Holes,
 }
 
 /// Always the same number from 0 to 1 for these two.
@@ -93,7 +99,7 @@ fn seen_along(bearing: f32, from: Point, to: Point) -> (f32, f32) {
     (sin * east + cos * north, cos * east - sin * north)
 }
 
-fn beside(at: Point, bearing: f32, ahead: f32, right: f32) -> Point {
+pub(crate) fn beside(at: Point, bearing: f32, ahead: f32, right: f32) -> Point {
     let (sin, cos) = bearing.sin_cos();
     Point {
         east: at.east + sin * ahead + cos * right,
@@ -108,14 +114,20 @@ const _: () = assert!(BLOCK == PATCH * PATCHES);
 /// Everything closer than this to a wall counts as the same house.
 const ALL_OF_A_HOUSE: f32 = 10.0;
 
-/// The trunks in a patch, by where they stand.
-type Patch = OnceLock<Vec<Point>>;
+/// What stands and lies in a patch.
+type Patch = OnceLock<Vec<Obstacle>>;
 
 #[derive(Debug)]
 struct Block {
     houses: Vec<Point>,
     trees: Vec<Patch>,
+    heights: Vec<OnceLock<Heights>>,
 }
+
+/// The height of the ground at each corner of the squares in a patch that are this wide, in metres.
+const HEIGHTS_APART: i32 = 2;
+const HEIGHTS: usize = (PATCH / HEIGHTS_APART) as usize + 1;
+type Heights = [[f32; HEIGHTS]; HEIGHTS];
 
 /// Trunks and houses, which are worked out once someone comes close to them.
 #[derive(Debug, Default)]
@@ -155,6 +167,7 @@ fn block(ground: &Terrain, column: i32, row: i32) -> &Block {
         Block {
             houses: ground.houses(corner, BLOCK),
             trees: (0..PATCHES * PATCHES).map(|_| Patch::new()).collect(),
+            heights: (0..PATCHES * PATCHES).map(|_| OnceLock::new()).collect(),
         }
     })
 }
@@ -171,7 +184,7 @@ fn houses_near(ground: &Terrain, at: Point, within: f32) -> impl Iterator<Item =
         .filter(move |house| house.distance(at) <= within)
 }
 
-fn trees_of(ground: &Terrain, column: i32, row: i32) -> &[Point] {
+fn patch(ground: &Terrain, column: i32, row: i32) -> &[Obstacle] {
     let its_block = block(ground, column / PATCHES, row / PATCHES);
     let patch = row % PATCHES * PATCHES + column % PATCHES;
     its_block.trees[patch as usize].get_or_init(|| {
@@ -179,17 +192,57 @@ fn trees_of(ground: &Terrain, column: i32, row: i32) -> &[Point] {
             east: ground.obstacles().corner.east + column * PATCH,
             north: ground.obstacles().corner.north + row * PATCH,
         };
-        let trees = ground.trees(corner, PATCH).into_iter();
-        let on_the_map = trees.map(|tree| Point {
-            east: -tree.x,
-            north: tree.z,
-        });
-        on_the_map.collect()
+        ground.what_stands(corner, PATCH)
     })
 }
 
-/// The trunks this close to a place.
-fn trunks_near(ground: &Terrain, at: Point, within: f32) -> impl Iterator<Item = Point> {
+/// How high the ground is here, as someone sees it from afar. That takes much less time than `Terrain::height`, from
+/// which it is never off by more than a few centimetres.
+pub(crate) fn height_from_afar(ground: &Terrain, at: Point) -> f32 {
+    let all = ground.obstacles();
+    let (x, y) = (
+        at.east - all.corner.east as f32,
+        at.north - all.corner.north as f32,
+    );
+    let patch = |metres: f32| (metres / PATCH as f32).floor() as i32;
+    let (column, row) = (patch(x), patch(y));
+    let is_known =
+        (0..all.columns * PATCHES).contains(&column) && (0..all.rows * PATCHES).contains(&row);
+    if !is_known {
+        return ground.height(ground.within(at));
+    }
+    let its_block = block(ground, column / PATCHES, row / PATCHES);
+    let number = row % PATCHES * PATCHES + column % PATCHES;
+    let heights = its_block.heights[number as usize].get_or_init(|| {
+        let corner = |from: i32, patch: i32, step: usize| {
+            (from + patch * PATCH + step as i32 * HEIGHTS_APART) as f32
+        };
+        std::array::from_fn(|up| {
+            std::array::from_fn(|right| {
+                ground.height(Point {
+                    east: corner(all.corner.east, column, right),
+                    north: corner(all.corner.north, row, up),
+                })
+            })
+        })
+    });
+    let square = |metres: f32, patch: i32| {
+        let from = (metres - (patch * PATCH) as f32) / HEIGHTS_APART as f32;
+        let square = (from as usize).min(HEIGHTS - 2);
+        (square, from - square as f32)
+    };
+    let ((right, part), (up, above)) = (square(x, column), square(y, row));
+    let along = |row: &[f32; HEIGHTS]| row[right] + (row[right + 1] - row[right]) * part;
+    let (low, high) = (along(&heights[up]), along(&heights[up + 1]));
+    low + (high - low) * above
+}
+
+/// What stands and lies this close to a place, by its middle.
+pub(crate) fn what_stands_near(
+    ground: &Terrain,
+    at: Point,
+    within: f32,
+) -> impl Iterator<Item = Obstacle> {
     let all = ground.obstacles();
     let columns = squares_near(
         at.east - all.corner.east as f32,
@@ -203,11 +256,27 @@ fn trunks_near(ground: &Terrain, at: Point, within: f32) -> impl Iterator<Item =
         PATCH,
         all.rows * PATCHES,
     );
-    let trees = columns.flat_map(move |column| {
+    let all = columns.flat_map(move |column| {
         let rows = rows.clone();
-        rows.flat_map(move |row| trees_of(ground, column, row).iter().copied())
+        rows.flat_map(move |row| patch(ground, column, row).iter().copied())
     });
-    trees.filter(move |tree| tree.distance(at) <= within)
+    all.filter(move |it| it.at().distance(at) <= within)
+}
+
+/// The trees and boulders that a man this close to a place could walk into, and how close he gets to the middle of
+/// each.
+fn in_the_way_near(ground: &Terrain, at: Point, within: f32) -> impl Iterator<Item = (Point, f32)> {
+    let widest = Lying::REACHES + BESIDE_A_BOULDER;
+    let all = what_stands_near(ground, at, within + widest);
+    let all = all.filter_map(|it| match it {
+        Obstacle::Tree(tree) => Some((tree.at(), TRUNK)),
+        Obstacle::Lying(Lying {
+            at,
+            kind: LyingKind::Boulder(reach),
+        }) => Some((at, reach + BESIDE_A_BOULDER)),
+        Obstacle::Lying(_) => None,
+    });
+    all.filter(move |(middle, size)| middle.distance(at) < within + size)
 }
 
 /// The nearest place to this one that is in no trunk and in no house.
@@ -225,8 +294,8 @@ pub(crate) fn free_place(ground: &Terrain, at: Point) -> Point {
     if let Some(house) = houses_near(ground, at, HOUSE).next() {
         return out_of(house, HOUSE + 0.2);
     }
-    let trunk = trunks_near(ground, at, TRUNK).next();
-    trunk.map_or(at, |trunk| out_of(trunk, TRUNK + 0.1))
+    let thing = in_the_way_near(ground, at, 0.0).next();
+    thing.map_or(at, |(middle, size)| out_of(middle, size + 0.1))
 }
 
 /// Whether nothing stands on the straight way between these two.
@@ -240,7 +309,7 @@ fn is_clear(ground: &Terrain, from: Point, to: Point) -> bool {
         nearest.distance(it) < within && from.distance(it) >= within
     };
     houses_near(ground, middle, metres / 2.0 + HOUSE).all(|it| !is_in_the_way(it, HOUSE))
-        && trunks_near(ground, middle, metres / 2.0 + TRUNK).all(|it| !is_in_the_way(it, TRUNK))
+        && in_the_way_near(ground, middle, metres / 2.0).all(|(it, size)| !is_in_the_way(it, size))
 }
 
 /// Where someone goes who wants to get there and finds a tree or a house in his way.
@@ -262,17 +331,21 @@ pub(crate) fn cover_near(
     at: Point,
     enemy: f32,
     within: f32,
-    holes: &[Point],
+    holes: &Holes,
     who: f32,
 ) -> Option<(Point, Stance)> {
-    const IN_A_HOLE: f32 = 0.7;
-    let hole = holes.iter().map(|hole| {
-        let place = beside(*hole, who * std::f32::consts::TAU, IN_A_HOLE, 0.0);
-        (place, Stance::Lies)
-    });
-    let tree = trunks_near(ground, at, within + BEHIND_A_TRUNK).map(|trunk| {
-        let place = beside(trunk, enemy, -BEHIND_A_TRUNK, 0.0);
-        (place, Stance::Kneels)
+    let hole = holes
+        .near(at, within + Holes::REACH)
+        .map(|hole| (hole.lies_in(enemy, who), Stance::Lies));
+    let around = holes.what_is_left_near(ground, at, within + Lying::REACHES + BEHIND_A_TRUNK);
+    let thing = around.filter_map(|it| match it {
+        // Nobody hides behind a trunk as thin as a young tree's.
+        Obstacle::Tree(tree) if tree.height < *Battlefield::TREE_HEIGHTS.start() => None,
+        Obstacle::Tree(tree) => {
+            let place = beside(tree.at(), enemy, -BEHIND_A_TRUNK, 0.0);
+            Some((place, Stance::Kneels))
+        }
+        Obstacle::Lying(it) => behind(it, at, enemy).map(|place| (place, Stance::Lies)),
     });
     let corner = houses_near(ground, at, within + ALL_OF_A_HOUSE).flat_map(move |house| {
         let corner = move |right| beside(house, enemy, -3.5, right);
@@ -282,7 +355,19 @@ pub(crate) fn cover_near(
         let close = all.filter(|(place, _)| place.distance(at) <= within);
         close.min_by(|a, b| a.0.distance(at).total_cmp(&b.0.distance(at)))
     };
-    near(&mut { hole }).or_else(|| near(&mut tree.chain(corner)))
+    near(&mut { hole }).or_else(|| near(&mut thing.chain(corner)))
+}
+
+/// Where someone who comes from here lies behind this, with the enemy in this direction. A trunk that points at the
+/// enemy covers nobody.
+fn behind(it: Lying, from: Point, enemy: f32) -> Option<Point> {
+    let (nearest, reach) = it.nearest_to(from);
+    if let LyingKind::Trunk(_, bearing) = it.kind
+        && (bearing - enemy).sin().abs() < ACROSS
+    {
+        return None;
+    }
+    Some(beside(nearest, enemy, -(reach + BEHIND_ITS_EDGE), 0.0))
 }
 
 /// How a man gets down where there is nothing to hide behind.

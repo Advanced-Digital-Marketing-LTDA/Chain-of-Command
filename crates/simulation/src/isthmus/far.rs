@@ -94,6 +94,7 @@ impl Isthmus {
             self.mostly(Self::mirrored(there)) == Ground::Woods
         });
         let share = woods.count() as f32 / sides.len() as f32;
-        self.height(Self::mirrored(at)) + f32::midpoint(*trees.start(), *trees.end()) * share
+        self.height_on_maps(Self::mirrored(at))
+            + f32::midpoint(*trees.start(), *trees.end()) * share
     }
 }

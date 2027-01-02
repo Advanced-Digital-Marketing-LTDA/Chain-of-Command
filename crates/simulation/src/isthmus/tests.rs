@@ -133,10 +133,11 @@ proptest! {
 
     #[test]
     fn the_drawn_ground_goes_through_the_heights_and_stays_between_them(
-        at in places(), right in 0i32..=10, up in 0i32..=10,
+        at in places(), right in 0..=Piece::APART, up in 0..=Piece::APART,
     ) {
         let corner = corner_of(at, Piece::APART);
-        let corners = [(0, 0), (10, 0), (0, 10), (10, 10)].map(|(east, north)| {
+        const SIDE: i32 = Piece::APART;
+        let corners = [(0, 0), (SIDE, 0), (0, SIDE), (SIDE, SIDE)].map(|(east, north)| {
             isthmus().height(Place { east: corner.east + east, north: corner.north + north }.into())
         });
         let low = corners.into_iter().fold(f32::INFINITY, f32::min);
@@ -144,8 +145,8 @@ proptest! {
         let (east, north) = (f64::from(corner.east + right), f64::from(corner.north + up));
         let drawn = isthmus().drawn_height(east, north);
         prop_assert!((low - 0.01..=high + 0.01).contains(&drawn));
-        if right % 10 == 0 && up % 10 == 0 {
-            let its_own = corners[(right / 10 + up / 10 * 2) as usize];
+        if right % SIDE == 0 && up % SIDE == 0 {
+            let its_own = corners[(right / SIDE + up / SIDE * 2) as usize];
             prop_assert!((drawn - its_own).abs() < 0.01);
         }
     }
@@ -517,7 +518,7 @@ proptest! {
             prop_assert_eq!(here.heights[index * points + points - 1], east.heights[index * points]);
             prop_assert_eq!(here.heights[(points - 1) * points + index], north.heights[index]);
         }
-        for [east, north, ground, tall] in here.trees {
+        for [east, north, ground, tall] in here.spruces.into_iter().chain(here.pines) {
             prop_assert!((0.0..=100.0).contains(&east) && (0.0..=100.0).contains(&north));
             let at = (f64::from(corner.east) + f64::from(east), f64::from(corner.north) + f64::from(north));
             prop_assert!((ground - isthmus().drawn_height(at.0, at.1)).abs() < 0.05);
@@ -590,7 +591,7 @@ proptest! {
             if Isthmus::inside(there) != there {
                 continue;
             }
-            let above = height - isthmus().height(there);
+            let above = height - isthmus().height_on_maps(there);
             let sides = [(-0.5, -0.5), (-0.5, 0.5), (0.5, -0.5), (0.5, 0.5)].map(|(east, north)| {
                 let there = Point {
                     east: there.east + east * Far::APART as f32,
@@ -690,7 +691,7 @@ proptest! {
         let metres = metres as f32;
         let apart = metres.max(20.0);
         let height = |east: f32, north: f32| {
-            isthmus().height(Point { east: at.east + east, north: at.north + north })
+            isthmus().height_on_maps(Point { east: at.east + east, north: at.north + north })
         };
         let falls = 2.0 * height(0.0, 0.0) - height(-apart, 0.0) - height(0.0, apart);
         let light = isthmus().relief(at, metres);

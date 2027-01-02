@@ -490,9 +490,9 @@ impl Battle {
         if self.holds_fire[squad] || self.down[squad] || !is_heard {
             return None;
         }
-        let own = self.nearest_enemy(leader.role, leader.spot);
+        let own = self.nearest_enemy(leader.role, self.eyes_of(&leader));
         let own = own.map(|enemy| self.fighters[enemy].spot.distance(leader.spot));
-        let stranger = self.nearest_stranger(false, leader.spot, |_| true);
+        let stranger = self.nearest_stranger(false, self.eyes_of(&leader), |_| true);
         let nearest = own.into_iter().chain(stranger.map(|(_, away)| away));
         let nearest = nearest.min_by(f32::total_cmp)?;
         (nearest <= FIRES_WITHIN).then(|| (nearest, leader.judges_distances()))

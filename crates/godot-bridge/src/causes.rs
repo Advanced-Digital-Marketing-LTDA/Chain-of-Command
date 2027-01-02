@@ -69,6 +69,7 @@ fn name(sector: &Sector, who: Who) -> String {
         Who::Above(number) => {
             format!("The General of the {}", roll.above[number].leads)
         }
+        Who::SupremeCommander => "The Supreme Commander".into(),
         Who::General if land == Land::summa() => "The Branch General".into(),
         Who::General => "The Division General".into(),
         Who::Superior(number) => {
@@ -96,7 +97,7 @@ fn name(sector: &Sector, who: Who) -> String {
 /// The level of command, by the name that GDScript uses.
 fn level(who: Who) -> &'static str {
     match who {
-        Who::Above(_) | Who::General => "general",
+        Who::SupremeCommander | Who::Above(_) | Who::General => "general",
         Who::Superior(_) => "superiors",
         Who::Company(_) | Who::Tanks(_) => "companies",
         Who::Platoon(..) => "platoons",
@@ -439,6 +440,7 @@ pub fn reason(reason: Reason) -> &'static str {
         Reason::OneIsBroken => "the division there has lost too many men",
         Reason::CorpsWantsIt => "the Corps General wants it",
         Reason::ArmyWantsIt => "the General of the Army wants it",
+        Reason::SupremeCommanderWantsIt => "the Supreme Commander wants it",
     }
 }
 
@@ -525,6 +527,7 @@ fn words(sector: &Sector, what: What) -> String {
         }
         .into(),
         What::WritesToTheCorps(word) => match word {
+            Word::HasThePlace => "writes that it holds the place",
             Word::Holds => "writes to the corps that the division holds",
             Word::NeedsHelp => "writes to the corps that the division needs help",
             Word::BrokenThrough => "writes to the corps that the enemy has broken through",

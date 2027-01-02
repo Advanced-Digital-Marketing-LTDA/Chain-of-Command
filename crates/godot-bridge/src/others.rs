@@ -105,6 +105,7 @@ impl WarSession {
                     Into::Snow => 0.0,
                     Into::Wood => 1.0,
                     Into::Steel => 2.0,
+                    Into::Stone => 3.0,
                     Into::Body => return None,
                 };
                 let at = on_the_ground(shown(site, it.spot), it.above);

@@ -74,13 +74,14 @@ func play() -> void:
 	await _until(func() -> bool: return war.seconds_until_ready() == 0.0)
 
 	await _hold(MOUSE_BUTTON_RIGHT, true)
-	check(eyes.over_the_sights and war.goes_astray(true) < war.goes_astray(false), "the right button brings up the sights, which shoot straighter")
+	check(eyes.over_the_sights and war.sways(true, false) < war.sways(false, false), "the right button brings up the sights, which sway less")
+	await _check_the_aim(war, eyes)
 	await _hold(MOUSE_BUTTON_RIGHT, false)
 	check(not eyes.over_the_sights, "letting go lowers them")
-	var astray := war.goes_astray(true)
+	var sways := war.sways(true, false)
 	await press_key(KEY_X)
 	await frames(10)
-	check(war.crouches() and war.goes_astray(true) < astray, "crouching is steadier")
+	check(war.crouches() and war.sways(true, false) < sways, "crouching is steadier")
 	await press_key(KEY_X)
 	await press_key(KEY_B)
 	await frames(60)
@@ -160,7 +161,11 @@ func play() -> void:
 	war.load(saved)
 	check(war.save() == saved and war.own_squad() == 3, "it can be saved")
 
-	await fast_forward_until(func() -> bool: return _fell_or_over() or not war.enemies_known_here().is_empty())
+	# Nobody may attack this platoon on the first day.
+	await fast_forward_until(func() -> bool:
+		if war.ending():
+			game.start_next_day()
+		return _fell_or_over() or not war.enemies_known_here().is_empty())
 	check(not _fell_or_over(), "the platoon sees Soviets")
 	war.set_paused(true)
 	await press_key(KEY_M)
@@ -179,6 +184,31 @@ func play() -> void:
 	_shoot_at_an_attack_on_others()
 	_creep_up_on_soviets()
 	await _watch_a_runner()
+
+
+## Over the sights, the bullet goes where the front sight is, whatever the barrel does, and a shot leaves the
+## view higher than it was.
+func _check_the_aim(war: WarSession, eyes: FirstPerson) -> void:
+	var rifle: Rifle = eyes._rifle
+	var is_true := true
+	for _try in 30:
+		eyes.turn(Vector2(randf_range(-400.0, 400.0), randf_range(-100.0, 100.0)))
+		await frames(20)
+		var front := rifle.global_transform * Vector3(0.0, 0.0, Rifle.MUZZLES[war.arm()])
+		var along := (front - eyes.global_position).normalized()
+		var points := eyes.barrel()
+		is_true = is_true and along.distance_to(Basis.from_euler(Vector3(points.y, points.x, 0.0)) * Vector3.FORWARD) < 0.002
+	check(is_true, "the front sight covers where the bullet goes")
+	await _until(func() -> bool: return war.seconds_until_ready() == 0.0)
+	eyes.pitch = 0.0
+	await _click(MOUSE_BUTTON_LEFT)
+	await frames(60)
+	check(eyes.pitch > 0.005, "the muzzle stays up after a shot until the player pulls it down")
+	await _until(func() -> bool: return war.seconds_until_ready() == 0.0)
+	await press_key(KEY_SHIFT)
+	await frames(60)
+	check(eyes._handling.is_holding_breath(true) and eyes._handling.air() < 1.0, "Shift holds the breath over the sights")
+	await release_key(KEY_SHIFT)
 
 
 func _shows_everyone(map: SituationMap) -> bool:
@@ -216,7 +246,7 @@ func _shoot_at_an_attack_on_others() -> void:
 		var fallen: Array[int] = []
 		for pitch: float in [1.2, atan2(up, way.length())]:
 			check(war.load(before).is_empty(), "the moment before the shot can be played again")
-			war.fire(atan2(-way.x, -way.y), pitch, true)
+			war.fire(atan2(-way.x, -way.y), pitch)
 			# The bullet has to get there.
 			war.set_paused(false)
 			war.set_speed(1)

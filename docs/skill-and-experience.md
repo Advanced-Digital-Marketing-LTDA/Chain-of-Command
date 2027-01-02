@@ -34,7 +34,7 @@ Every AI soldier on both sides fights as well as their shooting, fieldcraft and 
 | | Poor, below 95% | Usual | Very good, from 125% |
 | --- | --- | --- | --- |
 | Opens fire with a rifle | from 149 metres | from 110 metres | from 77 metres, and only at what they see |
-| Cover | stays in the open and on their feet | uses it | uses it |
+| Cover on the way | stays in the open and on their feet until [shot at](under-fire.md) | uses it | uses it |
 | After a shot | stays | stays | moves 1.5 metres aside for 3 seconds, and is hit 40% less often meanwhile |
 | Going for a tank | straight at it | straight at it | around its side and up from behind |
 

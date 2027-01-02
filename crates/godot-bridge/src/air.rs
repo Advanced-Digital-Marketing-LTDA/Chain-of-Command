@@ -5,8 +5,8 @@ use std::f32::consts::PI;
 use godot::prelude::*;
 use simulation::{
     AirAnswer, AirCover, AirMission, AirPlan, AirReport, Aircraft, CorpsCommand, CrewsTell, Deeds,
-    Fleet, Flight, FlyingWeather, GUARDS_WITHIN, InBadWeather, PlannedMission, Point, Railways,
-    Refusal, Roll, SectorCommand, Side, Site, Station, Target, Toll, War,
+    Delivery, Fleet, Flight, FlyingWeather, GUARDS_WITHIN, InBadWeather, Mix, PlannedMission,
+    Point, Railways, Refusal, Roll, SectorCommand, Side, Site, Station, Target, Toll, War,
 };
 
 use crate::land::{drawn, facing, point_under};
@@ -270,6 +270,22 @@ impl WarSession {
         self.describe_fleets(&corps.to_string())
     }
 
+    /// The aircraft that the Finns still get from abroad, the next ones first: the `name` of the type, how `many`, the
+    /// `country` that they come from, and when they are there (`comes_at`).
+    #[func]
+    fn aircraft_from_abroad(&self) -> Array<VarDictionary> {
+        let all = Delivery::after(self.steps()).into_iter();
+        let describe = |it: Delivery| {
+            vdict! {
+                "name" => it.model.name(),
+                "many" => count(it.aircraft),
+                "country" => it.country,
+                "comes_at" => self.time_at(it.comes_at),
+            }
+        };
+        all.map(describe).collect()
+    }
+
     /// A plan as most are: as many aircraft as usually fly together, at once and only in good weather. It has the
     /// `mission`, where it goes (`at`), whether bombers go for the `houses` there, how many `aircraft` go, the
     /// fighters that go along (`escort`), what they do `in_bad_weather` ("waits", "stays_home" or "flies"), and
@@ -353,6 +369,7 @@ impl WarSession {
                 "name" => rolls[it.division].name.as_str(),
                 "aircraft" => aircraft_name(it.aircraft),
                 "many" => count(it.many),
+                "types" => &describe_types(it.types),
                 "at" => fields[it.at].name(),
                 "can_go_to" => &goes.collect::<Array<VarDictionary>>(),
             };
@@ -557,10 +574,18 @@ impl WarSession {
     }
 }
 
+/// The `name` of each type that there is some of, and how `many`.
+fn describe_types(types: Mix) -> Array<VarDictionary> {
+    let each = types.each();
+    each.map(|(model, many)| vdict! { "name" => model.name(), "many" => count(many) })
+        .collect()
+}
+
 fn describe_fleet(aircraft: Aircraft, fleet: Fleet) -> VarDictionary {
     vdict! {
         "aircraft" => aircraft_name(aircraft),
         "left" => count(fleet.left),
+        "types" => &describe_types(fleet.types),
         "in_the_air" => count(fleet.in_the_air),
         "elsewhere" => count(fleet.elsewhere),
         "planned" => count(fleet.planned),
@@ -647,6 +672,7 @@ impl WarSession {
                     "at" => vector(it.target),
                     "aircraft" => count(it.aircraft),
                     "escort" => count(it.escort),
+                    "types" => &describe_types(it.types),
                     "phase" => phase(it, now),
                     "arrives_at" => self.time_at(it.arrives_at()),
                     "lands_at" => self.time_at(it.lands_at()),
@@ -677,13 +703,14 @@ impl WarSession {
                 "came_back" => count(it.came_back),
                 "escort_sent" => count(it.escort_sent),
                 "escort_came_back" => count(it.escort_came_back),
+                "types" => &describe_types(it.types),
                 "told" => &it.told.as_ref().map(describe_told).unwrap_or_default(),
             }
         };
         reports.map(describe).collect()
     }
 
-    fn describe_fleets(&self, corps: &str) -> Array<VarDictionary> {
+    pub(crate) fn describe_fleets(&self, corps: &str) -> Array<VarDictionary> {
         let Some(others) = self.session.front().other_sectors() else {
             return Array::new();
         };

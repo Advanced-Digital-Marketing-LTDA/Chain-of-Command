@@ -84,10 +84,11 @@ const LEADERS: Dictionary[String, String] = {
 	"squad_leader": "Squad Leader",
 	"soldier": "soldier",
 }
-const POSTS: Array[String] = ["army_general", "corps_general", "general", "platoon_leader", "squad_leader", "soldier"]
+const POSTS: Array[String] = ["supreme_commander", "army_general", "corps_general", "general", "platoon_leader", "squad_leader", "soldier"]
 ## How far a soldier's squad has to be sent before they are told so again, in metres.
 const A_NEW_PLACE := 20
 const TAKEN: Dictionary[String, String] = {
+	"supreme_commander": "You are the Supreme Commander now. Your generals command the corps, as far as they obey you.",
 	"army_general": "You are the General of the Army now. Your Corps Generals command the divisions, as far as they obey you.",
 	"corps_general": "You are the Corps General now. The AI commands your divisions, as far as they obey you.",
 	"general": "You are the %s now. The AI leads your platoon.",
@@ -113,6 +114,11 @@ const HEARS_FROM := 0.35
 const SILENT_BEFORE_THE_END := 0.15
 ## How much lower messages stand there, in pixels.
 const BELOW_THE_COMPASS := 48.0
+## More frames in a second would only heat the computer.
+const FRAMES := 60
+const FRAMES_IN_THE_BACKGROUND := 10
+## The test of the graphics card looks at the trenches of Summa.
+const TEST_SEED := 1939
 const RUN_KEYS: Dictionary[Key, Vector2] = {
 	KEY_W: Vector2.UP,
 	KEY_A: Vector2.LEFT,
@@ -148,6 +154,9 @@ const SCREEN_TO_GROUND := -PI / 4.0
 @export var history_path := ""
 ## In seconds. A War that needs longer than this in a frame for its speed goes slower.
 @export var war_time_per_frame := 0.008
+## What the player reads, the maps and the light are brought up to date so often, in seconds of real time. A key,
+## a click or news does it at once. Men and the player's eyes move in every frame.
+@export var screens_rest_for := 0.05
 
 ## Nothing until the player has chosen a Post.
 var war: WarSession
@@ -157,6 +166,11 @@ var _ahead := Vector2(0.0, -LOOK_AHEAD)
 ## Whether the camera stays with the Platoon Leader, and where it looks otherwise, as x and z.
 var _follows := true
 var _looks_at := Vector2.ZERO
+## How long the screens have rested, and whether something has happened that the player must see at once.
+var _rested := 0.0
+var _has_news := true
+## Whether the war goes on by itself once the game's window is in front again.
+var _waits_for_the_player := false
 ## Whether the Platoon Leader sees through their own eyes. A Squad Leader always does.
 var _leads_in_person := false
 ## What a soldier was last told that the squad is to do.
@@ -168,6 +182,7 @@ var _heard_at := 0
 ## Whether the mouse turns the player's head.
 var _holds_the_mouse := false
 var _snow := FallingSnow.new()
+var _under_fire := UnderFire.new()
 var _sounds := Sounds.new()
 var _log := PlayLog.new()
 var _causes := CausesScreen.new()
@@ -185,14 +200,41 @@ var _isthmus: IsthmusView
 @onready var _general: GeneralScreen = $GeneralScreen
 @onready var _corps: CorpsScreen = $CorpsScreen
 @onready var _army: ArmyScreen = $ArmyScreen
+@onready var _supreme: SupremeScreen = $SupremeScreen
 @onready var _day_end: DayEnd = $DayEnd
 @onready var _post_choice: PostChoice = $PostChoice
 
 
-## Leaving the game is no way back either.
 func _notification(what: int) -> void:
-	if what != NOTIFICATION_WM_CLOSE_REQUEST:
-		return
+	match what:
+		NOTIFICATION_APPLICATION_FOCUS_OUT:
+			rest_in_the_background(true)
+		NOTIFICATION_APPLICATION_FOCUS_IN:
+			rest_in_the_background(false)
+		NOTIFICATION_WM_CLOSE_REQUEST:
+			_leave_the_game()
+
+
+## While another window is in front, the war waits and hardly anything is drawn.
+func rest_in_the_background(rests: bool) -> void:
+	Engine.max_fps = FRAMES_IN_THE_BACKGROUND if rests else FRAMES
+	if rests and _is_playing():
+		toggle_pause()
+		_waits_for_the_player = true
+	elif not rests and _waits_for_the_player:
+		_waits_for_the_player = false
+		if not _is_playing():
+			toggle_pause()
+
+
+func _is_playing() -> bool:
+	if _isthmus != null:
+		return not _isthmus.is_paused
+	return _can_play() and not war.is_paused()
+
+
+## Leaving the game is no way back either.
+func _leave_the_game() -> void:
 	if war != null and not war.reloads():
 		_save_over_this_war()
 	_write_the_history()
@@ -213,7 +255,10 @@ func _ready() -> void:
 	add_child(_sounds)
 	add_child(_causes)
 	add_child(_automation)
+	add_child(_under_fire)
 	_eyes.sounded.connect(_sounds.play_own)
+	_eyes.was_hit.connect(_under_fire.reddens)
+	_sounds.burst_beside.connect(_shell_bursts_beside)
 	_hud.announced.connect(_note)
 	_hud.pause_pressed.connect(toggle_pause)
 	_hud.speed_pressed.connect(play_at)
@@ -238,10 +283,30 @@ func _ready() -> void:
 		var here := OS.get_executable_path().get_base_dir()
 		log_path = here.path_join("play-log.txt")
 		history_path = here.path_join("history.txt")
+		await _choose_the_graphics()
 	if war == null:
 		_choose_post()
 	else:
 		_begin()
+
+
+## Before the first war, because the test needs a battlefield to look at.
+func _choose_the_graphics() -> void:
+	var graphics := Graphics.new(_daylight)
+	add_child(graphics)
+	var card := RenderingServer.get_video_adapter_name()
+	if graphics.remember(card):
+		return
+	graphics.told.connect(_hud.announce)
+	var somewhere := WarSession.start(TEST_SEED, "soldier", true)
+	_battlefield.begin(somewhere)
+	_eyes.begin(somewhere)
+	_eyes.show_war(somewhere, 0.0)
+	_daylight.show_haze(true)
+	_daylight.cast_shadows_up_to(SHADOWS_IN_PERSON)
+	_battlefield.show_still(somewhere, somewhere.player_spot())
+	_battlefield.show_moving(somewhere, [], somewhere.player_spot(), SHOWN_IN_PERSON, true)
+	await graphics.test(card, _eyes)
 
 
 func _process(delta: float) -> void:
@@ -257,6 +322,7 @@ func _process(delta: float) -> void:
 		_lead()
 		_pan(delta)
 	for alert in war.advance_within(delta, war_time_per_frame):
+		_has_news = true
 		if alert in FELL:
 			_start_over(FELL[alert])
 			continue
@@ -290,7 +356,7 @@ func _announce(alert: String) -> void:
 		_hud.announce(WarText.corps_troubles(war.corps(), war.unix_time()))
 		return
 	if alert == "corps_in_trouble":
-		_hud.announce(WarText.army_troubles(war.army(), war.unix_time()))
+		_hud.announce(WarText.army_troubles(war.supreme() if war.is_supreme_commander() else war.army(), war.unix_time()))
 		return
 	if alert == "air_support_asked_for":
 		_hud.announce(WarText.air_requests(war.corps_air().requests, war.corps().points))
@@ -366,6 +432,8 @@ func _note(message: String) -> void:
 
 ## In first person the mouse belongs to the player's eyes and rifle, whatever is under it.
 func _input(event: InputEvent) -> void:
+	if not event is InputEventMouseMotion:
+		_has_news = true
 	if not _holds_the_mouse or not event is InputEventMouse:
 		return
 	get_viewport().set_input_as_handled()
@@ -669,6 +737,9 @@ func _press(key: Key) -> void:
 	if war.is_army_general():
 		_press_as_army_general(key)
 		return
+	if war.is_supreme_commander():
+		_press_as_supreme_commander(key)
+		return
 	if war.player_has_fallen() or war.ending() or war.post() == "soldier" and key in LEADERS_KEYS:
 		return
 	match key:
@@ -683,6 +754,9 @@ func _press(key: Key) -> void:
 			_keep_down_or_open_fire()
 		KEY_G:
 			_hunt_a_tank()
+		KEY_V when _in_first_person():
+			if not _eyes.rest(war):
+				_hud.announce("Stand still in a trench, in a bunker or next to a tree to rest your weapon.")
 		KEY_V:
 			_follows = true
 		KEY_H:
@@ -771,6 +845,20 @@ func _press_as_army_general(key: Key) -> void:
 			_army.pick_for(ArmyScreen.ATTACK)
 		KEY_ESCAPE:
 			_army.pick_for("")
+
+
+func _press_as_supreme_commander(key: Key) -> void:
+	match key:
+		KEY_N:
+			_supreme.show_the_next_tab()
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0:
+			_supreme.press_number(Ui.KEYS_IN_A_ROW.find(key))
+		KEY_H:
+			_supreme.pick_for(SupremeScreen.HOLD)
+		KEY_A:
+			_supreme.pick_for(SupremeScreen.ATTACK)
+		KEY_ESCAPE:
+			_supreme.pick_for("")
 
 
 func _press_as_general(key: Key) -> void:
@@ -867,6 +955,14 @@ func _send_squads(command: Callable) -> void:
 		command.call(squad, _spot_for(squad, to))
 
 
+## From 0 to 1, where 1 is right next to the player.
+func _shell_bursts_beside(near: float) -> void:
+	if _in_first_person():
+		_eyes.is_shaken(near)
+		_under_fire.throws_snow(near)
+		_sounds.ring(near)
+
+
 func _in_first_person() -> bool:
 	return war.post() in ["squad_leader", "soldier"] or war.post() == "platoon_leader" and _leads_in_person
 
@@ -892,6 +988,7 @@ func _choose_the_view() -> void:
 		_camera.make_current()
 	_daylight.show_haze(in_person)
 	_eye_level.visible = in_person
+	_under_fire.visible = false
 	_snow.visible = in_person
 	_hud.place_messages(BELOW_THE_COMPASS if in_person else 0.0, 0.0)
 
@@ -902,11 +999,13 @@ func _choose_post() -> void:
 	_sounds.fall_silent()
 	war = null
 	_eye_level.hide()
+	_under_fire.hide()
 	_day_end.hide()
 	_leader.hide()
 	_general.hide()
 	_corps.hide()
 	_army.hide()
+	_supreme.hide()
 	_hud.show_a_war(false)
 	_hud.show_only_the_clock(false)
 	_post_choice.show()
@@ -919,7 +1018,7 @@ func _is_at_headquarters() -> bool:
 
 ## Whether the player knows nothing but what the generals under them write.
 func _knows_only_reports() -> bool:
-	return war.is_corps_general() or war.is_army_general()
+	return war.is_corps_general() or war.is_army_general() or war.is_supreme_commander()
 
 
 func _begin() -> void:
@@ -941,6 +1040,7 @@ func _begin() -> void:
 	_general.visible = war.is_general()
 	_corps.visible = war.is_corps_general()
 	_army.visible = war.is_army_general()
+	_supreme.visible = war.is_supreme_commander()
 	_battlefield.visible = not _is_at_headquarters()
 	_hud.has_a_front(war.sectors() > 1 and not _knows_only_reports())
 	if war.is_general():
@@ -949,6 +1049,8 @@ func _begin() -> void:
 		_corps.begin(war, _battlefield.walk)
 	elif war.is_army_general():
 		_army.begin(war, _battlefield.walk)
+	elif war.is_supreme_commander():
+		_supreme.begin(war, _battlefield.walk)
 	else:
 		_follows = true
 		# A new seat starts where the camera wants to be, without gliding over from the last one.
@@ -956,6 +1058,7 @@ func _begin() -> void:
 		_leader.begin(war, _battlefield.walk)
 	_choose_the_view()
 	_sounds.begin(war)
+	_has_news = true
 	_show_war(0.0)
 	if war.ending():
 		_day_end.show_result(war)
@@ -1002,6 +1105,7 @@ func _lead_in_person() -> void:
 		if Input.is_physical_key_pressed(key):
 			run += RUN_KEYS[key]
 	war.walk(_eyes.way(run.normalized()))
+	_eyes.holds_breath = Input.is_physical_key_pressed(KEY_SHIFT)
 	if _holds_the_mouse and war.is_automatic() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_eyes.fire(war)
 
@@ -1062,6 +1166,18 @@ func _ahead_of_the_player() -> Vector2:
 
 
 func _show_war(delta: float) -> void:
+	if not _is_at_headquarters():
+		_measure_from_closer(war.player_spot() if _in_first_person() or _follows else _looks_at)
+	_rested += delta
+	if _has_news or _rested >= screens_rest_for:
+		_has_news = false
+		_rested = 0.0
+		_bring_the_screens_up_to_date()
+	if not _is_at_headquarters():
+		_show_the_battlefield(delta)
+
+
+func _bring_the_screens_up_to_date() -> void:
 	var time := war.unix_time()
 	var weather := war.weather()
 	_daylight.show_weather(war.daylight(), weather)
@@ -1088,15 +1204,23 @@ func _show_war(delta: float) -> void:
 		_army.show_war()
 		_hud.place_messages(_army.map_from() - Ui.BAR, Desk.DOCK_WIDTH)
 		return
+	if war.is_supreme_commander():
+		_supreme.show_war()
+		_hud.place_messages(_supreme.map_from() - Ui.BAR, Desk.DOCK_WIDTH)
+		return
+	_leader.show_war(_in_first_person())
+	_battlefield.show_still(war, war.player_spot() if _in_first_person() or _follows else _looks_at)
+
+
+func _show_the_battlefield(delta: float) -> void:
 	var in_person := _in_first_person()
-	_measure_from_closer(war.player_spot() if in_person or _follows else _looks_at)
-	_leader.show_war(in_person)
 	if in_person:
 		_eyes.show_war(war, delta)
 		_eye_level.show_war(war, _eyes)
+		_under_fire.show_war(war, delta)
 		_battlefield.show_moving(war, _present_chosen_squads(), war.player_spot(), SHOWN_IN_PERSON, true)
 		_daylight.cast_shadows_up_to(SHADOWS_IN_PERSON)
-		_snow.fall(_eyes.position, _daylight.on_everything(), war.is_paused(), weather)
+		_snow.fall(_eyes.position, _daylight.on_everything(), war.is_paused(), war.weather())
 		_sounds.listen(_eyes.global_transform)
 		_sounds.hear(war, _battlefield, delta)
 		return
@@ -1118,6 +1242,8 @@ func _measure_from_closer(looked_at: Vector2) -> void:
 		_looks_at += by
 		_eyes.move_along(by)
 		_snow.restart()
+		# What stands still has to be drawn in its new place at once.
+		_has_news = true
 
 
 func _aim_the_camera() -> void:

@@ -29,7 +29,7 @@ struct Finders {
 
 #[godot_api(secondary)]
 impl WarSession {
-    /// The enemies that the player has been told of as a Corps General or the General of the Army, in the largest
+    /// The enemies that the player has been told of as a Corps General, the General of the Army or the Supreme Commander, in the largest
     /// units that they add up to, as `enemies_as()` describes them.
     #[func]
     fn enemy_units(&self) -> Array<VarDictionary> {
@@ -37,6 +37,7 @@ impl WarSession {
         let others = others.expect("only the Isthmus has anyone above the divisions");
         let leads = match self.session.post() {
             Post::CorpsGeneral => others.desk().corps(),
+            Post::SupremeCommander => others.supreme_desk().staff().army(),
             _ => others.army_desk().army(),
         };
         let units = others.enemies_known_to(leads.expect("the player leads it"));

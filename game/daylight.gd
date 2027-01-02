@@ -20,12 +20,12 @@ const HAZE_BEGINS := 0.115
 ## The haze at its end hides everything, so that it is a little further off than men can see.
 const HAZE_HIDES := 1.1
 ## From above, the snow may be as white as paper. Along the ground, its hills have to be seen.
-const EXPOSED_FROM_ABOVE := 1.0
-const EXPOSED_IN_PERSON := 0.68
+const EXPOSED_FROM_ABOVE := 1.2
+const EXPOSED_IN_PERSON := 1.1
 ## At night, this part of it.
 const EXPOSED_BY_NIGHT := 0.6
 
-const SUN := Color(1.0, 0.85, 0.67)
+const SUN := Color(1.0, 0.9, 0.77)
 const LOW_SUN := Color(1.0, 0.6, 0.36)
 const MOON := Color(0.66, 0.77, 1.0)
 ## The light that comes from all sides.
@@ -39,6 +39,12 @@ const NIGHT_HORIZON := Color(0.11, 0.16, 0.29)
 var _sky := ShaderMaterial.new()
 var _is_hazy := false
 var _sight := SEES_BY_DAY
+
+## Shade in corners, which modest computers do without.
+var fine_light := true:
+	set(is_fine):
+		fine_light = is_fine
+		_environment.ssao_enabled = is_fine
 
 ## How far men see by day here, in metres.
 var sees_by_day := SEES_BY_DAY
@@ -56,18 +62,30 @@ func _ready() -> void:
 	_sky.set_shader_parameter("clouds", NoiseShapes.texture(512, 4.0, false))
 	var sky := Sky.new()
 	sky.sky_material = _sky
-	# Nothing here mirrors the sky.
-	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	# Only ice and steel mirror it, and not sharply.
+	sky.radiance_size = Sky.RADIANCE_SIZE_64
 	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	_environment.sky = sky
 	_environment.background_mode = Environment.BG_SKY
-	_environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
-	_environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	_environment.tonemap_white = 1.6
+	_environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	# As film sees it: what is bright grows pale and keeps its shape.
+	_environment.tonemap_mode = Environment.TONE_MAPPER_AGX
+	_environment.adjustment_enabled = true
+	_environment.adjustment_contrast = 1.18
+	_environment.adjustment_saturation = 1.15
+	_environment.ssao_radius = 1.6
+	_environment.ssao_intensity = 2.2
+	_environment.ssao_light_affect = 0.15
+	_environment.ssao_enabled = fine_light
 	_environment.glow_enabled = true
 	_environment.glow_intensity = 0.5
 	_environment.glow_bloom = 0.0
 	_environment.glow_hdr_threshold = 1.3
+
+
+func split_shadows(into: DirectionalLight3D.ShadowMode) -> void:
+	_light.directional_shadow_mode = into
 
 
 ## The light and the weather from now on, as `WarSession.daylight()` and `WarSession.weather()` describe them.

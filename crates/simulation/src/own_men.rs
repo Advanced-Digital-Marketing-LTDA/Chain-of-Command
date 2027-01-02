@@ -156,7 +156,7 @@ mod tests {
             from_above.player_shoots(battle.fighters[2].spot, &[], 0, random);
             prop_assert!(from_above.player_has_fired());
             let pitch = (-0.7 / metres).atan();
-            battle.player_fires(Look { heading: 0.0, pitch, sights: true }, 0, random);
+            battle.player_fires(Look { heading: 0.0, pitch }, 0, random);
             prop_assert!(battle.player_has_fired());
             for now in 1..20 {
                 battle.bullets_fly(now, random);
