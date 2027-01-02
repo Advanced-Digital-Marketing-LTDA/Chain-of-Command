@@ -55,7 +55,7 @@ fn each_post_can_only_do_its_own_work() {
 #[test]
 fn an_order_waits_for_the_staff_and_then_goes_by_the_best_link() {
     let (mut by_link, mut on_foot, mut lost) = (0, 0, 0);
-    for seed in 0..30 {
+    for seed in 0..60 {
         let mut war = general(seed);
         play(&mut war, seed % 5 * HOUR);
         if war.ending().is_some() {

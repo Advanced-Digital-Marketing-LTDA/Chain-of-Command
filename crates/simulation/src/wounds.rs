@@ -22,6 +22,8 @@ const IN_PEACE: f32 = 60.0;
 
 /// How long someone lies where a hit to the leg, a shell or a grenade has thrown him.
 const STAYS_DOWN: u64 = steps_in(3);
+/// How much of their nerve a wound takes at least.
+const HURTS: f32 = 0.5;
 
 /// Where a man is hit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,7 +104,7 @@ impl Fighter {
         self.wounds.arm |= part == Part::Arm;
         self.wounds.bandaged_at = None;
         self.fallen = self.wounds.hits >= TOO_MANY;
-        self.startled = 1.0;
+        self.startled = self.startled.max(HURTS);
         if part == Part::Leg || by != HitBy::Bullet {
             self.down_for = STAYS_DOWN;
         }

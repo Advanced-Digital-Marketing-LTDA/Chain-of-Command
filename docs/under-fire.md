@@ -41,5 +41,6 @@ Bullets and shells that only just miss trouble everyone they pass, on both sides
 ## Hits, kills and blood
 
 - **Knocked down:** a hit to the leg, a shell or a grenade throws a man down for 3 seconds. Until then he can't move, shoot or throw. This holds for everyone on both sides.
+- **Any wound** takes at least half of a man's nerve.
 - **A kill** by the player, with a bullet or a grenade, shows as four short strokes in the middle of the view for half a second.
 - **Blood** soaks the clothes around a wound, more with each one and most on the dead. The snow under a dead man turns red for up to 1.1 metres around him.

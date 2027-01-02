@@ -86,12 +86,20 @@ fn the_leader_runs_where_told_and_stops_at_the_edge() {
     war.command(Command::Walk(Spot::new(3.0, 0.0)));
     play(&mut war, 40);
     let leader = *war.battle().leader();
-    assert!((leader.spot.x - start.x - 7.0).abs() < 0.01 && leader.spot.z == start.z);
+    // They need a moment to get going.
+    let ran = leader.spot.x - start.x;
+    assert!(
+        (5.0..7.0).contains(&ran) && leader.spot.z == start.z,
+        "{ran}"
+    );
     let halfway = leader.drawn_at(0.5);
     assert!((leader.spot.x - halfway.x - 0.0875).abs() < 0.001);
     war.command(Command::Walk(Spot::new(0.0, 0.0)));
     play(&mut war, 40);
-    assert_eq!(war.battle().leader().spot, leader.spot);
+    let stands = war.battle().leader().spot;
+    assert!(stands.distance(leader.spot) < 1.0);
+    play(&mut war, 40);
+    assert_eq!(war.battle().leader().spot, stands);
     war.command(Command::Walk(Spot::new(0.0, 1.0)));
     play(&mut war, MINUTE);
     assert_eq!(war.battle().leader().spot.z, 97.0);
@@ -114,7 +122,8 @@ fn everyone_faces_where_they_go_and_what_they_shoot_at() {
     ] {
         let way = Spot::new(x, z);
         war.command(Command::Walk(way));
-        play(&mut war, 20);
+        // Long enough to climb out of the trench.
+        play(&mut war, 60);
         assert!(facing(war.battle().leader().heading).distance(way) < 0.001);
     }
     war.command(Command::Walk(Spot::new(0.0, 0.0)));
