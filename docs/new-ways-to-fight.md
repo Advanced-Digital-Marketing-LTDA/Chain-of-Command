@@ -76,11 +76,148 @@ Special forces and partisans also spot units, friend or enemy. The Situation Map
 3. It does its task, or gives up if its leader decides so.
 4. It has to get back. Its Report arrives by radio if it has one, or else when the men are home. A lost team sends nothing.
 
+[Snipers](#snipers) go alone or with a spotter, and [Simo Häyhä](#simo-häyhä-the-white-death) always alone.
+
 The number of teams is the historical one. A lost team is gone, and new men need time to train.
 
 ### Playing one in Arma
 
 Andrew asked on 2 January 2027 for the option to play a special mission [in Arma](arma.md) instead of in our own first person. The result counts in the War either way.
+
+## Simo Häyhä, the White Death
+
+Andrew asked for this on 2 January 2027. Simo Häyhä (Finnish [ˈsimo ˈhæy̯hæ](https://en.wikipedia.org/wiki/Simo_H%C3%A4yh%C3%A4), roughly "SEE-mo HA-oo-ha" with each "a" as in "cat") was a Finnish sniper, and is the one soldier in the game with rules of his own. He is almost a superhero.
+
+### What Andrew decided
+
+| | Rule |
+| --- | --- |
+| What makes him worse | Counts half: cold, darkness, snow, tiredness, wounds, fear and everything else that would lower what he can do |
+| His own Morale | Whatever lowers it takes half as much, and low Morale makes him aim half as much worse. What raises it counts in full |
+| Being detected | Half as easy, in first person and on the map |
+| Supply | He needs half of what any other soldier needs |
+| His shots, when the AI plays him | Hit 95% of the time in ideal conditions. Darkness, fog, distance and everything else that lowers it takes half as much as from others |
+| Morale of the enemy within 1 km | Cut in half, but he never brings it below 40 |
+| Zoom | He has no scope, but the player can still zoom in half as far as with one |
+| Missions | He can be sent on [special missions](#special-missions) like the special forces, always alone |
+
+### Morale near him
+
+Enemies near him fight badly, and he is never the reason that they run. Men [begin to run below 40](morale.md#the-amounts).
+
+- **Two numbers:** the game keeps counting a unit's own Morale as if he weren't there. Within 1 km of him, it acts with half of that. If half is less than 40, it acts with 40. If its own Morale is already below 40, he changes nothing.
+- **Running, surrendering and coming back** follow the unit's own Morale. So a lost battle, shells or hunger still make it run, just when they would have without him.
+- **Fighting** follows the lowered one. Below 55 men are shaken and aim worse.
+
+| The unit's own Morale | Within 1 km of him | What it does |
+| --- | --- | --- |
+| 100 | 50 | Shaken |
+| 80 | 40 | Shaken |
+| 50 | 40 | Shaken a little more than it already was |
+| 30 | 30 | May run, as it would without him |
+
+- It ends as soon as he is more than 1 km away or dead, and never counts twice.
+- Every platoon or man counts from their own place, so one end of a battalion can feel it while the other doesn't.
+
+### Being detected
+
+- **In first person,** each enemy sees and hears him from half the distance at which they would notice any other man in the same place, stance, light and weather. This comes on top of his fieldcraft.
+- **On the map,** enemy units, Patrols and aircraft also find him from half as far. The Soviet commander's map shows him only after such a [Sighting](air-and-reconnaissance.md#enemies-on-every-map), and it fades like any other.
+
+### Sending him out
+
+- **Who:** any general he serves under, from the Division General of the 12th Division up. He starts with the 6th Company of Infantry Regiment 34 at the Kollaa.
+- **What:** shoot at the enemy in an area, hunt officers, crews or other snipers, watch a road, or any [other mission](#the-missions) that one man can do.
+- **How:** he gets there on skis in real time, stays as long as the Order says, and comes back to report. He has no radio.
+- **Without an Order,** he picks his own place to shoot from, in front of his company, before dawn and goes back after dark.
+
+### Playing him
+
+- The player can take him over at any time as a [Soldier](../CONTEXT.md), and gets the same rules except for the better hits. The player aims for themselves.
+- **His zoom is 2x.** The common Soviet scope of the time, the PE, [magnified 4 times](https://www.jaegerplatoon.net/RIFLES7.htm), and so did the Zeiss scopes that the Finnish Civil Guard bought. An ordinary rifleman gets [no zoom](#snipers) at all.
+- **The view stays his own:** he looks over the iron sights, without the black ring of a scope.
+- **When the AI plays him,** his chance to hit starts from 95%, whatever his Skill. If fog and darkness would take 40% off anyone else's chance, they take 20% off his, which leaves 76%.
+- **He can be hit, wounded and killed** like anyone. Nobody takes his place, and a player who dies as him goes on as an ordinary soldier.
+
+### What really happened
+
+- He served [in the 6th Company of Infantry Regiment 34](https://en.wikipedia.org/wiki/Simo_H%C3%A4yh%C3%A4) at the Kollaa, under Lieutenant Aarne Juutilainen.
+- He shot a Finnish M/28-30 rifle with [iron sights](https://365.military.com/daily-news/investigations-and-features/2026/01/06/legendary-finnish-sniper-who-killed-over-500-soviet-soldiers-most-confirmed-kills-military-history.html), mostly from 100 to 150 metres. His longest known shot at an enemy sniper was [about 450 metres](https://fi.wikipedia.org/wiki/Simo_H%C3%A4yh%C3%A4).
+- He wore white, packed the snow in front of his rifle and kept snow in his mouth to hide his breath.
+- **How many he killed is disputed:** his division commander credited him with [219 by rifle](https://en.wikipedia.org/wiki/Simo_H%C3%A4yh%C3%A4) by 17 February 1940, a chaplain's diary says 259, and his own memoir about 500.
+- The Soviets [shelled the woods he might be in and sent snipers after him](https://365.military.com/daily-news/investigations-and-features/2026/01/06/legendary-finnish-sniper-who-killed-over-500-soviet-soldiers-most-confirmed-kills-military-history.html). The Soviet AI can do the same.
+- On 6 March 1940 a bullet [shattered his jaw](https://en.wikipedia.org/wiki/Simo_H%C3%A4yh%C3%A4). He woke on 13 March, the day of the peace, and lived until 2002. The game doesn't repeat that wound on its date, because the course of the War is open.
+- The name "White Death" [may come from Finnish propaganda](https://en.wikipedia.org/wiki/Simo_H%C3%A4yh%C3%A4) and not from the Soviets.
+
+The halves, the zoom, the 95%, the 40, the 1 km and going alone are Andrew's. Everything else in these rules is a proposal.
+
+**Done when:** the player can send him out alone and take him over, enemies near him fight worse, and none of them runs who wouldn't have run without him.
+
+## Snipers
+
+Andrew added these on 2 January 2027. They go on [special missions](#special-missions) alone or with a spotter, and follow the same rules as [Simo Häyhä](#simo-häyhä-the-white-death) with weaker numbers:
+
+| | Häyhä | Any other sniper |
+| --- | --- | --- |
+| What makes him worse counts | 50% less | 25% less |
+| His own Morale falls, and makes him worse | 50% less | 25% less |
+| He is detected, in first person and on the map | from 50% less far | from 25% less far |
+| Supply he needs | 50% less | 25% less |
+| His shots hit, when the AI plays him | 95% of the time in ideal conditions | 80% of the time in ideal conditions |
+| Morale that enemies within 1 km act with | 50% less, not below 40 because of him | 25% less, not below 40 because of him |
+| Goes out | always alone | alone or with a spotter |
+
+- **Both sides** have them, as with every rule.
+- **Hits:** if fog and darkness would take 40% off anyone else's chance, they take 30% off a sniper's 80%, which leaves 56%.
+- **Reach:** Häyhä and every other sniper can hit from up to 450 metres, his longest known shot, as Andrew approved. The farther the target, the lower their chance, and beyond that they never hit. Today no AI rifle shot reaches beyond 110 metres, and for everyone else that stays.
+- **Zoom:** a sniper whose rifle has a scope sees [as much as it really magnified](https://www.jaegerplatoon.net/RIFLES7.htm), 4x for the PE and the Zeiss.
+- **Taking the scope off:** every sniper can, and can put it back on. Without it the player still zooms in 1.5x, as Andrew decided, against Häyhä's 2x.
+- **Ordinary riflemen** have no zoom. Today the view closes in about 1.6x when the player aims over the iron sights. Andrew decided that this goes.
+- **Why take it off:** a scope [makes him hold his head higher, can fog up and can reflect the sun](https://365.military.com/daily-news/investigations-and-features/2026/01/06/legendary-finnish-sniper-who-killed-over-500-soviet-soldiers-most-confirmed-kills-military-history.html). So with it he sees farther, and is easier to detect. Changing it takes a moment, in which he can't shoot. The AI chooses by distance, light and cold.
+- **Several snipers** within 1 km of a unit lower its Morale only as much as one would, as Andrew decided. If Häyhä is one of them, his half counts and theirs doesn't.
+- **The spotter** watches another direction, so the pair notices enemies sooner, and can bring the Report home if the sniper falls. He follows the rules of any other soldier, so a pair is easier to detect than a sniper alone.
+- **Who sends them:** any general, from those in their own divisions. Without an Order, they shoot from their company's line.
+- **How many** each side gets comes from sources. A lost sniper is gone, and a new one needs time to train.
+
+[An assessment of both sides' snipers](https://www.americanrifleman.org/content/snipers-below-freezing-an-assessment-of-finnish-soviet-sniping-in-the-winter-war/) says that Soviet ones worked in pairs, one watching while the other fired, with 3 to 5 of them in a rifle company and before that only 2. They went for officers, machine gunners and whoever directed the guns. A photo from the Kollaa shows [a Finnish sniper with his spotter](https://www.jaegerplatoon.net/RIFLES7.htm), although Finnish sniping was unofficial and few men did it. The Finnish army's own scoped rifle came too late: only a few prototypes were ready during the War.
+
+**Done when:** a general can send a sniper out alone or with a spotter, each of these effects is there and weaker than Häyhä's, and a second sniper near a unit changes nothing about its Morale.
+
+## Special forces and conscripts
+
+Andrew added these on 2 January 2027. Both are compared with a regular soldier of the same side.
+
+| | Special forces | Conscripts without training |
+| --- | --- | --- |
+| What makes them worse, their own Morale included | Counts 25% less, as for [snipers](#snipers) | Counts double |
+| They are detected, in first person and on the map | From 25% less far | From twice as far |
+| Supply they need | 25% less | The same |
+| Their shots hit | 25% more often | Half as often |
+| Morale that enemies within 1 km act with | 25% less, not below 40 because of them | No change |
+
+**Special forces**
+
+- **Who:** the patrols of the Finnish Intelligence Department and the Soviet [ski detachment of the 9th Army](#what-each-side-really-had). Sissi battalions, ski troops and the Dolin ski brigade are regular soldiers.
+- **Their hits** are counted from a regular soldier's, and not from a fixed 80% like a sniper's. Nobody in the game hits more often than Häyhä's 95%.
+- **How often a regular soldier hits today,** with one aimed rifle shot at a man who stands in the open by day:
+
+| | Right in front of him | At 50 metres | At 110 metres or more |
+| --- | --- | --- | --- |
+| New Finn | 23% | 13% | Never |
+| New Soviet | 7% | 4% | Never |
+
+A veteran hits half again as often. Cover, darkness, low Morale and wounds make it less.
+- **Near one unit,** all special forces and snipers together count as one, by the same [rule as several snipers](#snipers).
+
+**Conscripts**
+
+- **Who:** men who were called up and sent to the front without real training. Most regular soldiers of both armies were conscripts too, but trained ones, so this is about training and not about the country. In the Winter War it is above all the Soviets: among the prisoners at Suomussalmi were [many middle-aged conscripts, some of whom had no idea where they were](https://warfarehistorynetwork.com/article/the-winter-wars-classic-victory/).
+- **They learn.** With [experience](skill-and-experience.md#experience) they become regular soldiers.
+- **The number of men stays historical.** This changes only how well they fight.
+
+Andrew decided the 25% and that conscripts are half as good. What "half as good" means in each row, and who counts as what, are proposals.
+
+**Done when:** in the same place and weather, special forces do better than regular soldiers and conscripts worse, in each row of the table.
 
 ## Going into buildings and bunkers
 
@@ -469,18 +606,21 @@ No source found so far says how long a whole division needed to get its vehicles
 2. **Consequences,** because special missions and bombing need them to matter.
 3. **Going into buildings and bunkers,** because many special missions end inside one.
 4. **Special missions,** and after them [playing one in Arma](arma.md).
-5. **Air command.**
-6. **Engineers who repair bunkers.**
-7. **Requesting defenses,** which needs those engineers.
-8. **Captured supplies.** They need only phase 2, so they can also come earlier.
-9. **Extreme cold and attrition,** because the cold is what wears down a surrounded column.
-10. **Motti and the war's other tactics,** after being seen and heard, special missions, captured supplies and extreme cold, which they use.
-11. **[Supply from the air](cut-off-supply.md#supply-from-the-air),** for whoever a motti has surrounded.
+5. **[Simo Häyhä](#simo-häyhä-the-white-death) and other [snipers](#snipers),** with [special forces and conscripts](#special-forces-and-conscripts), who need being seen and heard, and special missions.
+6. **Air command.**
+7. **Engineers who repair bunkers.**
+8. **Requesting defenses,** which needs those engineers.
+9. **Captured supplies.** They need only phase 2, so they can also come earlier.
+10. **Extreme cold and attrition,** because the cold is what wears down a surrounded column.
+11. **Motti and the war's other tactics,** after being seen and heard, special missions, captured supplies and extreme cold, which they use.
+12. **[Supply from the air](cut-off-supply.md#supply-from-the-air),** for whoever a motti has surrounded.
 
 This order, the tables of who commands what and the size of each effect are proposals that Andrew hasn't confirmed yet.
 
 ## Still open
 
+- Which Soviet units had how many men without training, and when they arrived.
+- How many snipers each side had in the winter of 1939-40, and in which units.
 - The rooms of Finnish farmhouses and of each kind of bunker, from plans and photos.
 - How the Finns and the Soviets themselves trained to clear a house in 1939.
 - Exact numbers and dates of the Finnish patrols and the Soviet ski units, with sources.
