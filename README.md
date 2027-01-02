@@ -216,4 +216,11 @@ You need [Rust](https://rustup.rs), the [Godot 4.8](https://godotengine.org/down
 
 Every pull request also builds both games, which can be downloaded from its Checks page.
 
-All rights reserved. Art and sound in this repo are CC0 (public domain) only. The ground is made from maps and measurements of others, [named here](docs/isthmus.md#sources).
+## License
+
+[PolyForm Shield 1.0.0](LICENSE). You may play the game for free, change it and share it. You may not use it to provide anything that competes with it, paid or free. For anything that the license doesn't allow, ask for permission first.
+
+These parts have their own terms:
+
+- **Art and sound:** CC0 (public domain). [Every asset and its source](docs/assets.md).
+- **The ground:** made from maps and measurements of others, [with their terms](docs/isthmus.md#sources).
