@@ -7,3 +7,4 @@
 cc 93062afb1ac16be65cff1a7d5976609deef0b8f9fc51acb55766defd2dc65556 # shrinks to land = Land(Detachment Roininen), side = Finns
 cc 7421543c8dec3b3ef282469e2b74cf1e3f3a6aedf4fc990a2d53a3d3d90e37eb # shrinks to land = Land(4th Division), side = Finns, east = 0, own = None, is_held = false
 cc eebf3d6d313dad21cc15bd3c18e5113ecb774c19dbcf1cbb36d747c8ea33c17d # shrinks to land = Land(4th Division), side = Finns, to = Index(1), has_wrecks = true
+cc 1285da5731f86a93c2cbd0ad32e3d7bcb9230ec360a6313807bef0f682c2da7d # shrinks to land = Separate Battalion 15, no time to load

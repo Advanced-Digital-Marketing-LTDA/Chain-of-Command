@@ -30,7 +30,7 @@ const DIRECTIONS: usize = 72;
 /// those are there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Move {
-    to: usize,
+    pub(super) to: usize,
     flies_at: u64,
     ready_at: u64,
     has_flown: bool,

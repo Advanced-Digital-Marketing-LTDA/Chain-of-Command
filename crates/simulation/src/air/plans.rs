@@ -797,11 +797,9 @@ mod tests {
             let has_ice = corps.force.airfields[to].has_ice();
             corps.orders(CorpsCommand::MoveAircraft(moved.division, kind, to));
             let goes = to != moved.at;
-            let station = |corps: &Corps| {
-                let all = corps.force.stations(&name);
-                all.into_iter().find(|it| (it.division, it.aircraft) == (moved.division, kind)).unwrap()
-            };
-            prop_assert_eq!(station(&corps).moves.map(|it| it.0), goes.then_some(to));
+            // All of them may be lost before they get there.
+            let squadron = |corps: &Corps| corps.force.squadrons[moved.division][kind as usize];
+            prop_assert_eq!(squadron(&corps).moves.map(|it| it.to), goes.then_some(to));
             let free_at = |corps: &Corps, base| corps.force.based_at(&name, kind, base, corps.now - MEETS_EVERY);
             prop_assert_eq!(free_at(&corps, moved.at), if goes { old - moved.many } else { old });
             let plan = AirPlan { aircraft: 100, in_bad_weather: InBadWeather::Flies, ..AirPlan::usual(mission, at) };
@@ -817,17 +815,21 @@ mod tests {
             };
             let everyone = |corps: &Corps| corps.fleet(kind).left + corps.fleet(kind).lost;
             let (all, began) = (everyone(&corps), corps.now);
-            while station(&corps).moves.is_some() {
-                let it = station(&corps);
-                prop_assert!(it.at == moved.at || it.at == to);
+            while squadron(&corps).moves.is_some() {
+                let it = squadron(&corps);
+                prop_assert!(it.base == moved.at || it.base == to);
                 prop_assert_eq!(free_at(&corps, to), others(&corps));
                 let parked: usize = (0..9).flat_map(|it| corps.force.parked_at(it, corps.now)).filter(|it| it.0 == moved.division && it.1 == kind).map(|it| it.2).sum();
-                prop_assert!(parked <= it.many);
+                prop_assert!(parked <= it.left);
                 prop_assert_eq!(everyone(&corps), all);
                 corps.waits(10);
                 prop_assert!(corps.now < began + 4 * DAY, "they never get there");
             }
-            prop_assert_eq!((station(&corps).at, free_at(&corps, to)), (to, others(&corps) + station(&corps).many));
+            let arrived = squadron(&corps);
+            prop_assert_eq!(free_at(&corps, to), others(&corps) + arrived.left);
+            // Only a move that nobody is left for ends before they are there.
+            prop_assume!(arrived.left > 0);
+            prop_assert_eq!(arrived.base, to);
             let straight = corps.force.airfields[to].at().distance(corps.force.airfields[moved.at].at());
             // Nobody drives a loaded truck faster than this over a winter road.
             prop_assert!((corps.now - began) as f32 > straight / 10.0 * steps_in(1) as f32);
