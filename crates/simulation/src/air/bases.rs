@@ -115,23 +115,41 @@ impl AirForce {
         aircraft: Aircraft,
         airfield: usize,
     ) -> usize {
-        self.have_left_by(u64::MAX, corps, aircraft, airfield)
-    }
-
-    /// How many aircraft of this corps that belong to this airfield have taken off by then, and aren't back.
-    fn have_left_by(
-        &self,
-        then: u64,
-        corps: Option<&str>,
-        aircraft: Aircraft,
-        airfield: usize,
-    ) -> usize {
         let from = self.airfields[airfield].place();
         let its = self.flights.iter().filter(|it| {
             let of_the_corps = |it: usize| self.corps[it].as_deref() == corps;
-            it.from == from && it.leaves_at <= then && it.division.is_some_and(of_the_corps)
+            it.from == from && it.division.is_some_and(of_the_corps)
         });
         its.map(|it| it.of(aircraft)).sum()
+    }
+
+    /// How many aircraft of this corps that belong to this airfield are on the ground. A division that came from
+    /// another corps may have brought some that are in the air from elsewhere, so the corps never has more on the ground
+    /// than it has left without all of its flights. `counts` says which flights still are in the air.
+    pub(super) fn on_the_ground(
+        &self,
+        corps: Option<&str>,
+        aircraft: Aircraft,
+        (airfield, there): (usize, usize),
+        counts: impl Fn(&Flight) -> bool,
+    ) -> usize {
+        let place = self.airfields[airfield].place();
+        let of_the_corps = |it: usize| self.corps[it].as_deref() == corps;
+        let flights = self.flights.iter();
+        let its = flights.filter(|it| it.division.is_some_and(of_the_corps) && counts(it));
+        let (mut from_here, mut all) = (0, 0);
+        for flight in its {
+            all += flight.of(aircraft);
+            if flight.from == place {
+                from_here += flight.of(aircraft);
+            }
+        }
+        let squadrons = self.corps.iter().zip(&self.squadrons);
+        let squadrons = squadrons.filter(|(of, _)| of.as_deref() == corps);
+        let left: usize = squadrons.map(|(_, it)| it[aircraft as usize].left).sum();
+        there
+            .saturating_sub(from_here)
+            .min(left.saturating_sub(all))
     }
 
     /// The aircraft of each division that stand at this airfield, of each kind. Those that wait for their takeoff
@@ -148,7 +166,14 @@ impl AirForce {
                 let corps = self.corps[division].as_deref();
                 let known = counted.iter().position(|(of, _)| *of == corps);
                 let known = known.unwrap_or_else(|| {
-                    counted.push((corps, self.have_left_by(now, corps, aircraft, airfield)));
+                    let its = self.corps.iter().zip(&self.squadrons);
+                    let its = its.filter(|(of, _)| of.as_deref() == corps);
+                    let its = its.map(|(_, all)| &all[aircraft as usize]);
+                    let its = its.filter(|it| it.base == airfield);
+                    let there: usize = its.map(|it| it.left).sum();
+                    let has_left = |it: &Flight| it.leaves_at <= now;
+                    let stand = self.on_the_ground(corps, aircraft, (airfield, there), has_left);
+                    counted.push((corps, there - stand));
                     counted.len() - 1
                 });
                 let flying = &mut counted[known].1;
