@@ -25,6 +25,7 @@ Andrew's decisions of 1 January 2027:
 | Fighter patrol | V | V | 4 fighters | Circle over the place for about 40 minutes and attack Soviet aircraft within 5 km |
 | Interception | I | | 4 fighters | Wait on the ground for 12 hours, and take off within 3 minutes against Soviet bombers that go to a place within 30 km |
 | Reconnaissance | L | L | 1 aircraft | Circles twice and reports whom it sees |
+| [Supply drop](cut-off-supply.md#supply-from-the-air) | S | S | 1 transport | Drops supplies to men who are cut off. Only a side that has transports is offered it, so the Finns are not |
 
 Each Finnish bomber drops 5 bombs of 100 kg.
 

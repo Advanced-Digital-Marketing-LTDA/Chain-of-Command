@@ -1,6 +1,6 @@
 # Cut-off Supply, and Supply from the air
 
-Andrew asked for both on 1 January 2027: the first for [phase 3](command-levels.md#when-each-level-comes), and the second for a later one. **Cut-off Supply is built.** Supply from the air is a plan. Tasks: COC-121 for cut-off Supply and COC-122 for drops from the air. Words in capitals are in the [glossary](../CONTEXT.md).
+Andrew asked for both on 1 January 2027: the first for [phase 3](command-levels.md#when-each-level-comes), and the second for a later one. **Both are built,** except for airfields on ice. Tasks: COC-121 for cut-off Supply and COC-122 for drops from the air. Words in capitals are in the [glossary](../CONTEXT.md).
 
 [Logistics](logistics.md) has what is built.
 
@@ -39,7 +39,7 @@ Trains, trucks and sleds never cross enemy lines. The second the enemy takes a s
 
 ## Supply from the air
 
-A general has Supply dropped to units that are cut off. It is a mechanic for every Theater, and each side starts a War with its own number of supply aircraft, which can be 0.
+Supply is dropped to units that are cut off. It is a mechanic for every Theater, and each side has its own number of supply aircraft in a War, which can be 0.
 
 ### What really happened in the Winter War
 
@@ -56,42 +56,37 @@ The Soviets did it. They had no aircraft only for this, and used bombers.
 
 ### The numbers in each War
 
+They are in `crates/simulation/sectors/air.json`.
+
 | | Supply aircraft |
 | --- | --- |
-| Soviets, Winter War | The TB-3, SB and R-5 that were really there. Whichever carries Supply doesn't bomb that day |
+| Soviets, Winter War | [8 TB-3 from 9 January 1940](http://airpages.ru/ru/tb3bp.shtml), which flew for the 9th Army, and 6 more from 1 March. Each carries 2,000 kg and flies once a day |
 | Finns, Winter War | 0 |
 | Other Theaters | What each side really had |
 
 ### The rules
 
-- **It is a kind of [Air Mission](air-and-reconnaissance.md#kinds-of-air-mission).** The Corps General sends it, and a Division General can ask for it. The AI does the same.
-- **Nothing appears from nowhere.** The load leaves a depot near the airfield and stays in [the books](logistics.md#trains-to-the-front) as delivered, lost or in enemy hands.
+- **It is a kind of [Air Mission](air.md),** called Supply drop. The Corps General sends it, and a Division General can ask for it. The AI does the same.
+- **Only for units that are cut off** and lack at least 400 kg. The AI sends aircraft to those who lack the most.
+- **Nothing appears from nowhere.** The load leaves a depot of the side and stays in [the books](logistics.md#trains-to-the-front) as delivered, lost or in the air.
 - **An aircraft carries little.** A drop keeps a surrounded unit alive for a while, and never replaces a road.
-- **Low or high:** a low drop lands close but is easy to shoot at. A high one is safer and drifts.
-- **Loads can miss.** What falls outside the unit's ground goes to whoever gets there first, by the rules for [captured supplies](phase-5.md#captured-supplies).
-- **The smaller the surrounded ground, the more is lost.**
-- **Signals:** the men on the ground mark the place, and the enemy can set out a false mark.
+- **Crates of 100 kg** fall around the place that the crews aim at: up to 100 m away, and 1 m further for each metre of height. Crews who see nothing scatter them three times as far.
+- **Low or high:** crews fly at 100 m. Once one of them is shot down, they fly at 400 m for three days.
+- **Rifles and machine guns** fire at them from up to 800 m, the more men the better and the lower the easier. Fighters and anti-aircraft guns attack them like all others.
+- **Each crate goes to the closest men** within 500 m of the ground that they hold, whichever side they are on. The others are lost. The enemy uses the food, cartridges and winter equipment, but not the fuel and shells.
+- **The smaller the surrounded ground, the more is lost.** Each man holds 500 m² of it.
+- **False marks:** once the enemy has seen a drop, its men within 2 km set out a false mark, and 15% of the flights fall for it.
 - **Weather and darkness** ground these flights like [all others](air.md).
-- **Landing:** a surrounded unit with enough open ground or thick ice can clear an airfield. Aircraft then land, bring more and take wounded men out.
-- **With 0 supply aircraft,** nobody can ask for a drop, and the screen doesn't offer one.
+- **On the map** they have a sign of their own, with a crate on a parachute. After a drop by their own aircraft, generals read how much was dropped, reached their men and fell to the enemy.
+- **With 0 supply aircraft,** nobody can ask for a drop, and the screen doesn't offer one. So the Finns have no button for it in the Winter War.
 
-### Steps
+### Still a plan: airfields on ice
 
-Each is a pull request of its own.
-
-1. Each side has a number of supply aircraft in the file of its War, and a load goes from a depot to a unit by air.
-2. Drift, lost loads, loads for the enemy and fire from the ground.
-3. Generals order and ask for drops, the AI too, and they are on the map.
-4. Signals, false marks and airfields on ice.
-
-**Done when:** a surrounded unit lives on what is dropped to it, loads can miss and fall to the enemy, and a side with 0 supply aircraft never gets a drop.
-
-It needs surrounded units, which come with [the rest of the border](winter-war-plan.md#11-the-rest-of-the-border-and-the-way-to-helsinki) in phase 2, and it belongs with [the motti](phase-5.md#motti-and-the-wars-other-tactics) in phase 5.
+A surrounded unit with enough open ground or thick ice clears an airfield. Aircraft then land, bring more and take wounded men out. It comes with [the motti](phase-5.md#motti-and-the-wars-other-tactics) in phase 5.
 
 ## Still to be found
 
-- How many Soviet aircraft flew Supply on each day, and how many tons they dropped
-- What one TB-3, SB or R-5 carried on such a flight
+- How many SB and R-5 flew Supply on each day. Only the TB-3 are counted until then
 - How much of it reached the men it was for
 
 ## Chosen by Claude
@@ -104,6 +99,11 @@ Andrew hasn't confirmed these.
 - That a target that cuts everyone off is worth much more to the AI than one that cuts off nobody
 - That another supply point can take over if its way is open
 - That attackers aren't cut off by the place they attack
-- That drops come in phase 5, with the motti
-- That bombers which carry Supply don't bomb that day
-- Who sends drops, and false marks and airfields on ice as a part of it
+- That one TB-3 carries 2,000 kg and flies once a day
+- How far crates fall from their place, and who gets them
+- How much ground each surrounded man holds
+- The heights, and that crews stay high for three days
+- The chance to shoot one down with rifles, and the 15% for a false mark
+- That the enemy can't use fuel and shells
+- That the AI sends the aircraft to those who lack the most
+- That airfields on ice come in phase 5, with the motti
