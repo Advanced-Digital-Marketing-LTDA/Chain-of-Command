@@ -29,6 +29,8 @@ GOAL = 0.8
 # How many mutants one machine has time for, and when it stops.
 SHARE = 4
 SECONDS = 225
+# A mutant of the sample may survive. Then all tests run, which takes the time of this many others.
+A_SAMPLED_ONE_TAKES = 3
 # GitHub starts at most 256 jobs from one list. A pull request takes at most this many mutants as its sample,
 # each on a machine of its own.
 MACHINES = 256
@@ -204,8 +206,7 @@ def choose(every, on_changed_lines, kind, survivors, once_caught, seed):
     room = MACHINES * SHARE - len(must)
     if room < 0:
         raise SystemExit(f"{len(must)} mutants have to be tested, more than there are machines for.")
-    # Each of the sample may survive, which takes the time of another mutant as well.
-    room = min(room // 2, MACHINES_FOR_A_SAMPLE if kind == "changed" else MACHINES)
+    room = min(room // A_SAMPLED_ONE_TAKES, MACHINES_FOR_A_SAMPLE if kind == "changed" else MACHINES)
     others = [name for name in candidates if name not in chosen and key[name] not in survivors]
     return [*must, *random.Random(seed).sample(others, min(room, len(others)))], must
 
@@ -214,10 +215,13 @@ def share_out(names, is_slow):
     """Which machine tests what. A mutant that nothing catches takes as long as all tests together, so no machine
     gets two that may be one, and one that has such a mutant gets less of the others."""
     slow = {name for name in names if is_slow(name)}
-    shares = [[] for _ in range(max(len(slow), -(-(len(names) + len(slow)) // SHARE)))]
+
+    def taken(share):
+        return sum(A_SAMPLED_ONE_TAKES if name in slow else 1 for name in share)
+
+    shares = [[] for _ in range(max(len(slow), -(-taken(names) // SHARE)))]
     for name in sorted(names, key=lambda name: name not in slow):
-        with_room = [share for share in shares if len(share) < SHARE]
-        min(with_room, key=lambda share: len(share) + len(slow.intersection(share))).append(name)
+        min(shares, key=taken).append(name)
     return shares
 
 
