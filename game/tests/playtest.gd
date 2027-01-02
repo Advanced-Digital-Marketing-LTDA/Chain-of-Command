@@ -129,10 +129,13 @@ func check_the_sky(screen: CanvasLayer, tab: VBoxContainer, corps: Array, points
 		for fleet: Dictionary in war.aircraft_of(name):
 			var row := "|".join([AirOverview.KINDS[fleet.aircraft], fleet.left, fleet.in_the_air, fleet.planned, fleet.can_fly, fleet.lost])
 			check(row in part, "the %s has its %s counted" % [name, fleet.aircraft])
+			check(fleet.types.is_empty() or WarText.types(fleet.types) in part, "and named by type")
 		for mission: Dictionary in war.air_missions().filter(func(one: Dictionary) -> bool: return one.corps == name):
 			check(WarText.air_mission(mission, points) in part, "and the player reads what they do")
 		for report: Dictionary in war.air_reports().filter(func(one: Dictionary) -> bool: return one.corps == name).slice(0, AirReports.NEWEST):
 			check(WarText.air_report(report) in part, "and what came of it")
+	for delivery: Dictionary in war.aircraft_from_abroad():
+		check(WarText.delivery(delivery) in told, "the player reads which aircraft come from abroad")
 
 
 ## An enemy unit at this place, as `WarSession.enemy_units()` describes them.

@@ -33,6 +33,9 @@ var _points := []
 ## The minute that the flying weather is of.
 var _minute := 0
 var _fleets: VBoxContainer
+var _abroad: VBoxContainer
+## What was on its way from abroad when the list was made.
+var _coming: Array = [null]
 var _requests: VBoxContainer
 var _flights: VBoxContainer
 var _reports := AirReports.new()
@@ -60,6 +63,7 @@ func _init(tab: VBoxContainer, bottom: VBoxContainer, pick_for: Callable) -> voi
 	_flights = Ui.section(tab, "Air Missions now")
 	Ui.section(tab, "Back from Air Missions").add_child(_reports)
 	_fleets = Ui.section(tab, "Aircraft of the corps")
+	_abroad = Ui.section(tab, "From abroad")
 	Ui.section(tab, "Where they stand").add_child(_stations)
 	Ui.section(tab, "Airfields").add_child(_airfields)
 	_orders = Ui.section(tab, "Decided today")
@@ -90,6 +94,7 @@ static func automate(war: WarSession) -> void:
 func begin(war: WarSession) -> void:
 	_war = war
 	_shown = {}
+	_coming = [null]
 	_minute = 0
 	_planner.close()
 
@@ -124,6 +129,11 @@ func show_war(corps: Dictionary) -> Array:
 	_automate.set_pressed_no_signal(_war.is_air_automatic())
 	_airfields.show_airfields(_war)
 	_stations.show_stations(_war)
+	var coming := _war.aircraft_from_abroad()
+	if coming != _coming:
+		_coming = coming
+		_clear(_abroad)
+		AirOverview.list_the_deliveries(_abroad, coming)
 	if air != _shown:
 		_shown = air
 		_show_the_requests(air.requests, corps.points)
@@ -193,6 +203,7 @@ func _show_the_orders(orders: Array, points: Array) -> void:
 func _show_the_fleets(fleets: Array) -> void:
 	_clear(_fleets)
 	_fleets.add_child(AirOverview.make_a_table(fleets))
+	AirOverview.name_the_types(_fleets, fleets)
 	for mission in buttons:
 		var there := fleets.filter(func(fleet: Dictionary) -> bool: return fleet.aircraft == WarText.FLOWN_BY[mission])
 		# A side that never had such aircraft in this War can't send any.

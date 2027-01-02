@@ -52,6 +52,7 @@ In the steps of [The full Winter War](winter-war-plan.md). Steps 2 to 5 are fini
 | [Supply from the air](cut-off-supply.md#supply-from-the-air) for units that are cut off, with a number of supply aircraft for each side and War that can be 0 | COC-122 |
 | [Guns at airfields:](repairs.md#guns-at-airfields) every airfield has anti-aircraft guns, and can be bombed and repaired | COC-123 |
 | [Automatic repairs:](repairs.md#repairs) runways, railways and bunkers are repaired without an Order, in realistic times, by a fixed number of crews | COC-124 |
+| [Finland's real aircraft:](air.md#the-finnish-aircraft) every aircraft has a type, and the ones from abroad come on the days that they really came | COC-131 |
 
 **To be built**
 

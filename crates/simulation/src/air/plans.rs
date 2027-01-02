@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use super::raids::destroys;
 use super::{
-    AirForce, AirMission, AirOutlook, Aircraft, Flight, Refusal, Target, chance_in, is_good_to_fly,
-    kind, never_flies_in, on_day, reach_of, records,
+    AirForce, AirMission, AirOutlook, Aircraft, Flight, Mix, Refusal, Target, chance_in,
+    is_good_to_fly, kind, never_flies_in, reach_of, sorties_on,
 };
 use crate::airfields::part_on_the_strip;
 use crate::calendar::Day;
@@ -155,13 +155,12 @@ impl AirForce {
         now: u64,
     ) -> (usize, usize) {
         let fleet = self.fleet(corps, aircraft, now);
-        let each = records().finnish_aircraft.of(aircraft).sorties_a_day;
         let booked_on = |day: Day, before: usize| {
             let others = self.plans_of(corps).filter(|it| Some(it.it.id) != but);
             let others = others.filter(|it| Day::at(it.from) == day);
             before + others.map(|it| it.of(aircraft)).sum::<usize>()
         };
-        let all = |day| on_day(day, each * fleet.left as f64);
+        let all = |day| sorties_on(day, aircraft, fleet.types);
         let (today, then) = (Day::at(now), Day::at(from));
         let before = (today.0..then.0).map(Day).fold(fleet.flown, |before, day| {
             booked_on(day, before).saturating_sub(all(day))
@@ -172,14 +171,13 @@ impl AirForce {
     /// A day is over. Whoever has flown more than it had begins the next one with what is too much.
     pub(super) fn is_rested(&mut self, ended: Day) {
         for aircraft in Aircraft::ALL {
-            let each = records().finnish_aircraft.of(aircraft).sorties_a_day;
             let corps: BTreeSet<&Option<String>> = self.corps.iter().collect();
             for corps in corps {
                 let its = self.corps.iter().zip(&mut self.squadrons);
                 let its = its.filter(|(of, _)| *of == corps);
                 let mut its: Vec<_> = its.map(|(_, all)| &mut all[aircraft as usize]).collect();
-                let left: usize = its.iter().map(|it| it.left).sum();
-                let mut rest = on_day(ended, each * left as f64);
+                let all: Mix = its.iter().map(|it| it.types).sum();
+                let mut rest = sorties_on(ended, aircraft, all);
                 for squadron in &mut its {
                     let rests = squadron.flown_today.min(rest);
                     squadron.flown_today -= rests;
@@ -205,7 +203,7 @@ impl AirForce {
             return Err(Refusal::Lost);
         }
         let there = self.based_at(corps, aircraft, base, from);
-        if there == 0 {
+        if there.all() == 0 {
             return Err(Refusal::OnTheMove);
         }
         // What an airfield can send today says nothing about another day.
@@ -224,9 +222,11 @@ impl AirForce {
         }
         let set_aside = others().filter(|it| it.it.base == base && it.overlaps(from, until));
         let set_aside: usize = set_aside.map(|it| it.of(aircraft)).sum();
-        let is_away = |it: &Flight| it.lands_at() >= from;
+        // Whoever leaves soon needs aircraft that have landed by now.
+        let is_soon = from <= now + *crate::dispatches::STAFF_TAKES.end();
+        let is_away = |it: &Flight| is_soon || it.lands_at() >= from;
         let there = self.on_the_ground(Some(corps), aircraft, (base, there), is_away);
-        match there.saturating_sub(set_aside) {
+        match there.all().saturating_sub(set_aside) {
             0 => Err(self.why_all_are_away(Some(corps), aircraft, base)),
             there => Ok(there.min(fuelled)),
         }
@@ -419,16 +419,42 @@ impl AirForce {
             was_asked_for: planned.it.was_asked_for,
             ..route
         };
-        self.leaves(flight);
+        self.leaves(flight, base);
         Ok(flight.arrives_at())
     }
 
-    fn leaves(&mut self, flight: Flight) {
+    fn leaves(&mut self, flight: Flight, base: usize) {
         let division = flight.division.expect("it is a Finnish one");
+        let flight = self.gets_aircraft(flight, division, base);
         for aircraft in Aircraft::ALL {
             self.squadrons[division][aircraft as usize].flown_today += flight.of(aircraft);
         }
         self.departs(flight);
+    }
+
+    /// Whoever stands at this airfield, and belongs there gets ready for this flight.
+    pub(super) fn gets_aircraft(
+        &mut self,
+        mut flight: Flight,
+        division: usize,
+        base: usize,
+    ) -> Flight {
+        flight.types = Mix::default();
+        for aircraft in Aircraft::ALL {
+            let corps = self.corps[division].as_deref();
+            let there = corps.map_or(Mix::default(), |corps| {
+                self.based_at(corps, aircraft, base, flight.leaves_at)
+            });
+            let ready = self.on_the_ground(corps, aircraft, (base, there), |_| true);
+            flight.types += ready.draws(flight.of(aircraft), &mut self.random);
+        }
+        debug_assert_eq!(
+            flight.types.all(),
+            flight.all(),
+            "no more go than are there"
+        );
+        flight.types_sent = flight.types;
+        flight
     }
 
     /// The airfield closest to the target where this corps has aircraft for it, even if none of them can go.
@@ -520,11 +546,12 @@ impl AirForce {
             let what = (plan.mission, enemy.target);
             let route = self.route_from(planned.it.base, what, leaves_at, plan.aircraft.min(free));
             self.planned.retain(|it| it.it.id != id);
-            self.leaves(Flight {
+            let flight = Flight {
                 division: Some(division),
                 chance: (100.0 * chance_in(weather, land.is_dark(enemy.arrives_at()))) as u32,
                 ..route
-            });
+            };
+            self.leaves(flight, planned.it.base);
         }
     }
 
@@ -669,7 +696,7 @@ mod tests {
             seed: u64, at in a_place(), aircraft in 1..12_usize, there in 0..12_usize,
         ) {
             let mut corps = Corps::on_the_isthmus(seed, false, 11 * HOUR);
-            corps.force.squadrons[0][Aircraft::Transports as usize].left = there;
+            corps.force.squadrons[0][Aircraft::Transports as usize].types = Mix::only(crate::AircraftType::Transport, there);
             let plan = AirPlan { aircraft, in_bad_weather: InBadWeather::Flies, ..AirPlan::usual(AirMission::SupplyDrop, at) };
             corps.orders(CorpsCommand::SendAircraft(plan));
             let flights = corps.own_flights();
@@ -800,7 +827,7 @@ mod tests {
             // All of them may be lost before they get there.
             let squadron = |corps: &Corps| corps.force.squadrons[moved.division][kind as usize];
             prop_assert_eq!(squadron(&corps).moves.map(|it| it.to), goes.then_some(to));
-            let free_at = |corps: &Corps, base| corps.force.based_at(&name, kind, base, corps.now - MEETS_EVERY);
+            let free_at = |corps: &Corps, base| corps.force.based_at(&name, kind, base, corps.now - MEETS_EVERY).all();
             prop_assert_eq!(free_at(&corps, moved.at), if goes { old - moved.many } else { old });
             let plan = AirPlan { aircraft: 100, in_bad_weather: InBadWeather::Flies, ..AirPlan::usual(mission, at) };
             corps.orders(CorpsCommand::SendAircraft(plan));
@@ -819,16 +846,16 @@ mod tests {
                 let it = squadron(&corps);
                 prop_assert!(it.base == moved.at || it.base == to);
                 prop_assert_eq!(free_at(&corps, to), others(&corps));
-                let parked: usize = (0..9).flat_map(|it| corps.force.parked_at(it, corps.now)).filter(|it| it.division == moved.division && it.aircraft == kind).map(|it| it.many).sum();
-                prop_assert!(parked <= it.left);
+                let parked: usize = (0..9).flat_map(|it| corps.force.parked_at(it, corps.now)).filter(|it| it.division == moved.division && it.model.kind() == kind).map(|it| it.many).sum();
+                prop_assert!(parked <= it.left());
                 prop_assert_eq!(everyone(&corps), all);
                 corps.waits(10);
                 prop_assert!(corps.now < began + 4 * DAY, "they never get there");
             }
             let arrived = squadron(&corps);
-            prop_assert_eq!(free_at(&corps, to), others(&corps) + arrived.left);
+            prop_assert_eq!(free_at(&corps, to), others(&corps) + arrived.left());
             // Only a move that nobody is left for ends before they are there.
-            prop_assume!(arrived.left > 0);
+            prop_assume!(arrived.left() > 0);
             prop_assert_eq!(arrived.base, to);
             let straight = corps.force.airfields[to].at().distance(corps.force.airfields[moved.at].at());
             // Nobody drives a loaded truck faster than this over a winter road.
@@ -854,7 +881,7 @@ mod tests {
             prop_assume!(corps.fleet(kind).ready().is_ok());
             let plan = AirPlan { aircraft: 1_000, ..plan };
             corps.orders(CorpsCommand::SendAircraft(plan));
-            let there = |aircraft, it: usize| corps.force.based_at(&name, aircraft, it, corps.now);
+            let there = |aircraft, it: usize| corps.force.based_at(&name, aircraft, it, corps.now).all();
             let most = own.iter().map(|it| there(kind, *it)).max().unwrap();
             let flights = corps.own_flights();
             prop_assert_eq!(flights.len(), 1);

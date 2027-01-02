@@ -114,8 +114,8 @@ mod wounds;
 pub use aim::{Hold, Look};
 pub use air::{
     AirAnswer, AirCover, AirMission, AirOrder, AirOutlook, AirPlan, AirReport, AirRequest,
-    Aircraft, CrewsTell, Deeds, Fleet, Flight, FlyingWeather, GUARDS_WITHIN, GunsAt, InBadWeather,
-    PlannedMission, Refusal, Station, Target, Toll,
+    Aircraft, AircraftType, CrewsTell, Deeds, Delivery, Fleet, Flight, FlyingWeather,
+    GUARDS_WITHIN, GunsAt, InBadWeather, Mix, PlannedMission, Refusal, Station, Target, Toll,
 };
 pub use airfields::Airfield;
 pub use armour::TankCompany;

@@ -100,15 +100,44 @@ Each shot has the same small chance to hit. It takes 474 shots of 20 mm for each
 - **Fights:** one Soviet aircraft for every 23 fighters who meet them, and one Finnish one for every 122 aircraft.
 - **Shells a day for each gun:** 13 of 20 mm and 17 of 40 mm, from the aircraft that they shot down and the shots that each took.
 - **Losses:** the Finns lose the aircraft themselves. Soviets who lose more than the real ones have fewer flights from then on.
-- **Finnish aircraft,** all those in the country:
 
-| Kind | 30 November | Later | Flights a day for each |
+## The Finnish aircraft
+
+Andrew asked for the real types on 2 January 2027. Every aircraft has one. The Air tab names how many of each type a corps has left, which ones fly each Air Mission, and what is still to come from abroad. Reports name the types that flew.
+
+| Type | Kind | 30 November | From abroad during the War |
 | --- | --- | --- | --- |
-| Fighters | 40 | 2 on 2 January, 30 on 2 February, 13 on 11 February, 30 on 16 February | 2 |
-| Bombers | 15 | 10 on 21 January, 12 on 26 February | 0.65 |
-| Reconnaissance | 60 | None | 0.23 |
+| Fokker D.XXI | Fighter | 41 | |
+| Bristol Bulldog | Fighter | 15 | |
+| Gloster Gladiator | Fighter | | 30 from Britain: 10 each on 18 January, 2 and 16 February |
+| Morane-Saulnier MS.406 | Fighter | | 30 from France: 2 on 4 February, 14 each on 16 and 29 February |
+| Fiat G.50 | Fighter | | 23 from Italy: 1 each on 18 December and 2 January, 7 on 11 February, 6 on 25 February, 8 on 8 March. 9 more on 23 March, if the War lasts that long |
+| Hawker Hurricane | Fighter | | 10 from Britain on 10 March |
+| Bristol Blenheim I | Bomber | 18 | 12 from Britain on 26 February |
+| Bristol Blenheim IV | Bomber | | 10 from Britain on 21 January |
+| Fokker C.V and C.X | Reconnaissance | 65 | |
 
-The country had [about 40 Fokker D.XXI, 15 Blenheims and 60 aircraft for reconnaissance](https://www.mannerheim.fi/13_erity/ilmasota.htm). [30 Gladiators, 30 Moranes and the Fiats](https://www.oocities.org/finnmilpge/fmp_faf_fighters.html) came during the War, and so did 22 Blenheims. The flights a day are set so that they fly about as often as the real ones did: 67 fighters a day at first and about 175 later, with 13 bombers and 13 aircraft for reconnaissance.
+- **The numbers at the start** are [41 Fokker D.XXI, 15 Bulldogs, 18 Blenheims and 65 older Fokkers](https://en.wikipedia.org/wiki/Aerial_warfare_in_the_Winter_War). The 18 Blenheims were [bought from Britain](https://www.oocities.org/finnmilpge/fmp_faf_bombers.html). Those built under license in Finland were only finished in the Continuation War.
+- **The days of the arrivals** come from [the list of fighters](https://www.oocities.org/finnmilpge/fmp_faf_fighters.html) and [the list of bombers](https://www.oocities.org/finnmilpge/fmp_faf_bombers.html). The Gladiators came between 18 January and 16 February, the Moranes between 4 and 29 February, the Hurricanes between 7 and 10 March, and 13 Fiats in February and 17 in March.
+- **Left out, because they flew no Air Missions in the War:** the Brewsters, of which [six were in Finland by 13 March](https://www.oocities.org/finnmilpge/fmp_faf_fighters.html), the Lysanders, which came in [March and April](https://www.oocities.org/finnmilpge/fmp_faf_searecon.html), the Gauntlets, which were [trainers](https://www.oocities.org/finnmilpge/fmp_faf_trainers.html), and the Caudrons, which came in [May](https://www.oocities.org/finnmilpge/fmp_faf_fighters.html).
+- **Not in the game yet:** the Ripons, and the Gladiators and Harts of the Swedish volunteers.
+
+**How each fighter fights** follows from [how its squadron did](https://www.oocities.org/finnmilpge/fmp_faf_statistics39_40.html). All Finnish fighters together flew 3,846 sorties, shot down 170 aircraft and lost 23.
+
+| Type | Sorties | Shot down | Lost in fights | Shoots down | Is shot down |
+| --- | --- | --- | --- | --- | --- |
+| Fokker D.XXI | 2,388 | 122 | 10 | 1.16 times as often as all | 0.70 times |
+| Bristol Bulldog | 1,170 | 34 | 12 | 0.66 times | 1.72 times |
+| Gloster Gladiator | [600](http://surfcity.kund.dalnet.se/gladiator_finland.htm) | 34 | 11 | 1.28 times | 3.07 times |
+| Morane-Saulnier MS.406 | 288 | 14 | 1 | 1.10 times | 0.58 times |
+| Fiat G.50 | 215 | [11](https://warfarehistorynetwork.com/article/david-vs-goliath/) | 1 | 1.16 times | 0.78 times |
+
+- **The Bulldog** has the numbers of its whole squadron, which flew Gladiators and Fiats later. The Hurricane fights like all fighters together.
+- **Not every aircraft can fly.** [10 of the 15 Bulldogs were in working order, and most Fiats were grounded](https://www.oocities.org/finnmilpge/fmp_faf_fighters.html) with technical problems. So two in three Bulldogs and two in five Fiats add to the flights of a day.
+- **Who goes** is drawn from those who stand at the airfield. Types of which more can fly go more often.
+- **If a bomb destroys an aircraft that waits for its takeoff,** one of another type takes its place, if the corps has one there.
+
+**Flights a day for each aircraft that can fly:** 2 for fighters, 0.55 for bombers and 0.21 for reconnaissance. They are set so that the Finns fly about as often as the real ones did: about 100 fighters a day at first and 150 later, with 10 bombers and 14 aircraft for reconnaissance.
 
 ## Where aircraft stand
 
@@ -156,7 +185,9 @@ Andrew hasn't confirmed these.
 - That a request that nobody could fly doesn't count, and that a player's silence means no
 - When the AI's Corps General sends aircraft on its own
 - How close a bomb has to land to cut a railway or destroy supplies
-- The aircraft that were under repair count as the others do
+- On which days between the first and the last the aircraft from abroad come, and that two in five Fiats can fly
+- That the Fiats flew 215 sorties, which is as many for each aircraft they shot down as the Fokker D.XXI
+- That all types of one kind fly as fast, carry as many bombs and see as much
 - That two in five Soviet flights go for the line, and that they fly four times as often where the main attack is as where nobody attacks
 - That the crews' reports of hits are exact, that the numbers of those they saw are estimates, and that a report comes when they land and doesn't slow time
 - When an AI general asks: for bombers once it knows of 150 Soviets in one place, at least 800 m from its own men

@@ -19,7 +19,7 @@ Phase 2, step 2 of [winter-war-plan.md](winter-war-plan.md) (COC-70). Both sides
 | Finnish men, March 1940 | 364,500 | 364,500 | [Lysator][lys] |
 | Finnish guns and mortars, 30.11.39, without coastal guns | 534 | 534 | [ru.wiki][rСоветскофинляндскаявойна19391940] |
 | Finnish tanks, 30.11.39 | 30; 32; 64 | 32 | [ru.wiki][rСоветскофинляндскаявойна19391940] [en.wiki][eWinterWar] |
-| Finnish aircraft, 30.11.39 | 114 fit for combat; 146 of all types; 270 | 114 | [en.wiki air][eAerialwarfareintheWinterWar] [ru.wiki][rСоветскофинляндскаявойна19391940] |
+| Finnish aircraft, 30.11.39 | 114 fit for combat; 146 of all types; 270 | 139, [by type](air.md#the-finnish-aircraft) | [en.wiki air][eAerialwarfareintheWinterWar] [ru.wiki][rСоветскофинляндскаявойна19391940] |
 | Finnish anti-tank guns, 30.11.39 | 98; 112 | 98 | [Jaeger Platoon][jpat] [Kolomiets][kol] |
 | Finnish anti-tank guns, whole war | 222; 235 (112 and 123 more) | 222 | [Jaeger Platoon][jpat] [Kolomiets][kol] |
 | Finnish anti-aircraft guns, 30.11.39, without the navy | 135; 120 at the start of 1939, then 125 Bofors and 60 German guns just before the war | 135 | [talvisota.fi][talv] [Shirokorad][shir2] |
