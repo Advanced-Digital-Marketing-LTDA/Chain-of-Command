@@ -4,6 +4,8 @@ extends VBoxContainer
 ## It says what Headquarters expects of it, and sends it or plans it for later.
 
 signal decided(plan: Dictionary)
+## The player has sent them, or nobody.
+signal closed
 
 const DAY := 86400
 const HALF_AN_HOUR := 1800
@@ -138,6 +140,7 @@ func open(war: WarSession, its: Dictionary, points: Array, is_for := "") -> void
 
 func close() -> void:
 	hide()
+	closed.emit()
 
 
 ## Time goes on, and with it the forecast and who is free.
@@ -191,7 +194,7 @@ func _refresh() -> void:
 	_good.disabled = not _war.flying_weather().has("from")
 	_outlook.text = WarText.air_outlook(plan.mission, outlook)
 	if not plan.has("over_at"):
-		_outlook.text = ("They wait on the ground for 12 hours and take off once Soviet bombers come within 30 km." if plan.mission == "interception" else "There at about %s." % WarText.clock(outlook.arrives_at)) + "\n" + _outlook.text
+		_outlook.text = ("They wait on the ground for 12 hours. Once Soviet bombers set out for a place within 30 km of it, they take off to be there just before them." if plan.mission == "interception" else "There at about %s." % WarText.clock(outlook.arrives_at)) + "\n" + _outlook.text
 	_go.text = "Plan it" if plan.has("over_at") else "Send them"
 	_go.disabled = outlook.free == 0
 	if outlook.free == 0:

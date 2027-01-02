@@ -23,7 +23,7 @@ Andrew's decisions of 1 January 2027:
 | Airfield attack | F | | 3 bombers | Bomb the aircraft, the fuel and bombs, and the runway of a Soviet airfield. Every one of them is on the map. |
 | Close air support | G | T | 3 bombers | Bomb troops. The bombs fall up to 300 m from the place. |
 | Fighter patrol | V | V | 4 fighters | Circle over the place for about 40 minutes and attack Soviet aircraft within 5 km |
-| Interception | I | | 4 fighters | Wait on the ground for 12 hours, and take off within 3 minutes against Soviet bombers that go to a place within 30 km |
+| Interception | I | | 4 fighters | Wait on the ground for 12 hours, and [meet Soviet bombers](#interceptions) that go to a place within 30 km |
 | Reconnaissance | L | L | 1 aircraft | Circles twice and reports whom it sees |
 
 Each Finnish bomber drops 5 bombs of 100 kg.
@@ -46,10 +46,10 @@ Each Finnish bomber drops 5 bombs of 100 kg.
 - **Nobody flies** in a storm or below -40 °C, whatever they were told. That goes for both sides, as the [weather](weather.md) does.
 - **Good to fly:** the Air tab says whether it is good to fly now and until when, or when it should be in the next three days. With "Tell me when it is good to fly", the Corps General gets a message once a day at most.
 - **A Division General** asks for close air support, a fighter patrol or reconnaissance with the usual number, and chooses whether they wait for good weather. The Corps General sends them as asked, plans them anew, or refuses.
-- **The answer** is when they will be there, or why nobody comes: bad weather, no aircraft left, all in the air, all of them have flown today, the last ones are kept for others, no airfield is open, or the Corps General said no.
+- **The answer** is when they will be there, or why nobody comes: bad weather, no aircraft left, all in the air, all of them have flown today, the last ones are kept for others, all are moving to another airfield, theirs is closed or has no fuel and bombs, or the Corps General said no.
 - **Standing:** if the AI decides, a general with 50 or more gets aircraft as long as any are left. Below that, some are kept for the others, and with a Standing of 0 only the first of the day are granted.
 - **The AI's Corps General** sends a fighter patrol to where bombs fell in the last hour, as long as half of the day's flights are left for the divisions, and keeps other fighters on the ground to guard its supplies. From the middle of the day on, bombers that no division has asked for go for a supply point of the Soviets, with half of the free fighters as an escort. The AI of both sides flies by day and in good weather.
-- **They start** from the open airfield closest to the target, which has [guns, and can be bombed](repairs.md#guns-at-airfields). The Finns have Suur-Merijoki, Immola, Ruokolahti, [Värtsilä](https://www.geocities.ws/finnmilpge/fmp_faf_lelv16.html) and [Rovaniemi](https://www.geocities.ws/finnmilpge/fmp_faf_f19.html), and the Soviets Levashovo, [Besovets and Murmashi](https://slon-76.livejournal.com/5822.html), and [Ukhta](https://slon-76.livejournal.com/11424.html).
+- **They start** from the airfield [where they stand](#where-aircraft-stand), and come back to it. If a corps has some at several airfields, they go from the one that can send the most of those who are wanted, and of those the closest. Airfields have [guns, and can be bombed](repairs.md#guns-at-airfields). The Finns have Suur-Merijoki, Immola, Ruokolahti, [Värtsilä](https://www.geocities.ws/finnmilpge/fmp_faf_lelv16.html) and [Rovaniemi](https://www.geocities.ws/finnmilpge/fmp_faf_f19.html), and the Soviets Levashovo, [Besovets and Murmashi](https://slon-76.livejournal.com/5822.html), and [Ukhta](https://slon-76.livejournal.com/11424.html).
 - **Every aircraft takes fuel and bombs** from its airfield, escorts too. If there is less than they need, fewer go, and bombers come first.
 - **On the map,** a mission on its way has an orange ring with the time of arrival.
 - **The player's men hear and see them,** from above and in first person, and see the bombs fall.
@@ -109,6 +109,25 @@ Each shot has the same small chance to hit. It takes 474 shots of 20 mm for each
 
 The country had [about 40 Fokker D.XXI, 15 Blenheims and 60 aircraft for reconnaissance](https://www.mannerheim.fi/13_erity/ilmasota.htm). [30 Gladiators, 30 Moranes and the Fiats](https://www.oocities.org/finnmilpge/fmp_faf_fighters.html) came during the War, and so did 22 Blenheims. The flights a day are set so that they fly about as often as the real ones did: 67 fighters a day at first and about 175 later, with 13 bombers and 13 aircraft for reconnaissance.
 
+## Where aircraft stand
+
+Andrew asked for this on 2 January 2027: aircraft move from one airfield to another in a realistic time, so that fighters wait where they are needed.
+
+- **Every aircraft has an airfield.** At first it is the one closest to the corps. New ones join the others of their division.
+- **The Corps General moves them** in the Air tab, under "Where they stand": the fighters, bombers or reconnaissance aircraft that came with one division, to any Finnish airfield that can be used.
+- **How long it takes:** the ground crew loads its trucks for 2 hours, drives at 30 km/h on a road that is 1.3 times as long as the straight way, and unloads for 2 hours. From Immola to Suur-Merijoki that is about 6.5 hours. The list names the time before the choice is made.
+- **They can't fly until then.** The aircraft fly over after the loading, as soon as the weather lets them, both airfields are without craters, and everyone is back.
+- **They leave by themselves** once the enemy is within 5 km.
+- **The AI's Corps General** moves aircraft to an airfield that is at least 30 km closer to their division than theirs, or if theirs has no ice any more.
+- **Real squadrons moved often.** In the War, the flights of the fighter squadron LeLv 24 [changed airfields every few days](https://www.oocities.org/finnmilpge/fmp_faf_lelv24.html).
+
+## Interceptions
+
+- **The player marks a place,** and the fighters wait at their airfield. They go for every Soviet bomber whose target is within 30 km of it.
+- **They are there a minute before the bombers.** Fighters fly 110 m/s and bombers 90 m/s, and the fighters leave 3 minutes after they have heard of them at the earliest. If that is too late, they stay on the ground.
+- **The map shows where they are in time.** A line around each airfield with fighters holds every place that they reach before bombers from the closest open Soviet airfield. The planner names both times.
+- **To guard more,** the general moves the fighters closer, or closes the Soviet airfield with bombs.
+
 ## Chosen by Claude
 
 Andrew hasn't confirmed these.
@@ -120,7 +139,8 @@ Andrew hasn't confirmed these.
 - That a bomb destroys goods within 15 m and houses within 30 m, and that a target counts as leveled at 90%
 - That aircraft and stores at an airfield stand within 300 m of its middle
 - That one bomber in ten is lost for each fighter that gets through
-- That fighters wait on the ground for 12 hours, take off after 3 minutes, and guard 30 km around
+- That fighters wait on the ground for 12 hours, take off after 3 minutes, are there a minute before the bombers, and guard 30 km around
+- How long aircraft need to move, and when the AI moves them. No source says how long a squadron took
 - That a corps can send more than it usually flies in a day, and flies less on the next days for it
 - That the AI flies by day and in good weather only
 - That an Air Mission is called off in bad weather unless the player chooses something else, and that the message about good weather comes once a day

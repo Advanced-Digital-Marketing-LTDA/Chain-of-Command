@@ -164,6 +164,16 @@ impl Airfield {
         self.craters == 0 && !self.has_no_ice && !self.is_under_threat
     }
 
+    /// Whether aircraft can leave it for good, even if the enemy is close.
+    pub(crate) fn can_be_left(&self) -> bool {
+        self.craters == 0 && !self.has_no_ice
+    }
+
+    /// Whether aircraft can belong here. Craters are filled soon.
+    pub(crate) fn can_be_lived_in(&self) -> bool {
+        !self.has_no_ice && !self.is_under_threat
+    }
+
     pub fn has_ice(&self) -> bool {
         !self.has_no_ice
     }
@@ -336,6 +346,7 @@ impl Airfield {
             close.any(|it| it.is_within(crate::air::raids::DESTROYS_WITHIN, stands))
         };
         let aircraft = (0..self.parked).filter(&mut is_hit).count();
+        self.parked -= aircraft;
         self.destroyed += aircraft;
         let burnt = (0..self.stores).filter(&mut is_hit).count();
         let loads = self.loads * burnt / self.stores.max(1);
