@@ -428,7 +428,7 @@ static func air_mission(flight: Dictionary, points: Array) -> String:
 		phase %= clock(flight.arrives_at)
 	elif flight.phase == "flies_back":
 		phase += ", lands at %s" % clock(flight.lands_at)
-	return "%s, %s. %s: %s." % [AIR_MISSIONS[flight.mission], near(flight.at, points), _first_up(who_flies(flight.mission, flight.aircraft, flight.escort)), phase]
+	return "%s, %s. %s (%s): %s." % [AIR_MISSIONS[flight.mission], near(flight.at, points), _first_up(who_flies(flight.mission, flight.aircraft, flight.escort)), types(flight.types), phase]
 
 
 static func _first_up(text: String) -> String:
@@ -439,6 +439,16 @@ static func _first_up(text: String) -> String:
 static func who_flies(mission: String, aircraft: int, escort: int) -> String:
 	var text := count_aircraft(FLOWN_BY[mission], aircraft)
 	return "%s with %s" % [text, count_aircraft("fighters", escort)] if escort else text
+
+
+## Which aircraft those are, such as "3 Fokker D.XXI, 1 Bristol Bulldog".
+static func types(all: Array) -> String:
+	return ", ".join(all.map(func(type: Dictionary) -> String: return "%d %s" % [type.many, type.name]))
+
+
+## Aircraft from abroad, as `WarSession.aircraft_from_abroad()` describes them.
+static func delivery(its: Dictionary) -> String:
+	return "%s: %d %s from %s" % [date(its.comes_at), its.many, its.name, its.country]
 
 
 static func count_aircraft(kind: String, number: int) -> String:
@@ -460,7 +470,7 @@ static func planned_mission(planned: Dictionary, points: Array) -> String:
 ## Where the aircraft of a division stand, as `WarSession.air_stations()` describes them.
 static func air_station(station: Dictionary) -> String:
 	var kind := "reconnaissance aircraft" if station.aircraft == "scouts" else AIRCRAFT[station.aircraft] + ("" if station.many == 1 else "s")
-	var text := "%d %s of the %s, at %s." % [station.many, kind, station.name, station.at]
+	var text := "%d %s (%s) of the %s, at %s." % [station.many, kind, types(station.types), station.name, station.at]
 	if station.has("to"):
 		text += " Moving to %s, ready at %s, %s." % [station.to, clock(station.ready_at), date(station.ready_at)]
 	return text
@@ -538,6 +548,12 @@ static func flying_weather(told: Dictionary, now: int) -> String:
 	return "%s It should be good from about %s to %s." % [why, _soon(told.from, now), _soon(told.until, now)]
 
 
+## Which minute this time is in. Times before 1970 are negative, and a whole-number division would round
+## them up, so each minute would begin a second late.
+static func minute(time: int) -> int:
+	return floori(time / 60.0)
+
+
 ## The time, and the day too if it isn't today.
 static func _soon(time: int, now: int) -> String:
 	return clock(time) if date(time) == date(now) else "%s at %s" % [date(time), clock(time)]
@@ -545,7 +561,7 @@ static func _soon(time: int, now: int) -> String:
 
 ## Which Air Mission a report is about.
 static func air_report_title(report: Dictionary, points: Array) -> String:
-	return "%s, %s, by %s, over at %s" % [AIR_MISSIONS[report.mission], near(report.at, points), who_flies(report.mission, report.sent, report.escort_sent), clock(report.ended_at)]
+	return "%s, %s, by %s (%s), over at %s" % [AIR_MISSIONS[report.mission], near(report.at, points), who_flies(report.mission, report.sent, report.escort_sent), types(report.types), clock(report.ended_at)]
 
 
 ## What came of an Air Mission, as `WarSession.air_reports()` describes it.

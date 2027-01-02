@@ -637,7 +637,7 @@ func _show_the_staff() -> void:
 
 func _show_the_defenses() -> void:
 	var forts := _war.forts()
-	var minute := _war.unix_time() / 60
+	var minute := WarText.minute(_war.unix_time())
 	if minute != _works_of:
 		_works_of = minute
 		_map.show_fieldworks(_war.fieldworks(), forts)

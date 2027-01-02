@@ -24,22 +24,48 @@
     {"name": "Murmashi", "side": "Soviets", "at": [197300, 976700], "guns": [{"mm": 40, "guns": 4, "from": "1939-11-30"}]}
   ],
   "finnish_aircraft": {
-    "strike": {"sorties_a_day": 0.65, "come": [
-      {"from": "1939-11-30", "aircraft": 15},
-      {"from": "1940-01-21", "aircraft": 10},
-      {"from": "1940-02-26", "aircraft": 12}
-    ]},
-    "fighters": {"sorties_a_day": 2.0, "come": [
-      {"from": "1939-11-30", "aircraft": 40},
-      {"from": "1940-01-02", "aircraft": 2},
-      {"from": "1940-02-02", "aircraft": 30},
-      {"from": "1940-02-11", "aircraft": 13},
-      {"from": "1940-02-16", "aircraft": 30}
-    ]},
-    "reconnaissance": {"sorties_a_day": 0.23, "come": [
-      {"from": "1939-11-30", "aircraft": 60}
-    ]},
-    "supply": {"sorties_a_day": 1.0, "come": []}
+    "sorties_a_day": {"Bombers": 0.55, "Fighters": 2.0, "Scouts": 0.21, "Transports": 1.0},
+    "all_fighters": {"sorties": 3846, "shot_down": 170, "lost": 23},
+    "types": {
+      "fokker_d_xxi": {"name": "Fokker D.XXI", "kind": "Fighters", "fit": 1.0, "fights": {"sorties": 2388, "shot_down": 122, "lost": 10}, "come": [
+        {"from": "1939-11-30", "aircraft": 41}
+      ]},
+      "bristol_bulldog": {"name": "Bristol Bulldog", "kind": "Fighters", "fit": 0.667, "fights": {"sorties": 1170, "shot_down": 34, "lost": 12}, "come": [
+        {"from": "1939-11-30", "aircraft": 15}
+      ]},
+      "gloster_gladiator": {"name": "Gloster Gladiator", "kind": "Fighters", "fit": 1.0, "fights": {"sorties": 600, "shot_down": 34, "lost": 11}, "come": [
+        {"from": "1940-01-18", "aircraft": 10, "abroad": "Britain"},
+        {"from": "1940-02-02", "aircraft": 10, "abroad": "Britain"},
+        {"from": "1940-02-16", "aircraft": 10, "abroad": "Britain"}
+      ]},
+      "fiat_g50": {"name": "Fiat G.50", "kind": "Fighters", "fit": 0.4, "fights": {"sorties": 215, "shot_down": 11, "lost": 1}, "come": [
+        {"from": "1939-12-18", "aircraft": 1, "abroad": "Italy"},
+        {"from": "1940-01-02", "aircraft": 1, "abroad": "Italy"},
+        {"from": "1940-02-11", "aircraft": 7, "abroad": "Italy"},
+        {"from": "1940-02-25", "aircraft": 6, "abroad": "Italy"},
+        {"from": "1940-03-08", "aircraft": 8, "abroad": "Italy"},
+        {"from": "1940-03-23", "aircraft": 9, "abroad": "Italy"}
+      ]},
+      "morane_saulnier": {"name": "Morane-Saulnier MS.406", "kind": "Fighters", "fit": 1.0, "fights": {"sorties": 288, "shot_down": 14, "lost": 1}, "come": [
+        {"from": "1940-02-04", "aircraft": 2, "abroad": "France"},
+        {"from": "1940-02-16", "aircraft": 14, "abroad": "France"},
+        {"from": "1940-02-29", "aircraft": 14, "abroad": "France"}
+      ]},
+      "hawker_hurricane": {"name": "Hawker Hurricane", "kind": "Fighters", "fit": 1.0, "come": [
+        {"from": "1940-03-10", "aircraft": 10, "abroad": "Britain"}
+      ]},
+      "blenheim_i": {"name": "Bristol Blenheim I", "kind": "Bombers", "fit": 1.0, "come": [
+        {"from": "1939-11-30", "aircraft": 18},
+        {"from": "1940-02-26", "aircraft": 12, "abroad": "Britain"}
+      ]},
+      "blenheim_iv": {"name": "Bristol Blenheim IV", "kind": "Bombers", "fit": 1.0, "come": [
+        {"from": "1940-01-21", "aircraft": 10, "abroad": "Britain"}
+      ]},
+      "older_fokkers": {"name": "Fokker C.V and C.X", "kind": "Scouts", "fit": 1.0, "come": [
+        {"from": "1939-11-30", "aircraft": 65}
+      ]},
+      "transport": {"name": "Transport aircraft", "kind": "Transports", "fit": 1.0, "come": []}
+    }
   },
   "soviet_supply_aircraft": {"sorties_a_day": 1.0, "come": [
     {"from": "1940-01-09", "aircraft": 8},
