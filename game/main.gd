@@ -683,6 +683,9 @@ func _press(key: Key) -> void:
 			_keep_down_or_open_fire()
 		KEY_G:
 			_hunt_a_tank()
+		KEY_V when _in_first_person():
+			if not _eyes.rest(war):
+				_hud.announce("Stand still in a trench, in a bunker or next to a tree to rest your weapon.")
 		KEY_V:
 			_follows = true
 		KEY_H:
@@ -1002,6 +1005,7 @@ func _lead_in_person() -> void:
 		if Input.is_physical_key_pressed(key):
 			run += RUN_KEYS[key]
 	war.walk(_eyes.way(run.normalized()))
+	_eyes.holds_breath = Input.is_physical_key_pressed(KEY_SHIFT)
 	if _holds_the_mouse and war.is_automatic() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_eyes.fire(war)
 

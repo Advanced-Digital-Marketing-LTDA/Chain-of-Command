@@ -7,6 +7,7 @@ mod corps;
 mod crowd;
 mod divisions;
 mod enemies;
+mod handling;
 mod isthmus;
 mod land;
 mod map;

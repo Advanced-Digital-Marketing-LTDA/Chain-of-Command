@@ -219,11 +219,7 @@ mod tests {
     }
 
     fn looks(heading: f32, pitch: f32) -> Look {
-        Look {
-            heading,
-            pitch,
-            sights: false,
-        }
+        Look { heading, pitch }
     }
 
     proptest! {

@@ -1,6 +1,6 @@
 # First person, closer to a real shooter
 
-**Plan only.** On 1 January 2027 Andrew asked for first person to look and play as much like a real first-person shooter as possible, such as Arma 3 and Arma Reforger. It may cost no money, little time and little processing power. This is part of phase 4.5, which comes after [phase 4](command-levels.md#when-each-level-comes), together with the [better graphics](graphics.md).
+On 1 January 2027 Andrew asked for first person to look and play as much like a real first-person shooter as possible, such as Arma 3 and Arma Reforger. It may cost no money, little time and little processing power. On 2 January 2027 Andrew moved it up, and answered [24 questions](first-person-answers.md) about it. His answers win where this page differs. Step 1 is built.
 
 [First person](first-person.md) has the rules of today. They stay unless this page changes them.
 
@@ -40,7 +40,7 @@ These are ideas to learn from. Their code isn't used.
 
 ## Steps
 
-Each step ends with a build and starts only when Andrew says so. The order is the most feel for the least work first. Work and processing cost are estimates until step 1 of the [graphics plan](graphics.md#1-measure) can measure them.
+Each step ends with a build. The order is the most feel for the least work first. Work and processing cost are estimates until step 1 of the [graphics plan](graphics.md#1-measure) can measure them.
 
 | Step | Work | Processor | Graphics card | New models |
 | --- | --- | --- | --- | --- |
@@ -51,6 +51,8 @@ Each step ends with a build and starts only when Andrew says so. The order is th
 | 5. The men around | Large | None | A little | New poses |
 
 ### 1. The rifle has weight
+
+Built. [First person](first-person.md#what-is-built) has its rules.
 
 - **Sway replaces luck:** the bullet leaves where the barrel points, with only the small spread of a real rifle. The random part of today becomes movement that the player sees and can time. Skill, nerves, wounds and breath decide how large it is, so a poor shot still misses more.
 - **Lag:** the muzzle trails a fast turn, moves a little before the view follows, and settles.

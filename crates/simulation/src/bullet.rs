@@ -665,6 +665,22 @@ impl Battle {
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
+    /// Whether someone here has the trunk of a tree within so many metres, at most `TREES_APART`.
+    pub(crate) fn is_by_a_trunk(&self, spot: Spot, within: f32) -> bool {
+        let Some(site) = self.works.site() else {
+            return false;
+        };
+        let here = square_of_trees(site.here(spot));
+        let corner = Place {
+            east: here.east - TREES_APART,
+            north: here.north - TREES_APART,
+        };
+        let trees = site.land().ground.trees(corner, 3 * TREES_APART);
+        trees
+            .iter()
+            .any(|tree| site.under(Spot::new(tree.x, tree.z)).distance(spot) <= within)
+    }
+
     /// Where a bullet strikes the ground or a tree between these two, if it does.
     fn stops_at(&self, line: &Line, from: f32, to: f32) -> Option<(Struck, f32)> {
         const STEP: f32 = 0.5;
@@ -1213,6 +1229,30 @@ mod tests {
                 );
                 let stopped = battle.first_on(&Bullet { line, ..bullet }, (0.0, FURTHEST));
                 prop_assert!(stopped.unwrap().1 <= metres + 0.5);
+            }
+        }
+
+        #[test]
+        fn a_trunk_is_close_by_exactly_if_a_tree_stands_within_reach(
+            (east, north) in (500..3_500_i32, 500..3_500_i32),
+            (left, up) in (-2.0..2.0_f32, -2.0..2.0_f32),
+            within in 0.5..4.0_f32,
+        ) {
+            let mut battle = field(&[]);
+            let at = Point { east: east as f32, north: north as f32 };
+            battle.works = Works::on(Site::in_the_country(Land::summa(), at, 0.0));
+            let site = *battle.works.site().unwrap();
+            let here = square_of_trees(site.here(FROM));
+            let around = Place { east: here.east - 40, north: here.north - 40 };
+            let trees = site.land().ground.trees(around, 80);
+            let stands = |tree: &crate::Tree| site.under(Spot::new(tree.x, tree.z));
+            // Most places in the woods have no trunk in reach, so look next to one as well.
+            let by_one = trees.first().map(stands).filter(|it| it.distance(FROM) < 20.0);
+            for spot in [Some(FROM), by_one].into_iter().flatten() {
+                let spot = Spot::new(spot.x + left, spot.z + up);
+                let nearest = trees.iter().map(|tree| stands(tree).distance(spot)).fold(f32::MAX, f32::min);
+                prop_assume!((nearest - within).abs() > 0.01);
+                prop_assert_eq!(battle.is_by_a_trunk(spot, within), nearest < within);
             }
         }
 

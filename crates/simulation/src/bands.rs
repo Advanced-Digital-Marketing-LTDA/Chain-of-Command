@@ -944,7 +944,6 @@ mod tests {
         let up = Look {
             heading: 0.0,
             pitch: 1.0,
-            sights: true,
         };
         front.fires(up);
         assert!(is_seen(&mut front));
@@ -1000,7 +999,6 @@ mod tests {
         let up = Look {
             heading: 0.0,
             pitch: 1.0,
-            sights: true,
         };
         front.fires(up);
         for _ in 0..MINUTE {
@@ -1020,7 +1018,6 @@ mod tests {
             let high = Look {
                 heading: 0.0,
                 pitch: 0.75,
-                sights: false,
             };
             front.war.battle.holds_fire.fill(true);
             front.war.battle.player_throws(high, front.war.steps());

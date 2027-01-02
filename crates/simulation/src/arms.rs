@@ -102,6 +102,23 @@ impl Arm {
         }
     }
 
+    /// With rounds in it, in kg.
+    pub fn weighs(self) -> f32 {
+        match self {
+            Self::M27 => 4.1,
+            Self::Mosin => 4.0,
+            Self::Svt38 => 3.9,
+            Self::Suomi => 6.2,
+            Self::LahtiSaloranta => 9.8,
+            Self::Degtyarev => 11.9,
+        }
+    }
+
+    /// How fast each round pushes it back, in metres a second.
+    pub(crate) fn pushes_back(self) -> f32 {
+        self.load().pushes() / self.weighs()
+    }
+
     /// How much further its shots go astray than those of a rifle, because it kicks.
     pub(crate) fn kicks(self) -> f32 {
         match self {

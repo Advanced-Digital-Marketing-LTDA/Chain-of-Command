@@ -1,7 +1,7 @@
 class_name EyeLevel
 extends CanvasLayer
-## What the player has in first person: a compass, the rounds in their rifle and where it points. Enemies
-## are never marked.
+## What the player has in first person: a compass and the rounds in their rifle. Nothing shows where it
+## points but its own barrel, and enemies are never marked.
 
 const INK := Color(0.12, 0.15, 0.2)
 const PAPER := Color(0.97, 0.97, 0.94)
@@ -14,8 +14,6 @@ const MARKS_APART := 15
 const BELOW_THE_BAR := 60.0
 const SMALL := 15
 const NOTES_WIDTH := 380.0
-## How long each line of the crosshair is, in pixels.
-const LINE := 9.0
 const BINOCULARS := "
 shader_type canvas_item;
 uniform vec2 size;
@@ -36,8 +34,6 @@ var _carries: Label
 var _notes: Label
 var _paused: Label
 var _heading := 0.0
-## How far shots may go astray, in pixels, or nothing over the sights.
-var _astray := -1.0
 
 
 func _ready() -> void:
@@ -64,17 +60,13 @@ func _ready() -> void:
 
 func show_war(war: WarSession, eyes: FirstPerson) -> void:
 	_heading = eyes.rotation.y
-	var high := _view.size.y
-	var pixels := high / 2.0 / tan(deg_to_rad(eyes.fov) / 2.0)
-	var has_a_crosshair := not eyes.over_the_sights and not eyes.through_binoculars and not war.player_has_fallen()
-	_astray = tan(war.goes_astray(false)) * pixels if has_a_crosshair else -1.0
 	_binoculars.visible = eyes.through_binoculars
 	(_binoculars.material as ShaderMaterial).set_shader_parameter("size", _view.size)
 	_paused.visible = war.is_paused()
 	_rifle.text = _rounds(war)
 	_carries.visible = not war.player_has_fallen()
 	_carries.text = _weapon(war)
-	var notes: PackedStringArray = [] if war.player_has_fallen() else [_wounds(war), _found(war)]
+	var notes: PackedStringArray = [] if war.player_has_fallen() else [_wounds(war), _rest(war, eyes), _found(war)]
 	notes = PackedStringArray(Array(notes).filter(func(note: String) -> bool: return not note.is_empty()))
 	_notes.text = "\n".join(notes)
 	_notes.visible = not notes.is_empty()
@@ -109,6 +101,12 @@ func _wounds(war: WarSession) -> String:
 	return " ".join(parts)
 
 
+func _rest(war: WarSession, eyes: FirstPerson) -> String:
+	if eyes.rests:
+		return "Your weapon is rested."
+	return "V rests your weapon here." if eyes.over_the_sights and war.can_rest() else ""
+
+
 func _found(war: WarSession) -> String:
 	var found := war.found()
 	if found.is_empty():
@@ -120,12 +118,6 @@ func _found(war: WarSession) -> String:
 
 func _draw_view() -> void:
 	draw_compass(_view, _heading)
-	if _astray < 0.0:
-		return
-	var middle := _view.size / 2.0
-	for line: Array in [[INK, 4.0], [PAPER, 2.0]]:
-		for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-			_view.draw_line(middle + way * _astray, middle + way * (_astray + LINE), line[0], line[1])
 
 
 ## For someone who looks this way, as a turn to the left from -z.

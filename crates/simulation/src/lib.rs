@@ -47,6 +47,7 @@ mod general;
 mod grenades;
 mod ground;
 mod gun_positions;
+mod handling;
 mod heavy_fire;
 mod high_command;
 mod in_charge;
@@ -108,7 +109,7 @@ mod weather;
 mod whole_front;
 mod wounds;
 
-pub use aim::Look;
+pub use aim::{Hold, Look};
 pub use air::{
     AirAnswer, AirCover, AirMission, AirOrder, AirOutlook, AirPlan, AirReport, AirRequest,
     Aircraft, CrewsTell, Deeds, Fleet, Flight, FlyingWeather, GUARDS_WITHIN, GunsAt, InBadWeather,
@@ -143,6 +144,7 @@ pub use footwork::Stance;
 pub use front::{Front, Seat};
 pub use general::General;
 pub use ground::{Bunker, Cover, Works};
+pub use handling::{Handling, Turn};
 pub use high_command::Effort;
 pub use isthmus::{
     Extent, Far, Inks, Isthmus, Kind, Name, Paint, Piece, REGIONS, Sheet, Stands, Surface, Walk,
