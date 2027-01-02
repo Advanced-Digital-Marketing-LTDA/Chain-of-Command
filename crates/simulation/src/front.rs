@@ -1161,7 +1161,7 @@ impl Front {
         let its = self.sector.platoon(platoon);
         let (at, men, morale) = (its.at, its.everyone(), its.morale);
         self.sector.take_by_hand(platoon, at);
-        self.war = War::in_the_sector(
+        let war = War::in_the_sector(
             self.sector.land,
             self.random.next_u64(),
             self.sector.steps(),
@@ -1170,11 +1170,14 @@ impl Front {
             relations,
             leader,
         );
+        let (before, its_site) = (std::mem::replace(&mut self.war, war), self.site);
         self.starts_with_what_there_is();
         self.home = self.sector.units()[platoon.0].post(platoon.1);
         (self.post, self.follows) = (self.home, None);
         self.site = Site::in_the_country(self.sector.land, at, self.sector.land.faces());
         self.goes_on_from(at);
+        self.war
+            .finds_the_craters_of(&before, &its_site, &self.site);
         let who = (Side::Finns, platoon.0 * crate::PLATOONS + platoon.1);
         if let Some((men, _)) = self.takes_from_the_ranks(who) {
             let spot = |(person, at)| (person, self.site.spot(at));
@@ -2070,7 +2073,16 @@ impl Front {
     /// The same platoon on a new day, with what the last one has done to its trust.
     fn platoon_goes_on(&mut self, men: usize, usual: Morale, relations: Relations) {
         let before = *self.war.relations();
+        let last = self.war.battle().clone();
         self.war.goes_on(men, usual, relations);
+        // They are carried away only after a few days. Its wrecks stay with the platoon.
+        self.leaves_its_dead(&last, self.site);
+        let lie_here = |it: &Person| {
+            last.fighters()
+                .iter()
+                .any(|man| man.fallen && man.person == *it)
+        };
+        self.war.battle.left.retain(|it| !lie_here(it));
         self.with_the_trace(|war| {
             let night = war.trace.why(Thing::Day);
             war.trust_changes(&before, &night);
@@ -2095,7 +2107,9 @@ impl Front {
         self.bunkers_are_shared();
         let left = self.war.battle().works().clone();
         self.leaves_works(left);
-        self.war = War::in_the_sector(
+        let last = self.war.battle().clone();
+        self.leaves_the_fallen(&last, self.site);
+        let war = War::in_the_sector(
             self.sector.land,
             self.random.next_u64(),
             self.sector.steps(),
@@ -2104,9 +2118,12 @@ impl Front {
             relations,
             self.war.leader_tomorrow(),
         );
+        let (before, its_site) = (std::mem::replace(&mut self.war, war), self.site);
         self.starts_with_what_there_is();
         self.met = None;
         self.begins_at(self.at);
+        self.war
+            .finds_the_craters_of(&before, &its_site, &self.site);
     }
 
     /// In a trench, or in the open where the line has none.
@@ -2241,16 +2258,17 @@ mod tests {
             let shells = |front: &mut Front, metres: f32, minutes: u64| {
                 let mut groups = all.clone();
                 groups.iter_mut().for_each(|it| it.at = land.beside(line, (0.0, -metres)));
-                let before = front.war.craters().len();
+                let before = front.war.craters().last().copied();
+                let has_fallen = |front: &Front| front.war.craters().last().copied() != before;
                 for _ in 0..steps_in(minutes * 60) {
                     front.sector.army.groups.clone_from(&groups);
                     front.step();
-                    if front.war.craters().len() > before {
+                    if has_fallen(front) {
                         break;
                     }
                 }
                 front.sector.army.groups.clone_from(&groups);
-                (front.war.craters().len() > before, front.sector.soviet_guns_reach(line))
+                (has_fallen(front), front.sector.soviet_guns_reach(line))
             };
             let (fall, reach) = shells(&mut front, ahead, 16);
             proptest::prop_assert_eq!(fall, reach);
@@ -2842,6 +2860,50 @@ mod tests {
             }
         }
 
+        /// The holes, the wrecks and the dead stay where they are, whomever the player leads and after midnight too.
+        #[test]
+        fn what_a_fight_leaves_behind_stays_when_the_player_goes_elsewhere(
+            seed in 0..64_u64,
+            (_, fallen) in men(),
+            shells in proptest::collection::vec((-150.0..150.0_f32, 150.0..400.0_f32), 1..12),
+            (unit, index) in (0..9_usize, 0..crate::PLATOONS),
+            (goes_elsewhere, sleeps) in proptest::prop_oneof![
+                proptest::strategy::Just((true, false)), proptest::strategy::Just((false, true)),
+                proptest::strategy::Just((true, true)),
+            ],
+        ) {
+            let before_midnight = steps_in(24 * 3600) - 20;
+            let mut front = Front::new(seed).without_soviets_at(before_midnight);
+            let leader = front.war.battle.player().person;
+            for (x, z) in shells {
+                front.war.our_shell_lands(Spot::new(x, z));
+                front.war.fight(None, &mut Vec::new());
+            }
+            fall(&mut front, fallen, leader);
+            front.names_everyone();
+            let holes = front.holes();
+            let site = *front.site();
+            let fell = front.war.battle().fighters().iter().filter(|it| it.fallen);
+            let fell: Vec<(Person, Point)> = fell.map(|it| (it.person, site.point(it.spot))).collect();
+            let other = Seat::Platoon(unit, index);
+            proptest::prop_assume!(!goes_elsewhere || front.can_take(other));
+            if goes_elsewhere {
+                front.take(other);
+            }
+            if sleeps {
+                stays_up(&mut front);
+                proptest::prop_assert!(front.next_day());
+            }
+            proptest::prop_assert!(!holes.is_empty() && front.holes().len() >= holes.len());
+            for (hole, now) in holes.iter().zip(front.holes()) {
+                proptest::prop_assert!(hole.distance(now) < 0.1, "{hole:?} is at {now:?}");
+            }
+            for (person, at) in fell {
+                let bodies: Vec<Point> = front.others_dead().iter().filter(|it| it.person == person).map(|it| it.at).collect();
+                proptest::prop_assert!(bodies.len() == 1 && bodies[0].distance(at) < 0.1, "{person:?}: {bodies:?}");
+            }
+        }
+
         #[test]
         fn a_soldier_who_lives_is_the_same_man_the_next_day_whoever_has_fallen_around_him(
             seed in 0..64_u64,
@@ -3193,15 +3255,20 @@ mod tests {
                 crate::Flight { id, leaves_at, ..flight }
             }).collect();
             front.sector.sky.flights.clone_from(&flights);
-            let craters = front.war.craters().len();
+            let mut craters = front.war.craters().to_vec();
             let (mut alerts, mut fallen) = (Vec::new(), 0);
             let (men, mut hit) = (front.war.battle().alive(), vec![[0; 2]; flights.len()]);
             let until = flights.iter().map(|it| it.arrives_at() + it.bombs_fall_for()).max().unwrap();
             for now in 2 * crate::war::HOUR..=until {
                 front.sector.steps = now;
-                fallen += flights.iter().filter(|it| it.lands_a_bomb(now).is_some()).count();
+                let land = flights.iter().filter(|it| it.lands_a_bomb(now).is_some()).count();
+                fallen += land;
                 front.is_bombed(&mut alerts);
                 front.war.fight(None, &mut Vec::new());
+                let new = front.war.craters().iter().filter(|it| !craters.contains(it)).count();
+                // Two that land at the same moment may make the same hole.
+                proptest::prop_assert!(new == land || land > 1 && (1..land).contains(&new));
+                craters = front.war.craters().to_vec();
                 for (flight, [finns, soviets]) in front.war.hit_by_bombs() {
                     let all = &mut hit[flight as usize];
                     *all = [all[0] + finns, all[1] + soviets];
@@ -3215,7 +3282,6 @@ mod tests {
             for (flight, hit) in flights.iter().zip(&hit) {
                 proptest::prop_assert!(flight.side == Side::Finns || *hit == [0, 0]);
             }
-            proptest::prop_assert_eq!(front.war.craters().len() - craters, fallen);
             proptest::prop_assert_eq!(alerts, vec![Alert::BombsFall; flights.len()]);
         }
 

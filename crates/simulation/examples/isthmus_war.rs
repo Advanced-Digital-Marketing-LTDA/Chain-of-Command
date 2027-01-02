@@ -1,10 +1,10 @@
 //! Measures and shows the War on the whole border: `isthmus_war <days> [seed]`.
 //!
-//! `isthmus_war watch <days> [seed]` plays as many days at 960x with nobody at the controls, as on screen, and
+//! `isthmus_war watch <days> [seed]` plays as many days at 480x with nobody at the controls, as on screen, and
 //! times every frame.
 //!
 //! The War runs as fast as it can without a player, and every Strategic Point that is taken is
-//! printed. After no more than one day, a Branch General commands the 5th Division at 960x for six hours of War, and how
+//! printed. After no more than one day, a Branch General commands the 5th Division at 480x for six hours of War, and how
 //! long they wait for each of 60 frames a second is timed.
 
 use std::collections::BTreeMap;

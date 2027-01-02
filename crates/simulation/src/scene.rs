@@ -45,7 +45,9 @@ const MACHINE_GUN: u64 = steps_in(3) / 2;
 const TANK_GUN: u64 = steps_in(2);
 const CANNON: u64 = steps_in(11);
 /// Snow covers those who fell first once there are more than this.
-const DEAD_SHOWN: usize = 600;
+const DEAD_SHOWN: usize = 2_000;
+/// They lie where they fell until they have been there for this many midnights.
+const NIGHTS_UNTIL_BURIED: usize = 3;
 
 /// A platoon or a group of Soviets that stands or goes somewhere.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -343,12 +345,14 @@ fn mixed(one: usize, other: usize) -> u64 {
     mixed >> 40
 }
 
-/// Someone who fell today.
+/// Someone who fell in the last days.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Dead {
     pub(crate) person: Person,
     pub side: Side,
     pub at: Point,
+    /// How many midnights he has lain here for.
+    nights: usize,
 }
 
 /// A tank that nobody can use any more.
@@ -361,7 +365,7 @@ pub struct Wreck {
     pub model: Model,
 }
 
-/// Everyone who fell today, outside the fight that the player leads.
+/// Everyone who fell in the last days, outside the fight that the player leads, and every wreck.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct TheDead {
     all: Vec<Dead>,
@@ -408,9 +412,12 @@ impl TheDead {
     }
 
     pub fn lie_at(&mut self, side: Side, places: impl IntoIterator<Item = (Person, Point)>) {
-        let dead = places
-            .into_iter()
-            .map(|(person, at)| Dead { person, side, at });
+        let dead = places.into_iter().map(|(person, at)| Dead {
+            person,
+            side,
+            at,
+            nights: 0,
+        });
         self.all.extend(dead);
         let too_many = self.all.len().saturating_sub(DEAD_SHOWN);
         let gone = self.all.drain(..too_many);
@@ -461,9 +468,15 @@ impl TheDead {
         self.in_the_ranks.clear();
     }
 
+    /// At midnight, whoever has lain here for a few nights is carried away.
     pub fn are_buried(&mut self) {
-        self.left.extend(self.all.iter().map(|it| it.person));
-        self.all.clear();
+        for it in &mut self.all {
+            it.nights += 1;
+        }
+        let gone = self
+            .all
+            .extract_if(.., |it| it.nights >= NIGHTS_UNTIL_BURIED);
+        self.left.extend(gone.map(|it| it.person));
     }
 }
 
@@ -728,12 +741,37 @@ mod tests {
         dead.fell(&left, 7);
         let places: Vec<Point> = dead.all().iter().map(|it| it.at).collect();
         assert_eq!(places, before[33..]);
-        for _ in 0..200 {
+        for _ in 0..DEAD_SHOWN {
             dead.fell(&left, 7);
         }
         assert_eq!(dead.all().len(), DEAD_SHOWN);
-        dead.are_buried();
-        assert!(dead.all().is_empty());
+    }
+
+    proptest::proptest! {
+        /// Whoever falls lies there through the next nights, then he is carried away and has left. Wrecks stay.
+        #[test]
+        fn the_dead_stay_for_a_few_days_and_wrecks_for_good(
+            days in proptest::collection::vec(0..40_u32, 1..9),
+            wrecks in 0..5_u32,
+        ) {
+            let at = PLATOON.at;
+            let mut dead = TheDead::default();
+            for number in 0..u64::from(wrecks) {
+                dead.is_wrecked(Wreck { person: Person::of(number), at, faces: SOUTH, model: Model::T28 });
+            }
+            let mut names = u64::from(wrecks)..;
+            let fell: Vec<Vec<Person>> = days.iter().map(|fell| {
+                names.by_ref().take(*fell as usize).map(Person::of).collect()
+            }).collect();
+            for (day, today) in fell.iter().enumerate() {
+                dead.lie_at(Side::Finns, today.iter().map(|it| (*it, at)));
+                let first = (day + 1).saturating_sub(NIGHTS_UNTIL_BURIED);
+                proptest::prop_assert!(dead.all().iter().map(|it| it.person).eq(fell[first..=day].concat()));
+                proptest::prop_assert_eq!(&dead.left, &fell[..first].concat());
+                dead.are_buried();
+            }
+            proptest::prop_assert_eq!(dead.wrecks().len(), wrecks as usize);
+        }
     }
 
     #[test]

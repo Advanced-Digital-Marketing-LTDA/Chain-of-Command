@@ -348,6 +348,6 @@ func _check_a_save() -> void:
 	war = game.war
 	DirAccess.remove_absolute(game.save_path)
 	check(war.unix_time() == time and war.division() == division and war.save() == saved, "the save holds the whole front")
-	game.play_at(960)
+	game.play_at(WarSession.speeds()[-1])
 	await frames(30)
 	check(war.unix_time() > time, "the war goes on")

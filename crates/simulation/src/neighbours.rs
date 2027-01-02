@@ -626,13 +626,17 @@ impl Front {
 
     /// Whoever and whatever has fallen stays where it is when its fight is over.
     pub(crate) fn leaves_the_fallen(&mut self, battle: &Battle, site: Site) {
+        self.leaves_its_dead(battle, site);
+        self.leaves_wrecks(battle.tanks(), site);
+    }
+
+    pub(crate) fn leaves_its_dead(&mut self, battle: &Battle, site: Site) {
         let fallen = battle.fighters().iter().filter(|man| man.fallen);
         let fallen = fallen.map(|man| {
             let at = site.point(man.spot);
             (man.role.is_soviet(), man.person, at)
         });
         self.sector.lie_where_they_fell(fallen);
-        self.leaves_wrecks(battle.tanks(), site);
     }
 
     /// Whatever is destroyed stays where it is when its fight is over.
