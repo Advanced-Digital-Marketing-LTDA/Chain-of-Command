@@ -893,6 +893,13 @@ fn on_day(day: Day, a_day: f64) -> usize {
     by(day.0 + 1) - by(day.0)
 }
 
+/// What the Soviets had in the air over Finland on that day.
+fn soviets_on(day: Day) -> &'static SovietDays {
+    let mut days = records().soviet_days.iter().rev();
+    let now = days.find(|it| it.from <= day);
+    now.expect("they fly from the first day")
+}
+
 /// Which part of its aircraft a side still has, if it has lost so many over the front. As many as were really
 /// lost by then are missing in the numbers already.
 fn still_there(aircraft: usize, lost: usize, lost_in_the_war: usize, day: Day) -> f64 {
@@ -956,6 +963,8 @@ pub(crate) struct AirForce {
     /// Since the War began, in the air and on the ground.
     finns_lost: usize,
     soviets_lost: usize,
+    /// The last day on which the Soviets have shared out their aircraft between their airfields.
+    shared_on: Option<u64>,
 }
 
 impl AirForce {
@@ -978,6 +987,7 @@ impl AirForce {
             bombers_flown: 0,
             finns_lost: 0,
             soviets_lost: 0,
+            shared_on: None,
         }
     }
 
@@ -1391,14 +1401,12 @@ impl AirForce {
     }
 
     fn bombers_today(&self, day: Day) -> usize {
-        let days = &records().soviet_days;
-        let now = days.iter().rev().find(|it| it.from <= day);
-        let now = now.expect("they fly from the first day");
+        on_day(day, soviets_on(day).bombers * self.soviets_still_there(day))
+    }
+
+    fn soviets_still_there(&self, day: Day) -> f64 {
         let lost = records().soviets_lost_in_the_war;
-        on_day(
-            day,
-            now.bombers * still_there(now.aircraft, self.soviets_lost, lost, day),
-        )
+        still_there(soviets_on(day).aircraft, self.soviets_lost, lost, day)
     }
 
     /// The division of those that is closest to a place.
@@ -1833,14 +1841,13 @@ impl AirForce {
         })
     }
 
-    /// The Soviets share their aircraft between their airfields.
+    /// The Soviets share the aircraft that they have left between their airfields, once a day.
     fn soviets_parked(&self, now: u64) -> usize {
         let day = Day::at(now);
-        let days = records().soviet_days.iter().rev();
-        let today = days.filter(|it| it.from <= day).map(|it| it.aircraft);
+        let left = soviets_on(day).aircraft as f64 * self.soviets_still_there(day);
         let all = self.airfields.iter();
         let share = all.filter(|it| it.side() == Side::Soviets).count();
-        today.take(1).sum::<usize>() / share
+        left as usize / share
     }
 
     /// A minute goes by at every airfield: bombs land, guns fire, crews work, and flights turn to another one if
@@ -1849,12 +1856,16 @@ impl AirForce {
         let Some(land) = sectors.first().map(|it| it.land) else {
             return;
         };
+        let today = Some(now / DAY);
+        let is_a_new_day = self.shared_on != today;
+        self.shared_on = today;
         for number in 0..self.airfields.len() {
             let (side, at) = (self.airfields[number].side(), self.airfields[number].at());
             let was_open = self.airfields[number].is_open();
             let parked = match side {
                 Side::Finns => self.parked_at(number).iter().map(|it| it.2).sum(),
-                Side::Soviets => self.soviets_parked(now),
+                Side::Soviets if is_a_new_day => self.soviets_parked(now),
+                Side::Soviets => self.airfields[number].parked(),
             };
             self.airfields[number].has_parked(parked);
             self.airfield_fires(number, now, sectors);
@@ -1929,8 +1940,6 @@ impl AirForce {
                 Side::Finns => {
                     let parked = self.parked_at(number);
                     self.finns_lose_on_the_ground(raid.aircraft, parked);
-                    let left: usize = self.parked_at(number).iter().map(|it| it.2).sum();
-                    self.airfields[number].has_parked(left);
                 }
                 Side::Soviets => self.soviets_lost += raid.aircraft,
             }
@@ -2354,7 +2363,51 @@ mod tests {
             prop_assert_eq!(had - has, finns);
             prop_assert_eq!(finns + soviets, told);
             prop_assert_eq!(if side == Side::Finns { soviets } else { finns }, 0);
-            prop_assert!(side == Side::Soviets || finns <= parked);
+            prop_assert!(told <= parked);
+            prop_assert_eq!(force.airfields[number].parked(), parked - told);
+        }
+
+        /// However often the Finns come back in a day, an airfield loses only the aircraft that stand there. The next
+        /// day, every Soviet airfield has fewer.
+        #[test]
+        fn soviet_aircraft_are_destroyed_only_once(
+            raids in vec((0..9_usize, 1..4_usize), 1..30), day in 0..104_u64, seed: u64,
+        ) {
+            let mut sectors = front(seed, false);
+            let (mut force, mut desk) = (AirForce::new(seed), Desk::new(0));
+            let mut now = day * DAY + 6 * HOUR;
+            meets(&mut force, now, &mut sectors);
+            let mut all: Vec<&mut Sector> = sectors.iter_mut().collect();
+            let parked = |force: &AirForce| -> Vec<usize> {
+                let all = force.airfields.iter().filter(|it| it.side() == Side::Soviets);
+                all.map(Airfield::parked).collect()
+            };
+            let at_first = parked(&force);
+            for (number, flights) in raids {
+                now += MEETS_EVERY;
+                let airfield = &force.airfields[number];
+                let (place, side) = (airfield.place(), airfield.side());
+                force.flights.clear();
+                if side == Side::Soviets {
+                    for _ in 0..flights {
+                        force.have_just_bombed(Side::Finns, place, now);
+                    }
+                }
+                let (stood, lost) = (parked(&force), force.soviets_lost);
+                force.airfields_go_on(now, &mut all, &mut desk);
+                let gone = force.soviets_lost - lost;
+                prop_assert_eq!(stood.iter().sum::<usize>() - parked(&force).iter().sum::<usize>(), gone);
+                prop_assert!(stood.iter().zip(parked(&force)).all(|(had, has)| has <= *had));
+                let told: usize = force.flights.iter().map(|it| it.destroyed).sum();
+                prop_assert_eq!(told, gone);
+            }
+            let tomorrow = (day + 1) * DAY;
+            let without = AirForce::new(seed).soviets_parked(tomorrow);
+            force.flights.clear();
+            force.airfields_go_on(tomorrow, &mut all, &mut desk);
+            // The numbers of each day already leave out those who were really lost by then.
+            let is_more = force.soviets_lost >= records().soviets_lost_in_the_war + at_first.len();
+            prop_assert!(parked(&force).iter().all(|it| *it < without || !is_more && *it == without));
         }
 
         /// Guns go where the Corps General sends them, and there are never more or fewer of them. Nobody moves those

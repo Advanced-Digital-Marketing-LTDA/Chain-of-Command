@@ -329,6 +329,7 @@ impl Airfield {
             close.any(|it| it.is_within(crate::air::raids::DESTROYS_WITHIN, stands))
         };
         let aircraft = (0..self.parked).filter(&mut is_hit).count();
+        self.parked -= aircraft;
         let burnt = (0..self.stores).filter(&mut is_hit).count();
         let loads = self.loads * burnt / self.stores.max(1);
         self.stores -= burnt;
