@@ -83,10 +83,7 @@ Our script in the mission notes [who was killed and by whom](https://community.b
 
 ## Which missions fit
 
-| Mission | Where |
-| --- | --- |
-| Ambushes, raids on columns and camps, blowing up a bridge or a depot, watching a road | Arma or our own first person |
-| [Clearing buildings and bunkers](new-ways-to-fight.md#going-into-buildings-and-bunkers) | Our own first person only. Arma 3's soldiers can [walk through walls](https://forums.bohemia.net/forums/topic/189273-ais-can-walk-through-walls-concrete-objects/) |
+All of them, [clearing buildings and bunkers](new-ways-to-fight.md#going-into-buildings-and-bunkers) included, wherever a map of the place exists. Andrew, who has played a lot of Arma, says that the AI walking through walls is a glitch that patches and mods have solved. One such mod is [Enhanced Movement AI](https://steamcommunity.com/sharedfiles/filedetails/?id=3716471521) (September 2026): it puts a man who crosses a wall back on the right side, and lets the AI open doors and climb through windows.
 
 ## Steps
 
@@ -106,13 +103,13 @@ Our script in the mission notes [who was killed and by whom](https://community.b
 ## What it needs
 
 - [Arma 3](https://store.steampowered.com/app/107410/), $29.99 without a sale
-- Free from the Steam Workshop: Northern Fronts, Northern Fronts Terrains, [CUP Terrains Core](https://steamcommunity.com/sharedfiles/filedetails/?id=583496184) and [IFA3](https://steamcommunity.com/workshop/filedetails/?id=660460283)
+- Free from the Steam Workshop: Northern Fronts, Northern Fronts Terrains, [CUP Terrains Core](https://steamcommunity.com/sharedfiles/filedetails/?id=583496184) and [IFA3](https://steamcommunity.com/workshop/filedetails/?id=660460283), and Enhanced Movement AI for missions in buildings
 
 The player gets the mods from the Workshop. This game gives out only its own mission files.
 
 ## Chosen by Claude
 
-Andrew hasn't confirmed these: Arma 3 before Reforger, buildings and bunkers only in our own first person, no choice of Arma where no map of the place exists, and the clock that stops while the player is in Arma.
+Andrew hasn't confirmed these: Arma 3 before Reforger, no choice of Arma where no map of the place exists, and the clock that stops while the player is in Arma.
 
 ## Age of the sources
 
