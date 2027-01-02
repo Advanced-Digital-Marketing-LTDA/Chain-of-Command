@@ -6,7 +6,7 @@ You play Finland, on the whole border from Helsinki to Petsamo, from 30 November
 
 ## What you can play now
 
-Six of the eight positions are in the game, in rough form:
+Seven of the eight positions are in the game, in rough form:
 
 | Position | What you do |
 | --- | --- |
@@ -16,6 +16,7 @@ Six of the eight positions are in the game, in rough form:
 | Division General | Command any Finnish division on a map of the real ground |
 | [Corps General](docs/corps.md) | Move whole divisions, knowing only what their generals write |
 | [Army General](docs/army.md) | Command the Army of the Isthmus and split the front between its corps |
+| [Supreme Commander](docs/supreme-commander.md) | Split men, Supply and aircraft between the fronts, and set objectives for the Corps Generals |
 
 What is built around them:
 
@@ -23,21 +24,18 @@ What is built around them:
 - **Orders and Reports:** messages can be late, wrong, lost or false, and the truth comes out at the end of the day. Commanders of regiments, battalions and companies pass Orders on, each as a person of their own.
 - **People:** what you do changes how much your superior and your men trust you. Men whose Morale breaks run or surrender. Whoever falls goes on as the nearest leader at the same level, and death is permanent unless you choose free reloading at the start.
 - **Supply:** trains, trucks and horse sleds bring ammunition, food and winter equipment. Units that are cut off get nothing by road or rail and can be supplied from the air.
-- **The air:** Air Missions planned by date and time, escorts, interceptions, raids on airfields and anti-aircraft guns.
+- **The air:** Air Missions planned by date and time, escorts, interceptions, raids on airfields and anti-aircraft guns. Finland has its real aircraft by type, with the ones that came from abroad.
 - **Reconnaissance:** every general's map shows the enemies that aircraft, Patrols and platoons have reported.
+- **First person:** the weapon has weight, breath and recoil, and the bullet goes where the barrel points. Near misses startle both sides, men dig foxholes, and shell holes, boulders, trees and fallen trunks give cover.
 - **Winter:** temperature, snow, fog, short days, and lakes and sea that freeze until they carry men and tanks.
 - **Repairs:** crews repair runways, railways and bunkers by themselves, in realistic times.
+- **The look and the speed:** photographed surfaces, new trees and natural light, [made to run at 60 frames per second with little heat](docs/performance.md).
 - **Causes:** F6 shows what happened in the last day or two of the war, and why.
 
 ## Being finished now
 
-These are in [pull request 155](https://github.com/Advanced-Digital-Marketing-LTDA/Chain-of-Command/pull/155), and not yet in the game on main:
-
-- **Supreme Commander:** the seventh position, who splits men, Supply and aircraft between the fronts and sets objectives for the Corps Generals.
-- **First person:** sway, breath and recoil instead of luck, near misses that startle both sides, foxholes, leaning, crawling and jumping, and hands on the weapon.
-- **The look:** photographed surfaces, new trees and natural light instead of the cartoon look.
-- **Speed:** 60 frames per second with much less heat.
-- **Finland's real aircraft,** by type, with the ones that came from abroad.
+- **First person:** leaning, crawling and jumping, and hands on the weapon.
+- **Trenches:** deep and in zigzags, as real ones were.
 
 Still to do before the Winter War is finished: [the balance over whole wars](docs/balance.md) and a playtest of all of it.
 
@@ -189,6 +187,15 @@ As the Corps General:
 | A, R, W | Have it attack, take over a line, or wait in reserve, at the place you click next |
 | T, V, L | Send bombers, fighters or reconnaissance to the place you click next |
 | U | Automate air missions, or stop it |
+| N | Show the next tab on the right |
+| Esc | Pick no place after all |
+
+As the Supreme Commander:
+
+| Key | Does |
+| --- | --- |
+| 1 to 9, or left click on a corps | Choose a corps |
+| H, A | Have it hold or attack the place you click next |
 | N | Show the next tab on the right |
 | Esc | Pick no place after all |
 
