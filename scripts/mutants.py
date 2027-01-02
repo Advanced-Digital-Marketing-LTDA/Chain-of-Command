@@ -103,6 +103,27 @@ def listed(arguments):
     return [mutant["name"] for mutant in json.loads(found)] if found.strip() else []
 
 
+def fields():
+    """The first and last line of each mutant that deletes a field."""
+    found = subprocess.run(["cargo", "mutants", "--package", "simulation", "--list", "--json"],
+                           check=True, stdout=subprocess.PIPE, text=True).stdout
+    return {mutant["name"]: (mutant["span"]["start"]["line"], mutant["span"]["end"]["line"])
+            for mutant in json.loads(found) if ": delete field " in mutant["name"]}
+
+
+def line_of(name):
+    path, line = name.split(":")[:2]
+    return path, int(line)
+
+
+def tested_with(names, fields):
+    """Which mutants are tested as well whenever one of these is. cargo-mutants tests each that deletes a field on
+    a line of the others, whatever it is told."""
+    at = [(line_of(field)[0], lines, field) for field, lines in fields.items()]
+    return {name: {field for path, (first, last), field in at if path == line_of(name)[0] and first <= line_of(name)[1] <= last}
+            for name in names}
+
+
 def without_mutants(every):
     """The critical functions that none of these mutants is in, because someone renamed or removed them."""
     return [name for name in CRITICAL_FUNCTIONS if not any(re.search(rf"{IN}{name}\b", it) for it in every)]
@@ -211,28 +232,37 @@ def choose(every, on_changed_lines, kind, survivors, once_caught, seed):
     return [*must, *random.Random(seed).sample(others, min(room, len(others)))], must
 
 
-def share_out(names, is_slow):
+def share_out(names, is_slow, fields):
     """Which machine tests what. A mutant that nothing catches takes as long as all tests together, so no machine
-    gets two that may be one, and one that has such a mutant gets less of the others."""
-    slow = {name for name in names if is_slow(name)}
+    gets two that may be one, and one that has such a mutant gets less of the others. Those that are tested with
+    others anyway go where those are."""
+    beside = tested_with(names, fields)
+    slow = {name for name in {*names, *fields} if is_slow(name)}
 
     def taken(share):
-        return sum(A_SAMPLED_ONE_TAKES if name in slow else 1 for name in share)
+        return sum(A_SAMPLED_ONE_TAKES if name in slow else 1 for name in {*share, *(field for name in share for field in beside[name])})
 
-    shares = [[] for _ in range(max(len(slow), -(-taken(names) // SHARE)))]
-    for name in sorted(names, key=lambda name: name not in slow):
-        min(shares, key=taken).append(name)
+    shares = [[] for _ in range(min(MACHINES, -(-taken(names) // SHARE)))]
+    for name in sorted(names, key=lambda name: (name not in slow, name not in fields, not beside[name])):
+        before = [(taken(share), taken([*share, name]), share) for share in shares]
+        with_room = [it for it in before if it[1] <= SHARE]
+        if with_room:
+            min(with_room, key=lambda it: (it[1] - it[0], it[0]))[2].append(name)
+        elif len(shares) < MACHINES:
+            shares.append([name])
+        else:
+            min(before, key=lambda it: it[1])[2].append(name)
     return shares
 
 
-def plan(folder, kind, seed, run, survivors, once_caught, listed=listed):
+def plan(folder, kind, seed, run, survivors, once_caught, listed=listed, fields=fields):
     """Write down every mutant that is going to be tested, and which machine tests it."""
     every = listed([])
     on_changed_lines = listed(["--in-diff", str(folder / "changes.diff")]) if kind == "changed" else every
     names, must = choose(every, on_changed_lines, kind, survivors, once_caught, seed)
     key = keys(every)
     has_to_be = set(must)
-    shares = share_out(names, lambda name: name not in has_to_be)
+    shares = share_out(names, lambda name: name not in has_to_be, fields())
     unknown = {name for name in on_changed_lines if key[name] not in survivors}
     save(folder / SHARES, {"kind": kind, "must": must, "is_whole": unknown <= set(names), "keys": {name: key[name] for name in sorted(names)},
                            "shares": shares})
@@ -252,8 +282,8 @@ def only(names):
     well, so a diff of their lines goes with them."""
     lines = {}
     for name in names:
-        path, line = name.split(":")[:2]
-        lines.setdefault(path, set()).add(int(line))
+        path, line = line_of(name)
+        lines.setdefault(path, set()).add(line)
     diff = ""
     for path, numbers in sorted(lines.items()):
         text = Path(path).read_text().splitlines()
