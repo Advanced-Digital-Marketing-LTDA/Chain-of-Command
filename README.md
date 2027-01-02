@@ -2,33 +2,93 @@
 
 A historical war game in which one war can be played from any of eight positions, from country leader to individual soldier. The first war is the Winter War, Finland against the Soviet Union, 1939-40. *Chain of Command* is a working name.
 
-The pilot is being built one step at a time. So far you can play the war on the whole border from 30 November 1939, in rough form, in any Finnish division and from six positions: a Soldier or a Squad Leader who fights in first person with a bolt action rifle, a Platoon Leader with 38 men, the general who commands a division on a map of the real ground, through Orders and Reports, or the general of a corps, who moves whole divisions and knows only what their generals write, or the General of the Army of the Isthmus, who splits the front between the corps. New divisions, new men and other generals come on the days when they really did. The Soviets win once they have held all of Helsinki for a day, and Finland wins if no Soviets are in the country on 13 March 1940 or later. Messages can be late, wrong, lost or false, and the truth comes out at the end of the day. Trucks and horse sleds bring ammunition, food and winter equipment from the depots, and a company they can't reach fights worse. Whoever falls goes on as the nearest leader at the same level, from zero, and death is permanent unless you choose free reloading at the start. The next day starts where the last one ended, with the same losses and the same ground held. The Soviet commander attacks where their own scouts and men see the fewest Finns, and a Patrol can find that attack before it comes. What you did changes how much your superior and your men trust you, and men whose Morale breaks run whatever their Orders are, or surrender if they are surrounded.
+You play Finland, on the whole border from Helsinki to Petsamo, from 30 November 1939. You can change to another position at any time in the same war.
+
+## What you can play now
+
+Six of the eight positions are in the game, in rough form:
+
+| Position | What you do |
+| --- | --- |
+| Soldier | Follow your Squad Leader in first person, or disobey and live with it |
+| Squad Leader | Lead a squad in first person |
+| Platoon Leader | Lead 38 men, in first person or from above |
+| Division General | Command any Finnish division on a map of the real ground |
+| [Corps General](docs/corps.md) | Move whole divisions, knowing only what their generals write |
+| [Army General](docs/army.md) | Command the Army of the Isthmus and split the front between its corps |
+
+What is built around them:
+
+- **The war:** real divisions, generals and reinforcements arrive on their real dates, and the AI generals of both sides plan for themselves. The Soviets win once they have held all of Helsinki for a day. Finland wins if no Soviets are in the country on 13 March 1940 or later.
+- **Orders and Reports:** messages can be late, wrong, lost or false, and the truth comes out at the end of the day. Commanders of regiments, battalions and companies pass Orders on, each as a person of their own.
+- **People:** what you do changes how much your superior and your men trust you. Men whose Morale breaks run or surrender. Whoever falls goes on as the nearest leader at the same level, and death is permanent unless you choose free reloading at the start.
+- **Supply:** trains, trucks and horse sleds bring ammunition, food and winter equipment. Units that are cut off get nothing by road or rail and can be supplied from the air.
+- **The air:** Air Missions planned by date and time, escorts, interceptions, raids on airfields and anti-aircraft guns.
+- **Reconnaissance:** every general's map shows the enemies that aircraft, Patrols and platoons have reported.
+- **Winter:** temperature, snow, fog, short days, and lakes and sea that freeze until they carry men and tanks.
+- **Repairs:** crews repair runways, railways and bunkers by themselves, in realistic times.
+- **Causes:** F6 shows what happened in the last day or two of the war, and why.
+
+## Being finished now
+
+These are in [pull request 155](https://github.com/Advanced-Digital-Marketing-LTDA/Chain-of-Command/pull/155), and not yet in the game on main:
+
+- **Supreme Commander:** the seventh position, who splits men, Supply and aircraft between the fronts and sets objectives for the Corps Generals.
+- **First person:** sway, breath and recoil instead of luck, near misses that startle both sides, foxholes, leaning, crawling and jumping, and hands on the weapon.
+- **The look:** photographed surfaces, new trees and natural light instead of the cartoon look.
+- **Speed:** 60 frames per second with much less heat.
+- **Finland's real aircraft,** by type, with the ones that came from abroad.
+- **Soviet battleships** off Koivisto, the coastal fort that fires back, and Air Missions against them.
+
+Still to do before the Winter War is finished: [the balance over whole wars](docs/balance.md) and a playtest of all of it.
+
+## Planned
+
+[Planned work](docs/planned-work.md) has every item. In this order:
+
+| Phase | What it brings |
+| --- | --- |
+| The rest of 2 and 3 | Supply routes chosen by Army and Corps Generals, fire across the borders of divisions, [what helps and hurts a unit](docs/effects.md), strategic bombing, and [Air Missions flown in IL-2](docs/il-2.md) |
+| 4 | [Stealth, special missions, raids, motti, extreme cold](docs/new-ways-to-fight.md), buildings to clear, and a playable air force general |
+| 4.5 | The rest of first person and [graphics](docs/graphics.md), a more detailed map, and a command wheel for the squad |
+| 5 | [The Leader](docs/leader.md), the eighth position: the economy, diplomacy and peace talks |
+| 6 | [War on the sea](docs/war-on-the-sea.md) and a playable navy |
+| 7 | Operation Barbarossa, Germany's invasion of the Soviet Union in 1941 |
+| 8 | All of Europe |
+| 9 | Asia |
+| 10 | The rest of the world |
+| After World War II | [World War I, Korea, Vietnam and modern wars](docs/outside-games.md) |
+
+## Documents
 
 - [Game design](docs/design.md): what the game is
 - [Orders and Reports](docs/orders-and-reports.md): how they travel, and what lies and disobedience cost
 - [The Situation Map and the Sector](docs/situation-map.md): the map, the companies and how the battle is won
 - [The screens](docs/screens.md): the layout that every Post shares
 - [What helps and hurts a unit](docs/effects.md): the plan for a box at the mouse and a tab that explain attack, defense and speed
-- [The command levels](docs/command-levels.md): the plan for how each level plays, from country leader to soldier
+- [The command levels](docs/command-levels.md): how each level plays, from country leader to soldier, and what is still planned
 - [First person](docs/first-person.md): fighting as a Squad Leader, and what is still planned
 - [First person, closer to a real shooter](docs/first-person-feel.md): the plan for a weapon with weight, a body and hands
 - [The whole front](docs/whole-front.md): the plan for the war beyond Summa, with aircraft and weather
 - [The air](docs/air.md): aircraft, Air Missions and anti-aircraft guns
 - [The battleships and the coastal fort](docs/battleships.md): Soviet battleships off Koivisto, the fort that fires back, and Air Missions against them
-- [Kinds of Air Mission, and enemies on every map](docs/air-and-reconnaissance.md): the plan for interdiction, interception and more, and how every map shows what reconnaissance finds
+- [Kinds of Air Mission, and enemies on every map](docs/air-and-reconnaissance.md): interdiction, interception and more, and how every map shows what reconnaissance finds
 - [Flying an Air Mission in IL-2](docs/il-2.md): the plan for flying them in another game and bringing the result back
-- [Ship battles in War on the Sea](docs/war-on-the-sea.md): the same for the navy, in the wider war
-- [Cut-off Supply, and Supply from the air](docs/cut-off-supply.md): the plan for units behind enemy lines, and for dropping Supply to them, with what really happened in the Winter War
-- [Repairs, and guns at airfields](docs/repairs.md): the plan for crews that repair everything by themselves, with real repair times
+- [Playing a special mission in Arma](docs/arma.md): the plan for raids behind the lines in Arma 3, with the result brought back
+- [Ship battles in War on the Sea](docs/war-on-the-sea.md): the same for the navy, in phase 6
+- [Cut-off Supply, and Supply from the air](docs/cut-off-supply.md): what happens to units behind enemy lines, and how Supply is dropped to them, with what really happened in the Winter War
+- [Repairs, and guns at airfields](docs/repairs.md): crews that repair by themselves, with real repair times
 - [The Leader](docs/leader.md): the plan for running the country
-- [Logistics](docs/logistics.md): how trucks, sleds and trains bring Supply, and the plan for the rest
+- [Logistics](docs/logistics.md): how trucks, sleds and trains bring Supply, and what is still planned
 - [Morale](docs/morale.md): when men run, and who is blamed
 - [Skill and experience](docs/skill-and-experience.md): how commanders and soldiers get better
 - [The ground of the Isthmus](docs/isthmus.md): what it is made from, and how to walk over it
 - [The Army General](docs/army.md): splitting the divisions between the corps, and the main effort
+- [The Supreme Commander](docs/supreme-commander.md): objectives for the Corps Generals, and several fronts in later wars
 - [The Corps General](docs/corps.md): commanding whole divisions, and how their generals report, refuse and lie
 - [Sectors side by side](docs/sectors.md): how many battles go on at once
 - [The whole border](docs/border.md): who fights north of Lake Ladoga, the lines back to Helsinki, and surrounded Soviets
+- [The real forces](docs/real-forces.md): the units of both sides, with their men and commanders as far as sources name them
 - [The long war](docs/long-war.md): what changes from day to day
 - [The guns](docs/guns.md): where the artillery stands and how far it reaches
 - [Weather and daylight](docs/weather.md): what the winter is like, what it does and how the water freezes
@@ -38,6 +98,9 @@ The pilot is being built one step at a time. So far you can play the war on the 
 - [Models and sounds](docs/assets.md): every asset, with its source and license
 - [Pilot plan](docs/pilot-plan.md): what gets built first, step by step
 - [The full Winter War](docs/winter-war-plan.md): the steps after the pilot, from Summa to the whole war
+- [New ways to fight](docs/new-ways-to-fight.md): the plan for phase 4
+- [Graphics](docs/graphics.md): the plan for a better look that runs on modest computers
+- [Outside games](docs/outside-games.md): the plan for wars after the Second World War, and World War I
 - [Planned work](docs/planned-work.md): everything that is still to come, in one place
 - [Glossary](CONTEXT.md): what each game term means
 - Decisions: [engine and simulation](docs/adr/0001-godot-with-separate-rust-simulation.md), [battle detail](docs/adr/0002-full-detail-only-near-the-player.md)
@@ -157,4 +220,11 @@ You need [Rust](https://rustup.rs), the [Godot 4.8](https://godotengine.org/down
 
 Every pull request also builds both games, which can be downloaded from its Checks page.
 
-All rights reserved. Art and sound in this repo are CC0 (public domain) only. The ground is made from maps and measurements of others, [named here](docs/isthmus.md#sources).
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE). You may play the game for free, change it and share it, for any noncommercial purpose. Commercial use needs a commercial license from Advanced Digital Marketing LTDA.
+
+These parts have their own terms:
+
+- **Art and sound:** CC0 (public domain). [Every asset and its source](docs/assets.md).
+- **The ground:** made from maps and measurements of others, [with their terms](docs/isthmus.md#sources).

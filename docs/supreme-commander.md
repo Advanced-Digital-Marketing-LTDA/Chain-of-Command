@@ -1,6 +1,6 @@
 # The Supreme Commander
 
-Andrew's plan of 1 January 2027 for what the Supreme Commander decides. Nothing here is built. It belongs to [step 12 of phase 2](winter-war-plan.md#12-supreme-commander), and the part about larger Wars to phase 5. Terms are in the [glossary](../CONTEXT.md).
+Andrew's plan of 1 January 2027 for what the Supreme Commander decides. Nothing here is built. It belongs to [step 12 of phase 2](winter-war-plan.md#12-supreme-commander), and the part about larger Wars to phase 7. Terms are in the [glossary](../CONTEXT.md).
 
 ## What they decide
 
@@ -29,7 +29,7 @@ The Supreme Commander marks a place on the map and picks who goes after it: all 
 
 ## Several fronts
 
-In larger Wars a country fights on several fronts at once. Germany is the example, from its [invasion of the Soviet Union in 1941](planned-work.md#phase-5-new-ways-to-fight-and-larger-wars) on. Task: COC-30.
+In larger Wars a country fights on several fronts at once. Germany is the example, from its [invasion of the Soviet Union in 1941](planned-work.md#phase-7-operation-barbarossa) on. Task: COC-30.
 
 - The Supreme Commander decides which divisions, Supply and aircraft go to which front. What goes to one is missing on the others, and takes time to get there.
 - Each front has objectives of its own, of the same two kinds.

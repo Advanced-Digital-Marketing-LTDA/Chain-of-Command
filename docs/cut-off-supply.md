@@ -82,7 +82,7 @@ They are in `crates/simulation/sectors/air.json`.
 
 ### Still a plan: airfields on ice
 
-A surrounded unit with enough open ground or thick ice clears an airfield. Aircraft then land, bring more and take wounded men out. It comes with [the motti](phase-5.md#motti-and-the-wars-other-tactics) in phase 5.
+A surrounded unit with enough open ground or thick ice clears an airfield. Aircraft then land, bring more and take wounded men out. It comes with [the motti](new-ways-to-fight.md#motti-and-the-wars-other-tactics) in phase 4.
 
 ## Still to be found
 
@@ -107,4 +107,4 @@ Andrew hasn't confirmed these.
 - The chance to shoot one down with rifles, and the 15% for a false mark
 - That the enemy can't use fuel and shells
 - That the AI sends the aircraft to those who lack the most
-- That airfields on ice come in phase 5, with the motti
+- That airfields on ice come in phase 4, with the motti

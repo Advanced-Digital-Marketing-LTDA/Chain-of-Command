@@ -1,6 +1,6 @@
-# Phase 5: stealth, special missions and air command
+# Phase 4: stealth, special missions, raids and motti
 
-Andrew asked for this on 29 December 2026. It is part of phase 5, together with [the larger Wars](command-levels.md#when-each-level-comes). This is a plan, and nothing here is built. Terms are in the [glossary](../CONTEXT.md).
+Andrew asked for this on 29 December 2026, and made it phase 4 on 2 January 2027, before [the Leader](leader.md) and [the larger Wars](command-levels.md#when-each-level-comes). This is a plan, and nothing here is built. Terms are in the [glossary](../CONTEXT.md).
 
 It starts with the Winter War, and each later War gets its own version from its own sources. As everywhere, both sides follow the same rules, and the AI has to know them.
 
@@ -78,9 +78,13 @@ Special forces and partisans also spot units, friend or enemy. The Situation Map
 
 The number of teams is the historical one. A lost team is gone, and new men need time to train.
 
+### Playing one in Arma
+
+Andrew asked on 2 January 2027 for the option to play a special mission [in Arma](arma.md) instead of in our own first person. The result counts in the War either way.
+
 ## Going into buildings and bunkers
 
-Andrew asked for this on 2 January 2027, for raids and special forces that go into compounds and fortifications. They are played in this game's own first person, not in another game. Today houses and bunkers are closed: nobody goes in.
+Andrew asked for this on 2 January 2027, for raids and special forces that go into compounds and fortifications. They are played in this game's own first person, or [in Arma](arma.md) where it has a map of the place. Today houses and bunkers are closed: nobody goes in.
 
 ### What can be entered
 
@@ -121,7 +125,7 @@ The US Army's [manual of January 1944](https://patcosta.com/wp-content/uploads/2
 
 ## Air command
 
-Phase 2 already has [Air Missions](whole-front.md#aircraft) that generals request. Phase 3 adds [the kinds of Air Mission](air-and-reconnaissance.md), such as interdiction and strategic bombing. Phase 5 adds choosing targets, from the top down.
+Phase 2 already has [Air Missions](whole-front.md#aircraft) that generals request. Phase 3 adds [the kinds of Air Mission](air-and-reconnaissance.md), such as interdiction and strategic bombing. Phase 4 adds choosing targets, from the top down. Factories become targets in phase 5, when [the economy](leader.md#the-economy) counts what they make.
 
 ### What each side really did
 
@@ -173,6 +177,8 @@ One system carries every success and loss up and down the chain of command, whet
 - Everyone uses the same system: both sides, the player and the AI.
 - The numbers of men and equipment stay historical. Modifiers are where the [balance](whole-front.md#balance) is set.
 
+The Leader's part, such as production, imports and public support, joins in phase 5 with [the Leader](leader.md).
+
 ### Example: a raid destroys a Soviet depot
 
 | Level | What happens |
@@ -201,7 +207,7 @@ Andrew added this on 29 December 2026.
 - Engineers come from Headquarters to a bunker that was destroyed, just as they come to a cut telephone wire.
 - The player sees them walk to it, work there for as long as the repair takes, and walk back to Headquarters.
 - Until then, bunkers are rebuilt out of sight.
-- [Repairs](repairs.md#repairs) are already automatic, with realistic times and a fixed number of engineers. Phase 5 adds seeing them at work.
+- [Repairs](repairs.md#repairs) are already automatic, with realistic times and a fixed number of engineers. Phase 4 adds seeing them at work.
 
 ## Requesting defenses
 
@@ -333,6 +339,8 @@ These are rules of the ground, the snow and the men's training, not a rule about
 4. **Starve:** the pieces get no Supply. Raids go for field kitchens, fires and radios, so hunger, cold and lost sleep do the work.
 5. **Finish:** the smallest and weakest piece first. Strong ones, with dug-in tanks, are left to the cold.
 
+**Whenever a commander thinks it fits.** Andrew decided this on 2 January 2027. A motti needs no extreme cold, and no date or weather rules it out. Each commander, the player or the AI, decides from what they know of the column, the ground and their own men. The cold only makes it work faster.
+
 The player can order this as a Division General or above, for a road and a column on the Situation Map. As Platoon Leader, Squad Leader or Soldier, they fight one of its cuts, blocks or raids.
 
 ### What the surrounded side can do
@@ -344,7 +352,9 @@ The player can order this as a Division General or above, for a road and a colum
 
 Whatever is left behind goes to the [captured supplies](#captured-supplies).
 
-### When it isn't possible
+### When it rarely pays
+
+Nothing here forbids it. These are reasons for a commander to choose something else.
 
 - On the Karelian Isthmus, with its many roads, open fields and unbroken line, there is rarely a column to cut.
 - Against a column that guards its flanks, clears the woods beside the road and keeps its pieces close together, a cut costs the Finns more than it brings. A skilled Soviet general does this more often.
@@ -368,7 +378,7 @@ Phase 2 already has [columns that can be cut off](winter-war-plan.md#11-the-rest
 
 ## Extreme cold and attrition
 
-Andrew asked for this on 2 January 2027, to be built together with the [motti tactics](#motti-and-the-wars-other-tactics). It works in every War, with each War's own climate and equipment.
+Andrew asked for this on 2 January 2027, to be built together with the [motti tactics](#motti-and-the-wars-other-tactics), which also work without it. It works in every War, with each War's own climate and equipment.
 
 ### What is there today
 
@@ -384,7 +394,7 @@ A unit's attrition rate is the part of its men that it loses each day without a 
 - Every unit of both sides has one, at every level, and the player sees it with its causes. The enemy's is only an estimate in a Report.
 - It replaces today's separate rules for frostbite and for sickness, so that nobody is lost twice for one cause.
 - Its parts are the cold, the place, winter equipment, food, medical supplies, rest and training for the winter.
-- Some of these men die. The others are sick or frostbitten, and the [way back for the wounded](logistics.md#moving-it) decides how many return.
+- Some of these men die. The others are sick or frostbitten, and the [way back for the wounded](logistics.md#moving-it) decides how many return. Medical supplies and that way back join in phase 5, with [the rest of the goods](planned-work.md#phase-5-the-country).
 
 ### Men in extreme cold
 
@@ -458,7 +468,7 @@ No source found so far says how long a whole division needed to get its vehicles
 1. **Being seen and heard,** because special missions depend on it.
 2. **Consequences,** because special missions and bombing need them to matter.
 3. **Going into buildings and bunkers,** because many special missions end inside one.
-4. **Special missions.**
+4. **Special missions,** and after them [playing one in Arma](arma.md).
 5. **Air command.**
 6. **Engineers who repair bunkers.**
 7. **Requesting defenses,** which needs those engineers.
@@ -473,7 +483,6 @@ This order, the tables of who commands what and the size of each effect are prop
 
 - The rooms of Finnish farmhouses and of each kind of bunker, from plans and photos.
 - How the Finns and the Soviets themselves trained to clear a house in 1939.
-- Whether these come before or after Germany's invasion of the Soviet Union within phase 5.
 - Exact numbers and dates of the Finnish patrols and the Soviet ski units, with sources.
 - The real targets of the Finnish bombers for each day of the war.
 - How much a retreating unit really burned or took along, and how long that takes.

@@ -22,8 +22,13 @@ Andrew's plan of 27 and 28 December 2026 for how each level of the chain of comm
 | 1. The pilot | Division General, Platoon Leader, Squad Leader | Only Summa |
 | 2. After the pilot | Soldier, then Corps General, Army General and Supreme Commander | [The whole front](whole-front.md), the air force, weather and daylight |
 | 3. The commanders in between | No new ones | Commanders of regiments, battalions and companies who are simulated one by one. Only the AI plays them, and they have Temperaments, Standing, Trust and Fear like company commanders today. Also [kinds of Air Mission, and enemies on every map](air-and-reconnaissance.md), [no Supply past enemy lines](cut-off-supply.md), and [automatic repairs and guns at airfields](repairs.md) |
-| 4. The country | [Leader](leader.md) | The economy, peace talks, and men and equipment that can run out |
-| 5. Larger Wars | All eight | [Stealth, special missions, air command and their consequences](phase-5.md), Germany's invasion of the Soviet Union in 1941, then all of Europe, then Asia and the rest of the world |
+| 4. New ways to fight | No new ones | [Stealth, special missions, raids, motti, extreme cold, air command and their consequences](new-ways-to-fight.md). Then phase 4.5: first person, graphics and maps |
+| 5. The country | [Leader](leader.md) | The economy, peace talks, and men and equipment that can run out |
+| 6. War on the sea | The navy | [Ship battles](war-on-the-sea.md) |
+| 7. Operation Barbarossa | All eight | Germany's invasion of the Soviet Union in 1941 |
+| 8. Europe | All eight | The war in all of Europe |
+| 9. Asia | All eight | The war in Asia |
+| 10. The rest of the world | All eight | The whole Second World War |
 
 The player's side in the Winter War is always Finland.
 
@@ -88,8 +93,8 @@ Logistics has to be modeled very well, at every level. [Logistics](logistics.md)
 
 ## Air force and navy
 
-- **Air force:** comes in phase 2. It has no generals of its own at first. It is a tool for the army's generals, who request [Air Missions](../CONTEXT.md). [Air and weather](#air-and-weather) has the rules. In phase 5, each general picks [targets of their own](phase-5.md#air-command).
-- **Navy:** not in the game yet, so it has no generals either. In the wider war, the player can fight [ship battles in War on the Sea](war-on-the-sea.md).
+- **Air force:** comes in phase 2. It has no generals of its own at first. It is a tool for the army's generals, who request [Air Missions](../CONTEXT.md). [Air and weather](#air-and-weather) has the rules. In phase 4, each general picks [targets of their own](new-ways-to-fight.md#air-command).
+- **Navy:** not in the game yet, so it has no generals either. It comes in phase 6, when the player can fight [ship battles in War on the Sea](war-on-the-sea.md).
 
 ## Air and weather
 
@@ -127,7 +132,7 @@ Andrew's decision of 31 December 2026, which replaces the button for the higher 
 - **The player** always leads the platoon or squad they play in person. The list shows it as "You", and it doesn't make a level mixed.
 - The enemy's generals always plan.
 
-The Leader has [switches of their own](leader.md#automation) in phase 4.
+The Leader has [switches of their own](leader.md#automation) in phase 5.
 
 ## Real people
 
@@ -141,7 +146,7 @@ Everyone from Platoon Leader down is fictional.
 
 ## Graphics
 
-Until phase 4 is done, the first-person levels stay basic: simple models and few textures. After it, phase 4.5 brings [first person closer to a real shooter](first-person-feel.md), [better graphics](pilot-plan.md#later-better-graphics-and-battle-effects) and [a more detailed map](pilot-plan.md#later-a-more-detailed-map).
+Phase 4.5 brings [first person closer to a real shooter](first-person-feel.md), [better graphics](pilot-plan.md#later-better-graphics-and-battle-effects) and [a more detailed map](pilot-plan.md#later-a-more-detailed-map). Andrew moved the graphics and the first person up on 2 January 2027, so they are being built already.
 
 ## The right names
 

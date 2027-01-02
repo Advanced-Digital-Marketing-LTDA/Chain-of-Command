@@ -96,9 +96,9 @@ The times are for a full crew in winter.
 - **Stations, bridges and roads** that bombs break and crews repair, which [interdiction](air-and-reconnaissance.md#kinds-of-air-mission) needs. Railways and roads are cut as [before](logistics.md#trains-to-the-front).
 - **Lending engineers** to another division by hand. Those of the Supreme Commander go by themselves.
 - **An AI Corps General** never moves guns.
-- **Mines and [requested defenses](phase-5.md#requesting-defenses)** will take the same engineers.
+- **Mines and [requested defenses](new-ways-to-fight.md#requesting-defenses)** will take the same engineers.
 
-Seeing the engineers walk to a bunker and work there stays in [phase 5](phase-5.md#engineers-who-repair-bunkers).
+Seeing the engineers walk to a bunker and work there stays in [phase 4](new-ways-to-fight.md#engineers-who-repair-bunkers).
 
 ## Still to be found
 
