@@ -13,7 +13,7 @@ from pathlib import Path
 
 import bpy  # First, because it brings mathutils along.
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 from scipy import ndimage
 
 from textures import TEXTURES, linear, photo, srgb
