@@ -187,7 +187,7 @@ Both sides use the same list.
 
 ## Later: better graphics and battle effects
 
-**Plan only.** Andrew chose this on 29 December 2026. It comes after [phase 4](command-levels.md#when-each-level-comes), once all eight command levels work from top to bottom, and builds on [step 14](#14-look-and-sound).
+**Being built** since 2 January 2027, as [Andrew's answers](look.md) say. Andrew chose this on 29 December 2026. It was to come after [phase 4](command-levels.md#when-each-level-comes), once all eight command levels work from top to bottom, and builds on [step 14](#14-look-and-sound).
 
 On 31 December 2026 Andrew added that everything should look better, not only soldiers and battles, without slowing the game down and without needing lots of paid tools.
 
@@ -206,7 +206,7 @@ The first part is a test scene on Andrew's machine: a night barrage with as many
 
 ## Later: a more detailed map
 
-**Plan only.** Andrew asked for this on 31 December 2026: today the map is mostly small houses dotted around a trench. It comes together with the [better graphics](#later-better-graphics-and-battle-effects), after phase 4, and has the same limits on speed and cost.
+**Being built** since 2 January 2027, as [Andrew's answers](look.md) say. Andrew asked for this on 31 December 2026: today the map is mostly small houses dotted around a trench. It comes together with the [better graphics](#later-better-graphics-and-battle-effects), after phase 4, and has the same limits on speed and cost.
 
 [The ground of the Isthmus](isthmus.md) already has the real heights, woods, water, roads, railways and places of houses. This fills them in:
 
