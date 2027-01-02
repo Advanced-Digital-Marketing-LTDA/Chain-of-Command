@@ -29,9 +29,9 @@ Andrew asked the same day whether single submarines and destroyers can be fought
 | --- | --- |
 | [Destroyer: The U-Boat Hunter](https://store.steampowered.com/app/1272010/) | No. Its developers [don't support mods](https://steamcommunity.com/app/1272010/discussions/0/3806156942402390444/). |
 | [UBOAT](https://store.steampowered.com/app/494840/) | No mission file was found. It takes [mods written in C#](https://steamcommunity.com/app/494840/discussions/8/5717866822625599253/), so we would have to write one that sets up the battle and reports the result. |
-| [Silent Hunter III](https://store.steampowered.com/app/15210/) | It has [mission files and an editor](http://www.wolfwillow.com/nu/westwind/Simulation_Gaming/SHIV/Downloads/SHIV/sh3me_usersguide_v06.pdf) for U-boats. Whether our game can write them is still open. |
+| [Silent Hunter III](https://store.steampowered.com/app/15210/) | Yes, for U-boats. Its [campaign files open in Notepad](https://www.elite-games.ru/conference/viewtopic.php?p=2609184), and [a mission can be merged into them](https://www.subsim.com/radioroom/archive/index.php/t-179398.html). The [patrols and the log of a career](https://www.jeuxvideo.com/forums/1-9003-1240401-1-0-1-0-0.htm) are text files too. |
 
-War on the Sea comes first. In it the player [steers submarines and destroyers](https://gamepretty.com/?p=26338), fires torpedoes and drops depth charges. UBOAT is looked at after that, for commanding a single U-boat from the inside.
+War on the Sea comes first. In it the player [steers submarines and destroyers](https://gamepretty.com/?p=26338), fires torpedoes and drops depth charges. Silent Hunter III is next, for commanding a single U-boat from the inside. Our convoy goes into its campaign, and the log of the career tells what was sunk. It records [that a ship was sunk, but not whose it was](https://www.subsim.com/radioroom/archive/index.php/t-147237-p-4.html), so our game has to match the ships itself. UBOAT comes only if that fails.
 
 ## Steps
 
@@ -39,4 +39,4 @@ War on the Sea comes first. In it the player [steers submarines and destroyers](
 2. **Writing the mission** from a ship battle
 3. **Reading the result** and applying it
 4. **The button** and the screens around it
-5. **UBOAT:** a small mod that sets up one battle, to find out whether it can carry the rest
+5. **Silent Hunter III:** one convoy, written by hand into its campaign, to find out what the log tells about it
