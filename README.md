@@ -14,7 +14,7 @@ The pilot is being built one step at a time. So far you can play the war on the 
 - [First person, closer to a real shooter](docs/first-person-feel.md): the plan for a weapon with weight, a body and hands
 - [The whole front](docs/whole-front.md): the plan for the war beyond Summa, with aircraft and weather
 - [The air](docs/air.md): aircraft, Air Missions and anti-aircraft guns
-- [Kinds of Air Mission, and enemies on every map](docs/air-and-reconnaissance.md): the plan for interdiction, interception and more, and for showing what reconnaissance finds at every level
+- [Kinds of Air Mission, and enemies on every map](docs/air-and-reconnaissance.md): the plan for interdiction, interception and more, and how every map shows what reconnaissance finds
 - [Cut-off Supply, and Supply from the air](docs/cut-off-supply.md): the plan for units behind enemy lines, and for dropping Supply to them, with what really happened in the Winter War
 - [Repairs, and guns at airfields](docs/repairs.md): the plan for crews that repair everything by themselves, with real repair times
 - [The Leader](docs/leader.md): the plan for running the country
@@ -27,6 +27,7 @@ The pilot is being built one step at a time. So far you can play the war on the 
 - [Sectors side by side](docs/sectors.md): how many battles go on at once
 - [The whole border](docs/border.md): who fights north of Lake Ladoga, the lines back to Helsinki, and surrounded Soviets
 - [The long war](docs/long-war.md): what changes from day to day
+- [The guns](docs/guns.md): where the artillery stands and how far it reaches
 - [Weather and daylight](docs/weather.md): what the winter is like, what it does and how the water freezes
 - [Winning the war](docs/winning.md): how a war ends, and what it costs to surrender
 - [Balance](docs/balance.md): how the war compares with the real one, and how to check that

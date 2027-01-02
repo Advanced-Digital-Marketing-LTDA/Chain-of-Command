@@ -426,7 +426,14 @@ fn a_company_goes_where_it_is_sent_and_the_map_changes_once_its_report_is_in() {
         let mut sector = Sector::new(seed);
         let start = sector.units()[RESERVE].platoons()[2].place();
         order(&mut sector, RESERVE, Task::Defend(QUIET));
-        play(&mut sector, 4 * MINUTE - 1);
+        // Nobody moves before the Order has come.
+        let comes = |sector: &Sector| {
+            let orders = sector.units()[RESERVE].dispatches().orders();
+            orders.last().unwrap().arrives_at
+        };
+        assert!(play_until(&mut sector, |sector| comes(sector).is_some()));
+        let wait = comes(&sector).unwrap() - sector.steps();
+        play(&mut sector, wait.saturating_sub(1));
         assert!(distance(&sector, RESERVE, start) < 1.0);
         let there = |sector: &Sector| has_written(sector, RESERVE, Claim::InPosition);
         assert!(play_until(&mut sector, there));
@@ -628,7 +635,7 @@ fn shells_run_out_and_missions_wait_for_each_other() {
 #[test]
 fn shells_on_soviets_who_gather_kill_and_delay_them() {
     let (mut killed, mut spared) = (0, 0);
-    for seed in 0..30 {
+    for seed in 0..90 {
         let mut sector = morning(seed);
         play(&mut sector, 40 * MINUTE);
         let target = nearest_to_the_right(&sector);
@@ -636,7 +643,7 @@ fn shells_on_soviets_who_gather_kill_and_delay_them() {
         killed += losses.0;
         spared += losses.1;
     }
-    assert!(killed > spared + 200, "{killed} {spared}");
+    assert!(killed > spared + 600, "{killed} {spared}");
 }
 
 #[test]
@@ -821,7 +828,7 @@ fn commanders_refuse_without_trust_and_stay_where_they_are() {
 #[test]
 fn a_commander_who_refuses_to_withdraw_stays_through_the_first_losses() {
     let mut stayed = 0;
-    for seed in 0..10 {
+    for seed in 0..30 {
         let mut sector = Sector::on(seed, relations(|relations| relations.trust = 0));
         order(&mut sector, RIGHT, Task::WithdrawTo(QUIET));
         play(&mut sector, 17 * MINUTE);
@@ -844,7 +851,7 @@ fn a_commander_who_refuses_to_withdraw_stays_through_the_first_losses() {
         );
         stayed += usize::from(unit.losses() * 10 >= unit.men());
     }
-    assert!(stayed > 1, "{stayed}");
+    assert!(stayed > 3, "{stayed}");
 }
 
 #[test]

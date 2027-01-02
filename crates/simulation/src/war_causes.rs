@@ -710,6 +710,28 @@ mod tests {
             prop_assert_eq!(&told.expect("it is noted").1.causes, &expected);
         }
 
+        /// A platoon that goes back once the player has fallen does so because of that only if they led it.
+        #[test]
+        fn a_platoon_goes_back_because_the_player_fell_only_if_they_led_it(
+            seed: u64, leads in any::<bool>(), has_fallen: bool, is_ordered: bool, is_shaken: bool,
+        ) {
+            let post = if leads { Post::PlatoonLeader } else { Post::SquadLeader };
+            let mut war = War::new(seed, post);
+            let mut expected = Vec::new();
+            if is_shaken {
+                expected.push(cause(&mut war, Thing::Nerves(US)));
+            }
+            if has_fallen {
+                war.player_falls(if leads { US } else { Who::Squad(0, 0, 0) });
+                let fell = events(&war, |it| it == What::LeaderFalls);
+                expected.extend(fell.into_iter().filter(|_| leads));
+            }
+            war.goes_back(is_ordered);
+            let (_, went) = last(&war);
+            prop_assert_eq!(went.what, What::Withdraws { is_ordered });
+            prop_assert_eq!(went.causes, expected);
+        }
+
         /// Only what shook the platoon and the squads whose men run is why they do.
         #[test]
         fn men_run_because_of_what_shook_their_squads(

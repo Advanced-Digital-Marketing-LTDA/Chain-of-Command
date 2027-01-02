@@ -2,8 +2,9 @@
 
 use godot::prelude::*;
 use simulation::{
-    BATTALION, CALLED_OFF_AFTER, Claim, Dug, Feature, Fieldworks, Fort, Mission, Order, Point,
-    SectorCommand, Side, StrategicPoint, Strength, Task, Temperament, Unit, Victory,
+    BATTALION, CALLED_OFF_AFTER, Claim, Dug, Feature, Fieldworks, Fort, Leads, Mission, Officer,
+    Order, Point, Sector, SectorCommand, Side, StrategicPoint, Strength, Superior, Task,
+    Temperament, Unit, Victory,
 };
 
 use crate::map::{place, vector};
@@ -11,6 +12,27 @@ use crate::supplies::{good_names, priority_name};
 use crate::{
     WarSession, by_name, carrier_name, claim_name, count, minutes, side_name, task_name, whole,
 };
+
+fn temperament_name(officer: Officer) -> &'static str {
+    match officer.temperament {
+        Temperament::Cautious => "cautious",
+        Temperament::Steady => "steady",
+        Temperament::Stubborn => "stubborn",
+    }
+}
+
+fn strength_name(officer: Officer) -> &'static str {
+    match officer.strength() {
+        Strength::Leading => "leading",
+        Strength::Judgement => "judgement",
+        Strength::Reporting => "reporting",
+    }
+}
+
+fn line_of_the_record(officer: Officer, lines: i32) -> i32 {
+    let lines = u64::try_from(lines).expect("there are lines to pick from");
+    i32::try_from(officer.service_record % lines).expect("it is less than lines")
+}
 
 #[godot_api(secondary)]
 impl WarSession {
@@ -133,22 +155,24 @@ impl WarSession {
     /// Every Order to this unit so far, oldest first. The carrier is empty until it leaves
     /// Headquarters, and a runner should get there at `due`. One who doesn't come back in time is
     /// overdue. `to` is there only if the Order names a place, and `platoon` only if it is for one platoon.
+    /// It is the Order as the general gave it, and `passed_on` tells what the officers on its way did to it.
     #[func]
     fn unit_orders(&self, unit: i32) -> Array<VarDictionary> {
         let sector = self.session.sector();
         let describe = |order: &Order| {
             let mut described = vdict! {
-                "task" => task_name(order.task),
+                "task" => task_name(order.asked),
+                "passed_on" => &self.passed_on(&order.passed_on),
                 "written_at" => self.time_at(order.written_at),
                 "leaves_at" => self.time_at(order.leaves_at),
                 "carrier" => order.carrier.map(carrier_name).unwrap_or_default(),
                 "due" => self.time_at(order.leaves_at + self.unit(unit).runner_takes()),
                 "is_overdue" => sector.presumed_lost(whole(unit), order),
             };
-            if let Some(to) = order.task.place() {
+            if let Some(to) = order.asked.place() {
                 described.set("to", vector(to));
             }
-            if let Task::SendPlatoon { platoon, .. } = order.task {
+            if let Task::SendPlatoon { platoon, .. } = order.asked {
                 described.set("platoon", count(platoon));
             }
             described
@@ -160,31 +184,85 @@ impl WarSession {
     /// The Temperament of this unit's commander: cautious, steady or stubborn.
     #[func]
     fn unit_temperament(&self, unit: i32) -> GString {
-        let name = match self.unit(unit).officer().temperament {
-            Temperament::Cautious => "cautious",
-            Temperament::Steady => "steady",
-            Temperament::Stubborn => "stubborn",
-        };
-        name.into()
+        temperament_name(self.unit(unit).officer()).into()
     }
 
     /// What this unit's commander does best: leading, judgement or reporting.
     #[func]
     fn unit_strength(&self, unit: i32) -> GString {
-        let name = match self.unit(unit).officer().strength() {
-            Strength::Leading => "leading",
-            Strength::Judgement => "judgement",
-            Strength::Reporting => "reporting",
-        };
-        name.into()
+        strength_name(self.unit(unit).officer()).into()
+    }
+
+    /// What this unit's commander is called.
+    #[func]
+    fn unit_commander(&self, unit: i32) -> GString {
+        GString::from(&self.unit(unit).officer().name().to_string())
     }
 
     /// Picks one of this many lines for the service record of this unit's commander.
     #[func]
     fn unit_service_record(&self, unit: i32, lines: i32) -> i32 {
-        let record = self.unit(unit).officer().service_record;
-        let lines = u64::try_from(lines).expect("there are lines to pick from");
-        i32::try_from(record % lines).expect("it is less than lines")
+        line_of_the_record(self.unit(unit).officer(), lines)
+    }
+
+    /// The officers between the general and the companies: who leads each regiment, each battalion and the group
+    /// that covers the main line, in this order. `leads` is regiment, battalion or group, and `number` is which
+    /// one. `lies` are there only once the day is over.
+    #[func]
+    fn superiors(&self) -> Array<VarDictionary> {
+        let sector = self.session.sector();
+        let is_over = sector.ending().is_some();
+        let describe = |(number, it): (usize, &Superior)| {
+            let (leads, which) = match sector.leads(number) {
+                Leads::Regiment(which) => ("regiment", which),
+                Leads::Battalion(which) => ("battalion", which),
+                Leads::CoveringGroup => ("group", 0),
+            };
+            let regard = it.regard();
+            let mut described = vdict! {
+                "leads" => leads,
+                "number" => count(which),
+                "name" => it.officer().name().to_string().as_str(),
+                "temperament" => temperament_name(it.officer()),
+                "strength" => strength_name(it.officer()),
+                "standing" => regard.standing,
+                "trust" => regard.trust,
+                "fear" => regard.fear,
+                "awaits_a_replacement" => it.awaits_a_replacement(),
+            };
+            if is_over {
+                described.set("lies", count(it.lies()));
+            }
+            described
+        };
+        let superiors = sector.superiors().iter().enumerate();
+        superiors.map(describe).collect()
+    }
+
+    /// The numbers of those who pass on the Orders to this unit, the highest first.
+    #[func]
+    fn superiors_of(&self, unit: i32) -> PackedInt32Array {
+        let superiors = self.session.sector().superiors_of(whole(unit));
+        superiors.into_iter().map(count).collect()
+    }
+
+    /// Picks one of this many lines for the service record of one of these officers.
+    #[func]
+    fn superior_service_record(&self, number: i32, lines: i32) -> i32 {
+        let superior = &self.session.sector().superiors()[whole(number)];
+        line_of_the_record(superior.officer(), lines)
+    }
+
+    #[func]
+    fn remove_superior(&mut self, number: i32) {
+        let command = SectorCommand::RemoveSuperior(whole(number));
+        self.session.command_sector(command);
+    }
+
+    #[func]
+    fn execute_superior(&mut self, number: i32) {
+        let command = SectorCommand::ExecuteSuperior(whole(number));
+        self.session.command_sector(command);
     }
 
     /// Orders this unit to defend, attack or withdraw_to a place, or to send a patrol there.
@@ -237,6 +315,12 @@ impl WarSession {
     #[func]
     fn shell(&mut self, at: Vector2i) {
         self.session.command_sector(SectorCommand::Shell(place(at)));
+    }
+
+    /// Whether the division's guns reach this place from where they stand now.
+    #[func]
+    fn guns_reach(&self, at: Vector2i) -> bool {
+        self.session.sector().guns_reach(place(at))
     }
 
     /// Asks the coastal fort with the biggest guns that can fire at this place to do so.
@@ -332,8 +416,8 @@ impl WarSession {
         }
     }
 
-    /// The shells that are left today, how many each mission takes, and the missions that are still
-    /// to be fired.
+    /// The shells that are left today, how many each mission takes, how far from the middle they land, the missions
+    /// that are still to be fired, where the guns can fire from now, and how far they reach from there.
     #[func]
     fn guns(&self) -> VarDictionary {
         let sector = self.session.sector();
@@ -344,11 +428,15 @@ impl WarSession {
             }
         };
         let missions = sector.guns().missions().iter().map(describe);
+        let positions = sector.gun_positions().into_iter();
+        let positions = positions.map(|at| vector(at.into()));
         vdict! {
             "shells" => count(sector.guns().shells()),
             "shells_a_mission" => count(Mission::SHELLS),
             "reach" => Mission::REACH,
             "missions" => &missions.collect::<Array<_>>(),
+            "positions" => &positions.collect::<Array<Vector2i>>(),
+            "range" => Sector::GUNS_REACH,
         }
     }
 

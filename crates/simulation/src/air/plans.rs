@@ -415,6 +415,7 @@ impl AirForce {
             sent: aircraft,
             escort,
             escort_sent: escort,
+            was_asked_for: planned.it.was_asked_for,
             ..route
         };
         self.leaves(flight);
@@ -445,7 +446,7 @@ impl AirForce {
         closest.expect("the Finns have airfields")
     }
 
-    /// Whoever has to leave by this time sets out. A general hears of it if they don't.
+    /// Whoever is due sets out. A general hears of it if they don't.
     pub(super) fn plans_go_on(&mut self, sectors: &mut [&mut Sector], now: u64) {
         // Those who wait on the ground set out only once somebody comes.
         let is_due = |it: &Planned| it.from < now + MEETS_EVERY && !it.waits_at(now);

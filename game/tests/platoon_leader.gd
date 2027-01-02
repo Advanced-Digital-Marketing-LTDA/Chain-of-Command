@@ -339,6 +339,7 @@ func _fill_the_table_of_reports() -> void:
 		"written_at": 0, "written_claim": "need_engineers", "written_losses": 10,
 		"arrives_at": 1, "read_claim": "need_engineers", "read_losses": 11, "has_arrived": true,
 		"true_losses": 4, "is_lie": true, "is_lost": false, "mistake": "cut_wire", "written_enemies": {}, "read_enemies": {},
+		"passed_on": [],
 	}
 	for _report in 40:
 		many.append(report)

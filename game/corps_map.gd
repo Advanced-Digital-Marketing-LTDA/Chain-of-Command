@@ -23,6 +23,9 @@ const TROUBLE := 10.0
 var _signs := MapSigns.button(queue_redraw)
 var _corps := {}
 var _chosen := -1
+## Units as `WarSession.enemy_units()` describes them, the large ones last.
+var _enemies: Array[Dictionary] = []
+var _now := 0
 ## The lines that have been drawn and still need their names: the course on the screen, and the name.
 var _names: Array[Array] = []
 
@@ -43,6 +46,20 @@ func shows_the_corps(corps: Dictionary, chosen: int) -> void:
 	var has_a_new_picture := size >= Vector2.ONE and _picture.shows(_shown(), metres)
 	if is_new or has_a_new_picture:
 		queue_redraw()
+
+
+func shows_the_enemy(units: Array[Dictionary], now: int) -> void:
+	var sorted := MapSigns.by_size(units)
+	# Signs fade too slowly to draw them more than once a minute.
+	if sorted != _enemies or now / 60 != _now / 60:
+		_enemies = sorted
+		_now = now
+		queue_redraw()
+
+
+func _draw_the_enemy() -> void:
+	for unit in _enemies:
+		MapSigns.enemy_unit(self, spot(Vector2(unit.at)), unit.reach / metres, unit, MapSigns.left_of(unit, _now))
 
 
 ## Shows all of these places in a room of this size on the screen.
@@ -88,6 +105,7 @@ func _draw() -> void:
 	_picture.draw_landmarks_on(self, spot, metres, points)
 	_picture.draw_names_on(self, spot, metres)
 	_draw_points(_corps.points)
+	_draw_the_enemy()
 	var signs: Array[Rect2] = []
 	for division: Dictionary in _corps.divisions:
 		if division.reports and division.reports[-1].at:
@@ -106,9 +124,15 @@ func _key_lines() -> Array[Dictionary]:
 	lines.append(MapSigns.line("Line to go to", func(at: Vector2) -> void: _draw_line([at - Vector2(17.0, 0.0), at + Vector2(17.0, 0.0)], true, false)))
 	lines.append(MapSigns.line("Line that is held", func(at: Vector2) -> void: draw_line(at - Vector2(17.0, 0.0), at + Vector2(17.0, 0.0), FINNISH, LINE_WIDTH)))
 	lines.append_array(MapSigns.lines_of_the_points(func(at: Vector2, is_ours: bool, is_major: bool) -> void: MapSigns.strategic_point(self, at, is_ours, is_major)))
+	lines.append_array(MapSigns.lines_of_the_enemy(self, _enemy_sizes()))
 	for flight: Array in Flights.SIGNS:
 		lines.append(Flights.line(self, flight))
 	return lines
+
+
+## The units that its general thinks in, and the signs of whoever hasn't added up to them yet.
+func _enemy_sizes() -> Array[String]:
+	return ["platoon", "company", "battalion", "regiment", "division"]
 
 
 ## What the list that explains the signs covers, if it is open.
@@ -185,6 +209,9 @@ func _every_point() -> Array:
 
 
 func _get_tooltip(at: Vector2) -> String:
+	var unit := MapSigns.enemy_unit_at(_enemies, at, spot)
+	if unit:
+		return WarText.enemy_unit(unit)
 	for is_major: bool in [true, false]:
 		for point: Dictionary in _every_point():
 			var reach := MapSigns.MAJOR_POINT if is_major else MapSigns.MINOR_POINT

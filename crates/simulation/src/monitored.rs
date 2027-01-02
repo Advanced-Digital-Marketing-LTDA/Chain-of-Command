@@ -126,6 +126,8 @@ fn is_told_by(who: Who, (name, numbers): &Place, (unit, platoon): (usize, usize)
         if (its, index) == (unit, platoon));
     if name.starts_with("sector.units[].platoons[]") {
         who == Who::Platoon(numbers[0], numbers[1]) || who == Who::Company(numbers[0])
+    } else if name.starts_with("sector.superiors[]") {
+        who == Who::Superior(numbers[0])
     } else if name.starts_with("sector.units[].regard") {
         who == Who::Company(numbers[0])
     } else if name == "sector.units[].men_here"

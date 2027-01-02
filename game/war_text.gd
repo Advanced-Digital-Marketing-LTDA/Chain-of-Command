@@ -235,6 +235,16 @@ const STRENGTHS: Dictionary[String, String] = {
 	"judgement": "Good at knowing when to hold and when to go.",
 	"reporting": "Good at counting and writing it down.",
 }
+## What an officer between the general and a company has done to an Order or a Report that they passed on.
+const CHANGES: Dictionary[String, String] = {
+	"": "passed it on",
+	"stops_short": "lets the attack end before the place",
+	"later": "held it back before passing it on",
+	"more_losses": "wrote of more losses",
+	"fewer_losses": "wrote of fewer losses",
+	"more_enemies": "wrote of more enemies",
+	"hides_trouble": "left out the trouble",
+}
 ## Lines from a Platoon Leader's service record. They hint at a Temperament without naming it.
 const SERVICE_RECORDS: Dictionary[String, Array] = {
 	"cautious": [
@@ -315,6 +325,33 @@ static func companies_in_a_regiment() -> int:
 ## The regiment of a company, or the number after the last regiment for the group that covers the main line.
 static func group_of(unit: int) -> int:
 	return mini(unit / companies_in_a_regiment(), regiments.size())
+
+
+## A battalion by its number in the division, such as "2nd Battalion of Infantry Regiment 11".
+static func battalion(number: int) -> String:
+	var its_name := BATTALIONS[number % BATTALIONS.size()]
+	if regiments.size() == 1:
+		return its_name
+	return "%s of %s" % [its_name, regiments[number / BATTALIONS.size()]]
+
+
+## What an officer between the general and the companies leads.
+static func led_by(superior: Dictionary) -> String:
+	match superior.leads:
+		"regiment":
+			return regiments[superior.number]
+		"battalion":
+			return battalion(superior.number)
+	return covering_group
+
+
+## What each officer on its way has done to an Order or a Report, one line for each.
+static func passed_on(officers: Array[Dictionary], superiors: Array[Dictionary]) -> PackedStringArray:
+	var lines: PackedStringArray = []
+	for officer in officers:
+		var what := CHANGES[officer.change]
+		lines.append("%s  %s (%s) %s." % [clock(officer.at), officer.name, led_by(superiors[officer.by]), what])
+	return lines
 
 
 ## The regiments, and the group that covers the main line.
@@ -759,7 +796,11 @@ static func supply_report(report: Dictionary) -> String:
 	for unit: int in report.short:
 		lines.append("The %s runs short of %s." % [units[unit], goods(report.short[unit])])
 	for unit: int in report.cut_off:
-		lines.append("Neither trucks nor sleds can reach the %s." % units[unit])
+		var held: Array[Vector2i] = report.cut_off[unit]
+		if held:
+			lines.append("The Soviets cut off the %s %s. Neither trucks nor sleds can reach it." % [units[unit], where(held[0])])
+		else:
+			lines.append("Neither trucks nor sleds can reach the %s." % units[unit])
 	for number: int in report.cut_roads:
 		lines.append("No way through on %s." % road(number))
 	for number: int in report.full_roads:
@@ -849,6 +890,42 @@ static func enemies_in_short(enemies: Dictionary) -> String:
 		return men(enemies.men)
 	var tanks := "%d %s" % [enemies.tanks, "tank" if enemies.tanks == 1 else "tanks"]
 	return tanks if enemies.men == 0 else "%s, %s" % [men(enemies.men), tanks]
+
+
+## Everything that is known of an enemy unit as `WarSession.enemies_as()` describes it. Only the Division General
+## hears which companies found it.
+static func enemy_unit(unit: Dictionary, names_companies := false) -> String:
+	var title := "A Soviet %s" % unit.size
+	if unit.size in ["division", "corps", "army"] and unit.name:
+		title = "The Soviet %s" % unit.name
+	elif unit.name:
+		title += " of the %s" % unit.name
+	if unit.under:
+		title += ", under the %s" % unit.under
+	if unit.parts:
+		title += ", with the " + _in_a_row(unit.parts)
+	var strength := "About %s, give or take %d%%" % [enemies_in_short(unit), unit.off_by]
+	return "%s. %s. Last seen at %s, and found by %s." % [title, strength, clock(unit.seen_at), _finders(unit, names_companies)]
+
+
+static func _finders(unit: Dictionary, names_companies: bool) -> String:
+	var finders: PackedStringArray = []
+	if unit.by_aircraft:
+		finders.append("aircraft")
+	for its: Dictionary in unit.found_by:
+		if names_companies:
+			for company: int in its.companies:
+				finders.append("the %s" % units[company])
+			for company: int in its.patrols:
+				finders.append("a Patrol of the %s" % units[company])
+			continue
+		var who: PackedStringArray = []
+		if its.companies:
+			who.append("a company" if its.companies.size() == 1 else "%d companies" % its.companies.size())
+		if its.patrols:
+			who.append("a Patrol" if its.patrols.size() == 1 else "%d Patrols" % its.patrols.size())
+		finders.append("%s of the %s" % [_in_a_row(who), its.division])
+	return _in_a_row(finders)
 
 
 ## An event as `WarSession.event()` describes it, such as "16:23  5th Company: gets supplies".

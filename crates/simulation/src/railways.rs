@@ -9,10 +9,12 @@ use std::sync::LazyLock;
 use serde::{Deserialize, Serialize};
 
 use crate::air::CUTS_WITHIN;
+use crate::closed_ways::{self, CLOSES_WITHIN};
 use crate::convoys::weight;
 use crate::day::{DAY, HOUR};
 use crate::engineers::{Broken as WhatIsBroken, Progress, Repair, WaitsFor};
 use crate::gang::{Conditions, Gang};
+use crate::gun_positions::{LONG_GUNS_REACH, reaches};
 use crate::isthmus::Isthmus;
 use crate::points::Side;
 use crate::sector::{Mission, Sector};
@@ -86,9 +88,8 @@ const IS_BLOWN_UP: f32 = 0.1;
 const IS_SHELLED: f32 = 0.2;
 /// Those who go back blow up the track this far from the station that they leave.
 const BLOWN_UP_FROM: f32 = 600.0;
-/// The long Soviet guns reach this far behind the front, in metres. How often they fire at a railway there, how many
-/// shells they use, and how often that cuts it.
-const LONG_GUNS_REACH: f32 = 15_000.0;
+/// How often the long Soviet guns fire at a railway behind the front, how many shells they use, and how often that
+/// cuts it.
 const FIRE_AGAIN_AFTER: f32 = 16.0 * 60.0;
 const SHELLS_AT_A_TRACK: u64 = 100;
 const LONG_GUNS_HIT: f32 = 0.5;
@@ -188,6 +189,9 @@ struct Section {
     way: Vec<Point>,
     long: f32,
     is_road: bool,
+    /// The Strategic Points that it runs past, and from where to where, in metres along it. Whoever holds one of
+    /// them closes this stretch to the other side.
+    past: Vec<(Point, [f32; 2])>,
 }
 
 /// Every railway that brings supplies to the front.
@@ -204,6 +208,32 @@ const SQUARE: f32 = 500.0;
 fn square(at: Point) -> (i32, i32) {
     let square = |metres: f32| (metres / SQUARE).floor() as i32;
     (square(at.east), square(at.north))
+}
+
+/// From where to where a way is this close to a point, in metres along it.
+fn stretch_by(way: &[Point], point: Point, within: f32) -> Option<[f32; 2]> {
+    let (mut gone, mut stretch) = (0.0, None);
+    for leg in way.windows(2) {
+        let long = leg[0].distance(leg[1]);
+        let (nearest, _) = along(leg, point);
+        let away = point_on(leg, nearest).distance(point);
+        if away <= within && long > 0.0 {
+            // A leg goes into the circle and out of it at the same distance from where it is closest. That can be
+            // one of its ends.
+            let (east, north) = (
+                (leg[1].east - leg[0].east) / long,
+                (leg[1].north - leg[0].north) / long,
+            );
+            let foot = (point.east - leg[0].east) * east + (point.north - leg[0].north) * north;
+            let aside = (point.north - leg[0].north) * east - (point.east - leg[0].east) * north;
+            let half = (within * within - aside * aside).max(0.0).sqrt();
+            let [first, last] = [foot - half, foot + half].map(|it| gone + it.clamp(0.0, long));
+            let [from, to] = stretch.unwrap_or([first, last]);
+            stretch = Some([from.min(first), to.max(last)]);
+        }
+        gone += long;
+    }
+    stretch
 }
 
 fn length(way: &[Point]) -> f32 {
@@ -279,6 +309,13 @@ impl Network {
             let mut all = names.iter();
             all.position(|it| it == name).expect("it was just added")
         };
+        let lands = Land::whole_war().iter();
+        let points = lands
+            .flat_map(|land| land.lines())
+            .flat_map(|it| &it.setting().points);
+        let mut points: Vec<Place> = points.map(|it| it.place).collect();
+        points.sort_unstable_by_key(|it| (it.east, it.north));
+        points.dedup();
         let mut sections = Vec::new();
         for line in &drawn.lines {
             for two in line.stops.windows(2) {
@@ -289,9 +326,14 @@ impl Network {
                     (None, Some(way)) => way.iter().map(|at| (*at).into()).collect(),
                     (None, None) => vec![from, to],
                 };
+                let past = points.iter().filter_map(|at| {
+                    let at = Point::from(*at);
+                    Some((at, stretch_by(&way, at, CLOSES_WITHIN)?))
+                });
                 sections.push(Section {
                     ends,
                     long: length(&way),
+                    past: past.collect(),
                     way,
                     is_road: line.is_road,
                 });
@@ -448,8 +490,13 @@ pub struct Railways {
     random: SeededRandom,
     /// The minute that it is.
     now: u64,
+    /// Who holds each Strategic Point, for each division.
+    held: Vec<(Point, Side)>,
     /// Who holds each stop.
     holders: Vec<Side>,
+    /// For each side and each section, from where to where a place that the enemy holds closes it, in metres from
+    /// its first end.
+    closed: [Vec<Option<[f32; 2]>>; 2],
     broken: Vec<Broken>,
     next_number: u64,
     /// When the next train can enter each section, from its first end and from the other one.
@@ -496,7 +543,9 @@ impl Railways {
         Self {
             random: SeededRandom::new(seed),
             now: 0,
+            held: Vec::new(),
             holders: Vec::new(),
+            closed: Default::default(),
             broken: Vec::new(),
             next_number: 0,
             free_at: vec![[0; 2]; network.sections.len()],
@@ -555,19 +604,50 @@ impl Railways {
     }
 
     /// A stop belongs to whoever holds the nearest Strategic Point. Those who leave one cut the tracks to it.
-    fn stops_change_hands(&mut self, sectors: &[&mut Sector]) {
+    fn stops_change_hands(&mut self, sectors: &mut [&mut Sector]) {
         let network = Network::get();
         let points: Vec<(Point, Side)> = sectors
             .iter()
             .flat_map(|it| it.holders.each())
             .map(|(point, side)| (point.place.into(), side))
             .collect();
+        if points == self.held {
+            return;
+        }
         let holder = |stop: &Stop| {
             let away = |(at, _): &&(Point, Side)| at.distance(stop.at);
             let nearest = points.iter().min_by(|a, b| away(a).total_cmp(&away(b)));
             stop.always.unwrap_or(nearest.expect("there are some").1)
         };
         let holders: Vec<Side> = network.stops.iter().map(holder).collect();
+        let closed = SIDES.map(|side| {
+            let is_closed = |at: Point| points.iter().any(|it| *it == (at, side.other()));
+            let sections = network.sections.iter();
+            let stretches = sections.map(|section| {
+                let past = section.past.iter().filter(|(at, _)| is_closed(*at));
+                let all = past.map(|(_, stretch)| *stretch);
+                all.reduce(|[a, b], [c, d]| [a.min(c), b.max(d)])
+            });
+            stretches.collect::<Vec<_>>()
+        });
+        self.has_changed |= self.closed != closed;
+        self.closed = closed;
+        for sector in sectors.iter_mut() {
+            let own: Vec<Point> = sector
+                .holders
+                .each()
+                .map(|(it, _)| it.place.into())
+                .collect();
+            let ground = sector.land.setting().ground.extent();
+            for side in SIDES {
+                let others = points.iter().filter(|(at, holder)| {
+                    *holder != side && !own.contains(at) && closed_ways::reaches(*at, ground)
+                });
+                let elsewhere: Vec<Point> = others.map(|(at, _)| *at).collect();
+                sector.convoys.closed_elsewhere[side as usize] = elsewhere;
+            }
+        }
+        self.held = points;
         let before = std::mem::replace(&mut self.holders, holders);
         let lost = before.iter().zip(&self.holders).enumerate();
         let lost = lost.filter(|(_, (before, now))| before != now);
@@ -711,9 +791,7 @@ impl Railways {
     /// The long guns of the Soviets fire at a track of the Finns that they reach, if they have the shells.
     fn long_guns_fire(&mut self, sector: &mut Sector) {
         const APART: f32 = 500.0;
-        let Some(from) = sector.army.middle() else {
-            return;
-        };
+        let guns = sector.soviet_gun_positions();
         let tracks = Network::get().sections.iter().enumerate();
         let tracks = tracks.filter(|(_, it)| !it.is_road);
         let all = tracks.flat_map(|(number, section)| {
@@ -722,7 +800,7 @@ impl Railways {
         });
         let is_near = |(section, metres): &(usize, f32)| {
             let at = point_on(&Network::get().sections[*section].way, *metres);
-            at.distance(from) <= LONG_GUNS_REACH && sector.land.is_behind_the_line(at)
+            reaches(&guns, LONG_GUNS_REACH, at) && sector.land.is_behind_the_line(at)
         };
         let targets: Vec<(usize, f32)> = all
             .filter(|on| self.holder_on(*on) == Side::Finns)
@@ -857,7 +935,8 @@ impl Railways {
         }
     }
 
-    /// The fastest way for a train of this side, over stops that it holds, and how many seconds it takes. This
+    /// The fastest way for a train of this side, over stops that it holds and past nothing that the enemy holds, and
+    /// how many seconds it takes. This
     /// says how much longer it takes over a section, or that nothing gets through there.
     fn way(
         &self,
@@ -885,7 +964,8 @@ impl Railways {
             }
             for (number, section) in network.sections.iter().enumerate() {
                 let next = section.other_end(here);
-                if !section.ends.contains(&here) || !open.contains(&next) {
+                let is_closed = self.closed[side as usize][number].is_some();
+                if !section.ends.contains(&here) || !open.contains(&next) || is_closed {
                     continue;
                 }
                 let Some(delay) = delays(number) else {
@@ -943,8 +1023,8 @@ impl Railways {
         ways.min_by(|a, b| a.1.total_cmp(&b.1))
     }
 
-    /// Each division gets its supplies at the closest station that trains get to, its own or one of another
-    /// division nearby. The Staff waits a day for repairs before it moves everything.
+    /// Each division gets its supplies at the closest station that trains get to and that has an open way to its men,
+    /// its own or one of another division nearby. The Staff waits a day for repairs before it moves everything.
     fn railheads_are_chosen(&mut self, now: u64, sectors: &mut [&mut Sector]) {
         let network = Network::get();
         for side in SIDES {
@@ -965,8 +1045,12 @@ impl Railways {
                 let is_near = |it: &usize| {
                     away(*it) <= FETCHES_WITHIN || own.contains(&network.stops[*it].at)
                 };
-                let nearest = whole.iter().copied().filter(is_near);
-                let nearest = nearest.min_by(|a, b| away(*a).total_cmp(&away(*b)));
+                let mut near: Vec<usize> = whole.iter().copied().filter(is_near).collect();
+                near.sort_by(|a, b| away(*a).total_cmp(&away(*b)));
+                // The closest one may be behind the enemy. If all of them are, the closest one is as good as any.
+                let is_open = |stop: usize| sector.gets_supplies_from(side, network.stops[stop].at);
+                let open = near.iter().copied().find(|it| is_open(*it));
+                let nearest = open.or(near.first().copied());
                 let cut = line
                     .railhead
                     .and_then(|it| self.cut_before(side, it, now, line.cut));
@@ -977,7 +1061,10 @@ impl Railways {
                             nearest.is_none()
                                 || cut.by != Cut::Taken && now < cut.since + WAITS_FOR_REPAIRS
                         }
-                        (None, Some(at), Some(nearest)) => away(at) <= away(nearest) + WORTH_A_MOVE,
+                        (None, Some(at), Some(nearest)) => {
+                            away(at) <= away(nearest) + WORTH_A_MOVE
+                                && (open.is_none() || is_open(at))
+                        }
                         (None, ..) => false,
                     };
                 let railhead = if stays { line.railhead } else { nearest };
@@ -1059,7 +1146,9 @@ impl Railways {
                 let its = &Network::get().sections[section];
                 let metres = its.from(from, gone);
                 let mut cuts = self.cuts_on(section).filter_map(|it| it.on);
+                let closed = self.closed[train.side as usize][section];
                 self.holder_on((section, metres)) != train.side
+                    || closed.is_some_and(|[from, to]| (from..=to).contains(&metres))
                     || cuts.any(|(_, cut)| (cut - metres).abs() < IS_HIT_WITHIN)
             }
         }
@@ -1129,11 +1218,18 @@ impl Railways {
         let goes = section.pace() * (MEETS_EVERY / steps_in(1)) as f32;
         let cuts = self.cuts_on(number).filter_map(|it| it.on);
         let cuts = cuts.map(|(_, metres)| section.from(from, metres) - STOPS_BEFORE);
+        let closed = self.closed[train.side as usize][number];
+        let closes_at = closed.map(|stretch| {
+            let [a, b] = stretch.map(|metres| section.from(from, metres));
+            a.min(b) - STOPS_BEFORE
+        });
+        let cuts = cuts.chain(closes_at);
         let ahead = cuts.filter(|stops| *stops + STOPS_BEFORE > gone);
         let stops = ahead.fold(f32::INFINITY, f32::min).max(gone);
         let there = (gone + goes).min(stops);
         train.waits = there == stops;
-        if train.waits && self.turns_back(train, number, from) {
+        let is_closed = closes_at.is_some_and(|it| it + STOPS_BEFORE > gone);
+        if train.waits && (is_closed || self.turns_back(train, number, from)) {
             train.waits = false;
             train.place = Where::On {
                 section: number,
@@ -1554,7 +1650,7 @@ mod tests {
                     sector.holders.are_known_from(|_| Side::Soviets);
                 }
             }
-            rails.stops_change_hands(&sectors.iter_mut().collect::<Vec<_>>());
+            rails.stops_change_hands(&mut sectors.iter_mut().collect::<Vec<_>>());
             for (section, part) in cuts {
                 let section = section.index(Network::get().sections.len());
                 let its = &Network::get().sections[section];
@@ -1864,6 +1960,89 @@ mod tests {
                 }
             }
             prop_assert_ne!(rails.lines[side as usize][division].railhead, Some(station));
+        }
+
+        /// No train has a way past a place that the enemy holds, and it has one again once the place is given back.
+        /// Whoever is on the way there stops before it, and turns back.
+        #[test]
+        fn no_train_gets_past_a_place_that_the_enemy_holds(
+            seed: u64, side in sides(), which in any::<prop::sample::Index>(), before in 600.0..3_000.0_f32,
+            forwards: bool,
+        ) {
+            let (mut rails, mut sectors) = front(seed);
+            goes_on(&mut rails, &mut sectors, 0..1);
+            let network = Network::get();
+            let own = |stop: usize| rails.holders[stop] == side;
+            let points: Vec<Point> = sectors.iter().flat_map(|it| it.holders.each())
+                .filter(|it| it.1 == side).map(|it| it.0.place.into()).collect();
+            let places = network.sections.iter().enumerate().flat_map(|(number, it)| {
+                let past = it.past.iter().filter(|(at, _)| points.contains(at));
+                let past = past.filter(|(at, _)| it.ends.iter().all(|end| own(*end) && network.stops[*end].at != *at));
+                past.map(move |past| (number, past.0, past.1))
+            });
+            let places: Vec<_> = places.collect();
+            prop_assume!(!places.is_empty());
+            let (section, place, stretch) = *which.get(&places);
+            let its = &network.sections[section];
+            let [from, to] = if forwards { its.ends } else { [its.ends[1], its.ends[0]] };
+            let at_first = sectors.clone();
+            let way = |rails: &Railways| rails.way(side, from, to, |it| Some(if it == section { 0.0 } else { 1e9 }));
+            prop_assert_eq!(way(&rails).unwrap().1, vec![section]);
+            for sector in &mut sectors {
+                sector.holders.change(|who, at, _| who != side && at == place);
+            }
+            let metres = stretch.map(|it| its.from(from, it)).into_iter().fold(f32::INFINITY, f32::min);
+            let starts = metres - before;
+            rails.trains = vec![Train {
+                side,
+                division: None,
+                goods: Goods::default(),
+                men: 0,
+                place: Where::On { section, from, gone: starts.max(0.0) },
+                doing: Doing::Travelling,
+                waits: false,
+            }];
+            goes_on(&mut rails, &mut sectors, 1..2);
+            prop_assert!(way(&rails).is_none_or(|it| !it.1.contains(&section)));
+            // The station at the other end can be so close to the place that the enemy has it as well.
+            if starts > 0.0 && rails.holders[from] == side {
+                for minute in 2..40 {
+                    prop_assert!(!rails.trains.is_empty());
+                    if let Where::On { section: on, from: last, gone } = rails.trains[0].place && on == section {
+                        prop_assert!(its.from(from, its.from(last, gone)) < metres);
+                    }
+                    goes_on(&mut rails, &mut sectors, minute..minute + 1);
+                }
+                let Where::On { section: on, from: last, .. } = rails.trains[0].place else { return Ok(()) };
+                prop_assert!((on, last) != (section, from));
+            }
+            let mut sectors = at_first;
+            rails.broken.clear();
+            goes_on(&mut rails, &mut sectors, 40..41);
+            prop_assert_eq!(way(&rails).unwrap().1, vec![section]);
+        }
+
+        /// The stretch of a way close to a point begins and ends where the way enters and leaves the circle around
+        /// it.
+        #[test]
+        fn a_stretch_is_what_lies_close_to_a_point(
+            way in prop::collection::vec((0..9_000_i16, 0..9_000_i16), 2..6), at in (0..9_000_i16, 0..9_000_i16),
+            within in 100.0..4_000.0_f32, part in 0.0..1.0_f32,
+        ) {
+            let point = |(east, north): (i16, i16)| Point { east: f32::from(east), north: f32::from(north) };
+            let way: Vec<Point> = way.into_iter().map(point).collect();
+            let at = point(at);
+            let metres = length(&way) * part;
+            let away = point_on(&way, metres).distance(at);
+            match stretch_by(&way, at, within) {
+                Some([from, to]) => {
+                    prop_assert!(away > within - 2.0 || (from - 2.0..=to + 2.0).contains(&metres));
+                    for end in [from, to] {
+                        prop_assert!(point_on(&way, end).distance(at) <= within + 2.0);
+                    }
+                }
+                None => prop_assert!(away > within - 2.0),
+            }
         }
 
         /// Whatever stations a side loses or gets back, a division hears that its railway is cut exactly as long

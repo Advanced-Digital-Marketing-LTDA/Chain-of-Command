@@ -272,6 +272,16 @@ impl Unit {
         self.losses() - self.lost_before
     }
 
+    /// The men it began the day with.
+    pub(crate) fn men_this_morning(&self) -> usize {
+        self.men - self.lost_before
+    }
+
+    /// Whether the Branch General's own guns have hit any of them today.
+    pub(crate) fn was_shelled(&self) -> bool {
+        self.hit_by_our_guns > 0
+    }
+
     pub fn dispatches(&self) -> &Dispatches {
         &self.dispatches
     }
@@ -354,8 +364,8 @@ impl Unit {
         // Nobody answers for what the one before them did.
         let since = self.day_began.max(self.in_charge.since);
         self.regard.after_a_day(DayOfAUnit {
-            losses: self.losses_today() as f32 / (self.men - self.lost_before) as f32,
-            was_shelled: self.hit_by_our_guns > 0,
+            losses: self.losses_today() as f32 / self.men_this_morning() as f32,
+            was_shelled: self.was_shelled(),
             disobeyed: self.disobeyed_since(since),
             lies: self.lies_since(since),
         })
@@ -732,10 +742,6 @@ impl Unit {
         if refused {
             self.does(self.dispatches.order(now).task, now);
         }
-    }
-
-    pub(crate) fn give(&mut self, task: Task, now: u64, general: Mastery) {
-        self.dispatches.give(task, now, general.slows_the_staff());
     }
 
     pub(crate) fn send_engineers(&mut self, now: u64) {

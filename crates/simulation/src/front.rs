@@ -1301,6 +1301,9 @@ impl Front {
             let others = self.others(1.0).into_iter();
             self.war.battle.others = others.map(|it| it.formation).collect();
         }
+        if self.war.is_about_to_be_shelled() && !self.sector.soviet_guns_reach(self.site.line()) {
+            self.war.is_out_of_their_reach();
+        }
         alerts.extend(self.with_the_trace(War::step));
         self.player_shots_arrive();
         for hit in std::mem::take(&mut self.war.battle.hits_away) {
@@ -1605,6 +1608,8 @@ impl Front {
 
     /// The sector knows where the platoon is, and how many are left on both sides.
     fn tell_the_sector(&mut self) {
+        // Some of those who wait may have fallen since they were last counted.
+        self.counts_who_waits();
         let battle = self.war.battle();
         let holds_a_strongpoint = self.site.is_built && battle.anyone_holds();
         self.at = if holds_a_strongpoint {
@@ -1680,7 +1685,7 @@ impl Front {
     }
 
     /// The Soviets have broken through and gone on, or the platoon has got away from them.
-    fn parts_from_them(&mut self, parted: Parted, alerts: &mut Vec<Alert>) {
+    pub(crate) fn parts_from_them(&mut self, parted: Parted, alerts: &mut Vec<Alert>) {
         self.out_of_sight_until = self.sector.steps() + LOSE_SIGHT_FOR;
         self.tell_the_sector();
         let is_overrun = parted == Parted::Overrun;
@@ -1851,12 +1856,12 @@ impl Front {
 
     /// The player's platoon sees what has just been dug or burnt around it.
     fn finds_what_has_changed(&mut self) {
-        if self
-            .sector
-            .steps()
-            .is_multiple_of(crate::sector::LOOKS_EVERY)
-        {
+        let now = self.sector.steps();
+        // Bunkers fall in fights, which go on this often.
+        if now.is_multiple_of(UnitBattle::PIECE) {
             self.bunkers_are_shared();
+        }
+        if now.is_multiple_of(crate::sector::LOOKS_EVERY) {
             self.repairs_wait_for_the_player();
         }
         let count = self.sector.fieldworks().count();
@@ -2204,6 +2209,46 @@ mod tests {
             for next in front.way.iter().chain(&front.own_way) {
                 prop_assert!(bears_them(*next, Mover::Skis, Frozen::OPEN));
             }
+        }
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig { cases: 6, ..Default::default() })]
+
+        /// The Soviets shell the player's platoon on quiet days too, but only while their guns reach it. Guns
+        /// whose infantry goes back stop in the middle of a barrage.
+        #[test]
+        fn only_guns_that_reach_the_platoon_shell_it(
+            division in 0..Land::on_the_first_day().len(), seed: u64,
+            trench: proptest::sample::Index, ahead in 2_000.0..4_000.0_f32,
+        ) {
+            let land = Land::on_the_first_day()[division];
+            let mut front = Front::on(land, seed);
+            proptest::prop_assume!(!front.strongpoints.is_empty());
+            // The platoon holds any of the division's strongpoints.
+            let (site, works) = trench.get(&front.strongpoints).clone();
+            (front.site, front.war.battle.works) = (site, works);
+            let line = site.line();
+            front.sector.units[front.platoon.0].platoons[front.platoon.1].at = line;
+            let all = front.sector.army.groups.clone();
+            // The Soviets stay this far ahead of the line, so that nobody attacks.
+            let shells = |front: &mut Front, metres: f32, minutes: u64| {
+                let mut groups = all.clone();
+                groups.iter_mut().for_each(|it| it.at = land.beside(line, (0.0, -metres)));
+                let before = front.war.craters().len();
+                for _ in 0..steps_in(minutes * 60) {
+                    front.sector.army.groups.clone_from(&groups);
+                    front.step();
+                    if front.war.craters().len() > before {
+                        break;
+                    }
+                }
+                front.sector.army.groups.clone_from(&groups);
+                (front.war.craters().len() > before, front.sector.soviet_guns_reach(line))
+            };
+            let (fall, reach) = shells(&mut front, ahead, 16);
+            proptest::prop_assert_eq!(fall, reach);
+            proptest::prop_assert_eq!(shells(&mut front, 60_000.0, 1), (false, false));
         }
     }
 

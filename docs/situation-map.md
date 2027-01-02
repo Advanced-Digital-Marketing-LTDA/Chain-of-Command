@@ -20,7 +20,7 @@ The game itself now starts on [the whole border on 30 November 1939](border.md).
 - Orders go to the whole regiment, a battalion, a company or a single platoon. Companies that are sent together gather close to the place: side by side 750 m apart, and 500 m behind each other once they have no more room there. On open ground a battalion stays within about 1 km of the place and a regiment within about 2 km. Nobody is sent onto water, even if it is frozen, or anywhere that they can't walk to from the place. An Order for a place on water is for the closest dry land instead. The Staff places their platoons. Regiment and battalions have no commanders of their own yet: they are a way to choose many companies at once.
 - A company can be sent anywhere. Prepared trenches protect best. Elsewhere the men have only trees and snow for cover.
 - The Orders are: defend a place, withdraw to a place, attack or counterattack a place, send a Patrol to a place, and report now. Lost trenches can be retaken.
-- The guns can fire anywhere on the map, with a limited number of shells per day. Shells hit whoever is really there, so a wrong Report can kill Finns.
+- The guns fire only as far as they [reach from their positions](guns.md), with a limited number of shells per day. Shells hit whoever is really there, so a wrong Report can kill Finns.
 - The nine company commanders each have their own Standing, Trust and Fear. They can be removed or executed. The 54 platoon leaders stay under them.
 - The numbers of men and shells follow what the battle really had, and they are never changed to make a side win. How well commanders fight decides that, so either side can win.
 
@@ -47,6 +47,7 @@ The game itself now starts on [the whole border on 30 November 1939](border.md).
 - A commander's [Skill and experience](skill-and-experience.md) reduce the errors in what they report.
 - Commanders can lie about the enemy. A frightened one may report too many to get help, or hide that enemies got through.
 - Two companies that see the same enemies can put two markers on the map.
+- Enemies are shown in the size that the general's own units are shown in: a regiment, battalions, companies or platoons. Sightings close to each other [add up](air-and-reconnaissance.md#enemies-on-every-map) to larger units. A mouse over a sign tells how many men, who found them and when.
 - A Patrol is about ten men who leave a company, go to a place, look around and come back. They see more than platoons in the line. Their Report comes only when they return, and a Patrol that is caught may never return.
 
 ## Playing as Platoon Leader

@@ -24,7 +24,7 @@ Andrew asked for both on 1 January 2027, and gave his go the same day. Tasks: CO
 | Every Soviet one | 4 guns of 40 mm |
 
 - **A general can move guns.** The Corps General does it in the Air tab, between the airfields and the divisions of the corps. The guns go 4 m/s, need two hours to dig in, and are missing at both places until then.
-- **Craters close the runway.** It is 600 by 50 m, and one bomb on it is enough. Nobody takes off or lands until the crew has filled every crater. Aircraft in the air turn to the next open airfield of their side.
+- **Craters close the runway.** It is 600 by 50 m, and one bomb on it is enough. Nobody takes off or lands until the crew has filled every crater. Aircraft in the air turn to the next open airfield of their side. Soviet ones that haven't left yet do so from another open one, and stay at home if there is none. Finnish ones stay, because they [stand](air.md#where-aircraft-stand) at the closed one.
 - **Aircraft on the ground** stand up to 300 m from the middle, where the bombs fall too. One that a bomb hits is gone from the count of its corps, or of the Soviets.
 - **Fuel and bombs** lie in ten stores around the airfield. A bomb on one destroys it, and one a day is filled again. Nobody takes off without fuel and bombs.
 - **Every bomb counts** for itself, so more bombers do more damage. The crews' report tells of it, and a raid on a Finnish airfield is an alert.
@@ -123,4 +123,5 @@ Andrew hasn't confirmed these.
 - The size of a runway, where aircraft stand, and how close enemies close an airfield
 - The ten stores: each has enough for 30 Finnish or 250 Soviet aircraft a day, at 1.5 t for each aircraft
 - That the Soviets go for an airfield in one of 300 flights
+- That new Soviet aircraft take the place of those destroyed on the ground at midnight, as long as the Soviets haven't lost more than they really did by then
 - That an airfield's crew loses nobody

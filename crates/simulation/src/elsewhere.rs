@@ -521,6 +521,11 @@ mod tests {
                 }
             }
         }
+    }
+
+    proptest! {
+        // Each case plays out the end of every division of a corps, which takes seconds.
+        #![proptest_config(ProptestConfig { cases: 4, ..Default::default() })]
 
         /// A Corps General goes on with the others when one of their divisions is gone, and is the general of
         /// a division elsewhere once all of them are. Their War never goes by itself.

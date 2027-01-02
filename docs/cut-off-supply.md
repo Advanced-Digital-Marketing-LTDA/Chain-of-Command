@@ -1,23 +1,12 @@
 # Cut-off Supply, and Supply from the air
 
-**Plan only.** Andrew asked for both on 1 January 2027: the first for the next phase, which is [phase 3](command-levels.md#when-each-level-comes), and the second for a later one. Tasks: COC-121 for cut-off Supply and COC-122 for drops from the air. Words in capitals are in the [glossary](../CONTEXT.md).
+Andrew asked for both on 1 January 2027: the first for [phase 3](command-levels.md#when-each-level-comes), and the second for a later one. **Cut-off Supply is built.** Supply from the air is a plan. Tasks: COC-121 for cut-off Supply and COC-122 for drops from the air. Words in capitals are in the [glossary](../CONTEXT.md).
 
 [Logistics](logistics.md) has what is built.
 
 ## No Supply past enemy lines
 
 Trains, trucks and sleds never cross enemy lines. The second the enemy takes a strategic point between units and their nearest supply point, those units are cut off from it.
-
-### What the game does today
-
-| | It already stops | It still gets through |
-| --- | --- | --- |
-| Trains, and lorries beyond the last station | They only use stations that their side holds. Without a way through such stations, none come | Nothing checks whether the enemy holds the ground between two stations |
-| Trucks | They keep 300 m away from enemies that the Staff knows of, and from their own side's places that the enemy has taken. A unit without such a way is cut off | They drive around a taken place, across country if they have to, so the units behind it still get Supply. They don't keep away from places that were the enemy's from the start |
-| Trucks on their way | Enemies within 250 m can stop them | They don't look for another way when a place ahead of them falls |
-| The choice of a station | It has to be held, and trains have to get there | The closest one is chosen, even if the enemy is between it and the division |
-
-In the battle for Summa, goods also come to a depot each midnight as long as it is held, even if the enemy is all around it.
 
 ### The rules
 
@@ -33,14 +22,18 @@ In the battle for Summa, goods also come to a depot each midnight as long as it 
 - **Raids stay as they are.** A Patrol holds no strategic point. It can still blow up a track or stop a truck, which is a loss and not a closed way.
 - **Both sides** follow the same rules, and the AI goes for points that cut the enemy off and retakes those that cut off its own men.
 
-### Steps
+### How it works
 
-Each is a pull request of its own.
+- **The closed circle** reaches 1,500 m from a point that the enemy holds. Between 1,500 and 3,000 m only roads and villages lead past it, because nobody makes a new track around it.
+- **Their own side of it stays open.** Whoever is on the same side of the point as their Supply, or as the units that they drive to, isn't past it. So attackers keep their Supply.
+- **Trains** lose what is inside the circle when the point falls. The others stop 500 m before it and turn back.
+- **Trucks and sleds** look for another open way, and go back if there is none. Those that can't get back either wait, and look again every 15 minutes and whenever a point changes hands.
+- **The station** of a division is the closest one from which trucks or sleds can get to its men.
+- **Points of other divisions** count too, if they lie close enough.
+- **The general** gets a Supply Report the minute that someone is cut off or reached again. It names the point. On the map a red ring with teeth is around each unit that is cut off, and a crossed-out circle is on the point.
+- **The AI of both sides** goes for points that cut the enemy off, more so the more men get their Supply past them. It retakes the points that cut off its own men before others.
 
-1. One check says whether a way is open, and trains, trucks and sleds all use it.
-2. Trucks and sleds on the way turn back when a point falls, and the station is chosen by its open way.
-3. The map and the Supply Report show who is cut off, and by which point.
-4. The AI of both sides picks targets by what they cut off.
+**In Summa** the depots are at the edge of the map, so no point lies behind them, and the goods that come each midnight need no check.
 
 **Done when:** taking the last open strategic point behind a unit stops everything that goes to it at once, retaking the point opens the way again, and no train, truck or sled ever drives past a place that the enemy holds.
 
@@ -106,6 +99,9 @@ It needs surrounded units, which come with [the rest of the border](winter-war-p
 Andrew hasn't confirmed these.
 
 - That a point closes what is within 1,500 m. That is as far as holding a crossroads speeds up its roads today
+- That nobody goes around it without a road up to 3,000 m away
+- That trains inside the closed stretch are lost
+- That a target that cuts everyone off is worth much more to the AI than one that cuts off nobody
 - That another supply point can take over if its way is open
 - That attackers aren't cut off by the place they attack
 - That drops come in phase 5, with the motti

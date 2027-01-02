@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::Land;
 use crate::air::Deeds;
 use crate::battle::PLATOON;
+use crate::closed_ways::{NEEDS_A_ROAD_WITHIN, closes};
 use crate::day::{DAY, HOUR};
 use crate::points::{Holders, TAKEN_WITHIN};
 use crate::railways::RailNews;
@@ -39,6 +40,8 @@ const WORTH_A_TRIP: f32 = 400.0;
 
 /// Once there is no way to someone, or not enough fuel for it, the Staff looks for one again after this long.
 const LOOKS_AGAIN_AFTER: u64 = HOUR;
+/// Trucks and sleds without a way back look for one this often, and whenever a place changes hands.
+const STRANDED_LOOKS_EVERY: u64 = steps_in(15 * 60);
 /// Trucks keep this far away from enemies that their Staff knows of, and from where others were lost for so
 /// long after they should have been back.
 const AVOIDS_WITHIN: f32 = 300.0;
@@ -380,13 +383,22 @@ pub struct SupplyReport {
     pub men_waiting: usize,
     /// The companies that run short, and of what.
     pub short: Vec<(usize, Good)>,
-    /// The companies that neither trucks nor sleds can reach.
-    pub cut_off: Vec<usize>,
+    /// The companies that neither trucks nor sleds can reach, and the place that the enemy has taken between them
+    /// and their supplies, if that is why.
+    pub cut_off: Vec<(usize, Option<Place>)>,
     /// Roads that are crowded and roads with enemies on them, by their number in the Sector.
     pub full_roads: Vec<usize>,
     pub cut_roads: Vec<usize>,
     /// What came by train, and why what is missing didn't.
     pub rail: RailNews,
+}
+
+/// Why nothing gets to a company.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+struct CutOff {
+    /// The Strategic Point that the enemy holds on the way to it. There is none if other enemies or the ground
+    /// are in the way.
+    by: Option<Point>,
 }
 
 /// Everything that is on its way in the sector, and where it comes from.
@@ -396,8 +408,13 @@ pub(crate) struct Convoys {
     trucks: Vec<Truck>,
     /// For each company of the Finns.
     priorities: Vec<Priority>,
-    /// The companies that nothing could reach the last time that something was to go there.
-    cut_off: Vec<bool>,
+    /// The companies that nothing could reach the last time that something was to go there, or that a place
+    /// changed hands.
+    cut_off: Vec<Option<CutOff>>,
+    /// Every place that is closed to each side, because the enemy holds it, and those of them that belong to other
+    /// divisions.
+    closed: [Vec<Point>; 2],
+    pub(crate) closed_elsewhere: [Vec<Point>; 2],
     /// The Staff doesn't look for a way to these again yet.
     no_way: Vec<NoWay>,
     /// What the Soviet guns have beside them, in kg.
@@ -491,7 +508,9 @@ impl Convoys {
             trucks: trucks.collect(),
             depots,
             priorities: vec![Priority::default(); companies],
-            cut_off: vec![false; companies],
+            cut_off: vec![None; companies],
+            closed: Default::default(),
+            closed_elsewhere: Default::default(),
             no_way: Vec::new(),
             soviet_shells: land.soviets.shells_a_day * A_SHELL_WEIGHS,
             held_up: vec![0; land.ground.roads.len()],
@@ -975,8 +994,8 @@ impl Sector {
                 let is_back = truck.at.distance(depot.at) < 1.0;
                 if is_back && depot.is_held(&self.holders) {
                     self.is_back(truck);
-                } else if truck.way.is_empty() && now.is_multiple_of(steps_in(60)) {
-                    // Its depot was lost, or there was no way back until now.
+                } else if truck.way.is_empty() && now.is_multiple_of(STRANDED_LOOKS_EVERY) {
+                    // There was no way back until now.
                     self.goes_home(truck);
                 }
             }
@@ -1130,10 +1149,11 @@ impl Sector {
         let ground = &self.land.ground;
         let all = self.avoided_by(side);
         let enemies = ground.squares_near(&all, AVOIDS_WITHIN);
+        let is_closed = self.is_closed_to(side, (from, to));
         let keeps_to_the_road = side == Side::Soviets && self.land.is_without_a_front();
         move |at| {
             let is_within = |metres| at.distance(to) <= metres || at.distance(from) <= metres;
-            if !is_within(AVOIDS_WITHIN) && ground.is_in_one_of(at, &enemies) {
+            if !is_within(AVOIDS_WITHIN) && ground.is_in_one_of(at, &enemies) || is_closed(at) {
                 return true;
             }
             keeps_to_the_road
@@ -1141,6 +1161,138 @@ impl Sector {
                 && !is_within(FROM_THE_ROAD)
                 && all.iter().any(|it| it.is_within(NO_WAY_AROUND, at))
         }
+    }
+
+    /// Every Strategic Point that is closed to a side now, its own or one of another division.
+    pub(crate) fn closed_to(&self, side: Side) -> Vec<Point> {
+        let here = self.holders.each().filter(|(_, holder)| *holder != side);
+        let here = here.map(|(point, _)| Point::from(point.place));
+        let elsewhere = &self.convoys.closed_elsewhere[number(side)];
+        here.chain(elsewhere.iter().copied()).collect()
+    }
+
+    /// Whether the enemy holds something that closes a place to those who go from one of these to the other.
+    fn is_closed_to(&self, side: Side, ends: (Point, Point)) -> impl Fn(Point) -> bool {
+        let (ground, mut points) = (&self.land.ground, self.closed_to(side));
+        // Every square of a long way asks this, so it only looks at the points close to it.
+        points.sort_by(|a, b| a.north.total_cmp(&b.north));
+        move |at| {
+            let first = points.partition_point(|it| it.north < at.north - NEEDS_A_ROAD_WITHIN);
+            let mut near = points[first..]
+                .iter()
+                .take_while(|it| it.north <= at.north + NEEDS_A_ROAD_WITHIN);
+            near.any(|point| closes(*point, ends, at, |at| ground.ground(at)))
+        }
+    }
+
+    /// As soon as a place changes hands, whoever can't go on past it turns back or takes another way, and the
+    /// Staff finds out who is cut off.
+    pub(crate) fn ways_are_closed(&mut self) {
+        for side in [Side::Finns, Side::Soviets] {
+            let closed = self.closed_to(side);
+            if closed == self.convoys.closed[number(side)] {
+                continue;
+            }
+            self.convoys.closed[number(side)] = closed;
+            self.convoys.no_way.retain(|it| it.side != side);
+            self.trucks_turn_back(side);
+            if side == Side::Finns {
+                self.companies_are_cut_off();
+            }
+        }
+    }
+
+    fn trucks_turn_back(&mut self, side: Side) {
+        for index in 0..self.convoys.trucks.len() {
+            let truck = &self.convoys.trucks[index];
+            if truck.side != side {
+                continue;
+            }
+            let depot = self.convoys.depots[truck.depot];
+            let has_a_home = truck.doing != Doing::Returning || depot.is_held(&self.holders);
+            let is_open = match truck.way.first() {
+                Some(to) => {
+                    let is_closed = self.is_closed_to(side, (truck.at, *to));
+                    !truck.way.iter().any(|at| is_closed(*at))
+                }
+                None => truck.doing != Doing::Returning,
+            };
+            if is_open && has_a_home {
+                continue;
+            }
+            let mut truck = truck.clone();
+            let way = if truck.doing == Doing::Returning {
+                None
+            } else {
+                self.way_for_a_truck((side, truck.by), truck.at, truck.there)
+            };
+            match way {
+                Some(way) => truck.way = way,
+                None => self.goes_home(&mut truck),
+            }
+            self.convoys.trucks[index] = truck;
+        }
+    }
+
+    fn companies_are_cut_off(&mut self) {
+        let before = self.convoys.cut_off.clone();
+        for unit in 0..self.units.len() {
+            if let Some(at) = self.units[unit].believed_at(self.steps).middle() {
+                self.looks_whether_it_is_cut_off(unit, at.into());
+            }
+        }
+        // The general hears of it at once.
+        if self.convoys.cut_off != before {
+            self.writes_a_supply_report();
+        }
+    }
+
+    fn looks_whether_it_is_cut_off(&mut self, unit: usize, at: Point) {
+        let depots = self.convoys.places_held_by(Side::Finns, &self.holders);
+        let mut depots = depots.into_iter();
+        let is_cut_off = !depots.any(|it| self.can_anything_get_there(Side::Finns, it, at));
+        self.convoys.cut_off[unit] = is_cut_off.then(|| CutOff {
+            by: self.what_cuts_off(Side::Finns, at),
+        });
+        self.is_cut_off_from_supply(unit, is_cut_off);
+    }
+
+    /// The place closest to these men that the enemy holds on the way to them from the station of their side.
+    fn what_cuts_off(&self, side: Side, at: Point) -> Option<Point> {
+        let depots = self.convoys.places_held_by(side, &self.holders).into_iter();
+        let depot = depots.min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)))?;
+        let (ground, ice) = (&self.land.ground, self.land.ice(self.steps));
+        let way = ground.route(depot, at, Transport::Sleds.mover(side), ice)?;
+        let closed = self.closed_to(side).into_iter();
+        let on_the_way = closed.filter(|point| {
+            let mut way = way.iter();
+            way.any(|it| closes(*point, (depot, at), *it, |at| ground.ground(at)))
+        });
+        on_the_way.min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)))
+    }
+
+    /// Whether trucks or sleds have an open way from a station to the men in the middle of this side.
+    pub(crate) fn gets_supplies_from(&self, side: Side, station: Point) -> bool {
+        let middle = self.middle_of(side);
+        let nearest = |men: &mut dyn Iterator<Item = Point>| {
+            men.min_by(|a, b| a.distance(middle).total_cmp(&b.distance(middle)))
+        };
+        let men = match side {
+            Side::Finns => nearest(&mut self.companies_at()),
+            Side::Soviets => {
+                let groups = self.army.groups.iter().filter(|it| it.is_there());
+                nearest(&mut groups.map(|it| it.at))
+            }
+        };
+        men.is_none_or(|at| self.can_anything_get_there(side, station, at))
+    }
+
+    /// Every place of this division by which the enemy cuts off one of its companies, as far as the Staff knows.
+    pub(crate) fn places_that_cut_off(&self) -> Vec<Place> {
+        let all = self.convoys.cut_off.iter().flatten();
+        let by: Vec<Place> = all.filter_map(|it| Some(it.by?.into())).collect();
+        let own = self.holders.each().map(|(point, _)| point.place);
+        own.filter(|it| by.contains(it)).collect()
     }
 
     /// Where the Staff of a side thinks that enemies are, also because trucks don't come back from there.
@@ -1170,26 +1322,36 @@ impl Sector {
     /// The depot that trucks of a side go back to from here, and the way there. There is no way if enemies or
     /// the ground are between them.
     fn way_home(&self, (side, by): (Side, Transport), from: Point) -> Option<(usize, Vec<Point>)> {
-        let held = self.convoys.held_by(side, &self.holders);
-        let away = |index: &usize| self.convoys.depots[*index].at.distance(from);
+        let mut held = self.convoys.held_by(side, &self.holders);
         // There is nothing at the others.
         let chosen = self.convoys.stations[number(side)];
-        let is_chosen = |index: &usize| Some(self.convoys.depots[*index].at) == chosen;
-        let station = held.iter().copied().find(is_chosen);
-        let nearest = || {
-            held.iter()
-                .copied()
-                .min_by(|a, b| away(a).total_cmp(&away(b)))
+        let order = |index: &usize| {
+            let at = self.convoys.depots[*index].at;
+            (Some(at) != chosen, at.distance(from))
         };
-        let depot = station.or_else(nearest)?;
+        held.sort_by(|a, b| {
+            let (a, b) = (order(a), order(b));
+            a.0.cmp(&b.0).then(a.1.total_cmp(&b.1))
+        });
         let ground = &self.land.ground;
         let enemies = ground.squares_near(&self.avoided_by(side), AVOIDS_WITHIN);
-        let to = self.convoys.depots[depot].at;
-        let is_avoided =
-            |at: Point| at.distance(from) > AVOIDS_WITHIN && ground.is_in_one_of(at, &enemies);
         let ice = self.land.ice(self.steps);
-        let way = ground.route_around(from, to, by.mover(side), ice, is_avoided);
-        let mut way = way.unwrap_or_default();
+        let mover = by.mover(side);
+        let way_to = |depot: usize| {
+            let to = self.convoys.depots[depot].at;
+            let is_closed = self.is_closed_to(side, (from, to));
+            let is_avoided = |at: Point| {
+                at.distance(from) > AVOIDS_WITHIN && ground.is_in_one_of(at, &enemies)
+                    || is_closed(at)
+            };
+            ground.route_around(from, to, mover, ice, is_avoided)
+        };
+        let open = held.iter().find_map(|it| Some((*it, way_to(*it)?)));
+        let (depot, mut way) = match open {
+            Some(open) => open,
+            // They wait where they are.
+            None => (*held.first()?, Vec::new()),
+        };
         way.reverse();
         Some((depot, way))
     }
@@ -1261,6 +1423,7 @@ impl Sector {
     /// Every minute: trucks set out, and enemies close to them may stop them.
     pub(crate) fn runs_the_convoys(&mut self) {
         self.trucks_are_attacked();
+        self.ways_are_closed();
         let now = self.steps;
         self.convoys.no_way.retain(|it| now < it.until);
         let wrecks = &mut self.convoys.wrecks;
@@ -1415,10 +1578,12 @@ impl Sector {
             }
             if let (To::Unit(unit), Side::Finns) = (need.to, side) {
                 // Nobody asks the Soviets who is cut off.
-                let is_cut_off =
-                    way.is_none() && !self.can_anything_get_there(side, depot.at, need.at);
-                self.convoys.cut_off[unit] = is_cut_off;
-                self.is_cut_off_from_supply(unit, is_cut_off);
+                if way.is_none() {
+                    self.looks_whether_it_is_cut_off(unit, need.at);
+                } else {
+                    self.convoys.cut_off[unit] = None;
+                    self.is_cut_off_from_supply(unit, false);
+                }
             }
             let Some(way) = way else {
                 continue;
@@ -1604,8 +1769,9 @@ impl Sector {
             report.depots += depot.goods;
             report.men_waiting += depot.men;
         }
-        let cut_off = &self.convoys.cut_off;
-        report.cut_off = (0..cut_off.len()).filter(|unit| cut_off[*unit]).collect();
+        let cut_off = self.convoys.cut_off.iter().enumerate();
+        let cut_off = cut_off.filter_map(|(unit, it)| Some((unit, (*it)?.by.map(Place::from))));
+        report.cut_off = cut_off.collect();
         let held_up = self.convoys.held_up.iter_mut().map(std::mem::take);
         let full = held_up
             .enumerate()
@@ -1656,6 +1822,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::closed_ways::CLOSES_WITHIN;
     use crate::terrain::tests::{a_land_at, bears_them, on_the_water};
     use crate::trace::What;
     use crate::water::tests::ever_more_frozen;
@@ -2155,7 +2322,7 @@ mod tests {
             // Nobody looks any further once the only truck has left for someone else.
             let truck = &sector.convoys.trucks[0];
             prop_assume!(truck.doing == Doing::Waiting || truck.to == To::Unit(unit));
-            prop_assert_eq!(sector.convoys.cut_off[unit], is_cut_off);
+            prop_assert_eq!(sector.convoys.cut_off[unit].is_some(), is_cut_off);
         }
     }
 
@@ -2296,6 +2463,95 @@ mod tests {
         }
         assert!(sector.trucks().iter().all(|it| it.at.distance(at) >= 50.0));
         assert!(!sector.trucks().is_empty());
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(48))]
+
+        /// Whatever places the enemy takes, nobody is sent past one of them, and giving them back opens the same
+        /// ways again. Taking one more never opens a way. Whoever is cut off is so at once, and the general hears
+        /// by which place.
+        #[test]
+        fn nothing_gets_past_a_place_that_the_enemy_holds(
+            side in prop::sample::select(vec![Side::Finns, Side::Soviets]),
+            by in prop::sample::select(Transport::ALL.to_vec()),
+            places in prop::collection::vec(any::<prop::sample::Index>(), 1..4),
+            unit in 0..=RESERVE, which in any::<prop::sample::Index>(),
+        ) {
+            let mut sector = quiet(None);
+            sector.ways_are_closed();
+            let own = |sector: &Sector| sector.convoys.places_held_by(side, &sector.holders);
+            let from = *which.get(&own(&sector));
+            let to = sector.units[unit].command_post();
+            let way = |sector: &Sector| sector.way_for_a_truck((side, by), from, to);
+            let before = way(&sector);
+            let all: Vec<Point> = sector.holders.each().map(|(it, _)| it.place.into()).collect();
+            let mut is_open = before.is_some();
+            for place in places {
+                let at = *place.get(&all);
+                sector.holders.change(|who, there, _| who != side && there == at);
+                let now = way(&sector);
+                prop_assert!(is_open || now.is_none());
+                is_open = now.is_some();
+                let ends = |it: &&Point| {
+                    it.distance(from) > CLOSES_WITHIN && it.distance(to) > CLOSES_WITHIN
+                };
+                let closed = sector.closed_to(side);
+                for closed in closed.iter().filter(ends) {
+                    let passes = |it: &Point| it.distance(*closed) <= CLOSES_WITHIN - 1.0;
+                    // The way ends where they are, in the middle of no square.
+                    prop_assert!(now.iter().flatten().filter(|it| **it != to).all(|it| !passes(it)));
+                }
+                sector.ways_are_closed();
+                let depots = own(&sector);
+                let sleds = (Side::Finns, Transport::Sleds);
+                let is_cut_off = !depots.iter().any(|it| sector.is_there_a_way_for_a_truck(sleds, *it, to));
+                if side == Side::Finns {
+                    prop_assert_eq!(sector.convoys.cut_off[unit].is_some(), is_cut_off);
+                    let report = sector.supply_report();
+                    let told = report.and_then(|it| it.cut_off.iter().find(|it| it.0 == unit));
+                    prop_assert_eq!(told.is_some(), is_cut_off);
+                    let by = told.and_then(|it| it.1).map(Point::from);
+                    prop_assert!(by.is_none_or(|it| closed.contains(&it)));
+                }
+            }
+            let whole = Holders::at_first(sector.land);
+            sector.holders.are_known_from(|at| whole.holder_at(at));
+            prop_assert_eq!(way(&sector), before);
+            sector.ways_are_closed();
+            prop_assert!(side == Side::Soviets || sector.convoys.cut_off[unit].is_none());
+        }
+
+        /// Trucks on their way when a place falls don't go on past it, and nothing that they carry is lost in the
+        /// books.
+        #[test]
+        fn trucks_on_their_way_turn_back_when_a_place_falls(
+            place in any::<prop::sample::Index>(), minutes in 0..90_u64, later in 1..90_u64,
+        ) {
+            let mut sector = quiet(None);
+            for unit in 0..=RESERVE {
+                has_nothing(&mut sector, unit);
+            }
+            drive_on(&mut sector, minutes);
+            let all: Vec<Point> = sector.holders.each().map(|(it, _)| it.place.into()).collect();
+            let at = *place.get(&all);
+            sector.holders.change(|who, there, _| who == Side::Soviets && there == at);
+            let goods = |sector: &Sector| {
+                let books = sector.books(Side::Finns);
+                Good::ALL.map(|it| books.there[it] + books.used[it] + books.lost[it])
+            };
+            let before = goods(&sector);
+            sector.ways_are_closed();
+            for truck in sector.trucks().iter().filter(|it| it.side == Side::Finns) {
+                let Some(to) = truck.way.first() else { continue };
+                let is_closed = sector.is_closed_to(Side::Finns, (truck.at, *to));
+                prop_assert!(!truck.way.iter().any(|it| is_closed(*it)));
+            }
+            drive_on(&mut sector, later);
+            for (now, before) in goods(&sector).iter().zip(before) {
+                prop_assert!((now - before).abs() < 1.0);
+            }
+        }
     }
 
     #[test]
@@ -2500,14 +2756,14 @@ mod tests {
     fn the_report_names_companies_that_run_short_or_are_cut_off() {
         let mut sector = quiet(None);
         has_nothing(&mut sector, 4);
-        sector.convoys.cut_off[3] = true;
+        sector.convoys.cut_off[3] = Some(CutOff { by: None });
         sector.writes_a_supply_report();
         let report = sector.supply_report().unwrap();
         assert_eq!(
             report.short,
             [Good::Ammunition, Good::Food, Good::Winter].map(|good| (4, good))
         );
-        assert_eq!(report.cut_off, [3]);
+        assert_eq!(report.cut_off, [(3, None)]);
         assert_eq!(report.depots, in_the_depots(&sector, Side::Finns));
         assert_eq!(report.written_at, sector.steps());
     }

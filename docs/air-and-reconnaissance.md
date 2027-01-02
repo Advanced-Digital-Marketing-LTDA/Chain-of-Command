@@ -1,6 +1,6 @@
 # Kinds of Air Mission, and enemies on every map
 
-**The Air Missions are built** (COC-119), except for strategic bombing: [the air](air.md) has their rules and numbers. The maps (COC-120) are a task of their own. Andrew asked for both on 1 January 2027, for the next phase. They are part of [phase 3](command-levels.md#when-each-level-comes). Tasks: COC-119 for the Air Missions and COC-120 for the maps. Words in capitals are in the [glossary](../CONTEXT.md).
+Andrew asked for both on 1 January 2027, for the next phase. [Enemies on every map](#enemies-on-every-map) is built (COC-120), and so are the Air Missions (COC-119), except for strategic bombing: [the air](air.md) has their rules and numbers. They are part of [phase 3](command-levels.md#when-each-level-comes). Words in capitals are in the [glossary](../CONTEXT.md).
 
 ## Kinds of Air Mission
 
@@ -79,7 +79,7 @@ What reconnaissance finds comes on the map of whoever is told of it, at every le
 | Supreme Commander | Armies and corps |
 | Army General | Corps and divisions |
 | Corps General | Divisions, and their corps if it is known |
-| Division General | Regiments, battalions and companies |
+| Division General | Regiments, battalions, companies or platoons: the size that the general's own units are shown in |
 | Platoon Leader and Squad Leader | Platoons, squads, guns and tanks |
 
 **Rules**
@@ -102,13 +102,35 @@ Aircraft, Patrols, platoons in the line, and everything that comes later make th
 | A Patrol | When it is back. One that is caught tells nothing |
 | [Special missions](phase-5.md#special-missions) in phase 5, such as watching a road or taking a prisoner | By radio, or when the men are home |
 
+**How it is built**
+
+Each sign is a red box with its size above it, as on any military map, and a mouse over it tells everything that is known.
+
+| Sign | Shown from so many men | Seen within | Stays on the maps of the corps and above for |
+| --- | --- | --- | --- |
+| Platoon or fewer | Any | One Sighting | 1 hour |
+| Company | 97 | 400 m | 2 hours |
+| Battalion | 389 | 750 m | 4 hours |
+| Regiment | 1,167 | 2 km | 6 hours |
+| Division | 3,501 | 5 km | 12 hours |
+| Corps | Two of its divisions, by name | Any distance | As long as its divisions |
+| Army | Two of its corps, or two divisions straight under it, by name | Any distance | As long as its corps |
+
+- **That is half of a unit with full rolls,** because crews and companies never see everyone. A tank counts as 10 men.
+- **A body of men is never divided.** A battalion seen in one place is a battalion, also while the Division General looks at companies.
+- **On the map of the division,** everything stays for an hour, as before.
+- **The area** is the circle around the sign. Everyone who was seen is inside of it. Maps of the corps and above know places only to a kilometre.
+- **Names come from contact.** A company that fights, or a Patrol that raids, finds out which division is there. Its next Report tells it. Aircraft never learn a name.
+- **Up the chain.** Crews tell their corps at once. Everything else goes from the division to the corps, then to the army and the Supreme Commander. Each Staff takes a few minutes, loses one message in 20, and misreads some. Each general counts too many or too few if that is how they are, and one who fears the player can halve the number.
+- **The Supreme Commander** already gets these Reports. Their screen comes with [step 12 of phase 2](winter-war-plan.md#12-supreme-commander).
+
 ## Steps
 
-Each is a pull request of its own.
+Each is a pull request of its own, except that the first three were built together.
 
-1. Sightings from aircraft, Patrols and platoons all go through one list, with who saw it, when, and how sure they are.
-2. Sightings add up to signs of every size in the table, from battalions to armies.
-3. Every Post's map shows them, in the look of [the new screens](screens.md).
+1. Built: Sightings from aircraft, Patrols and platoons all go through one list, with who saw it, when, and how sure they are.
+2. Built: Sightings add up to signs of every size in the table, from companies to armies.
+3. Built: every Post's map shows them, in the look of [the new screens](screens.md).
 4. Close air support, interdiction, attacks on airfields, combat air patrol and interception can be chosen, by the player and the AI. **Built.**
 5. Missions are planned for a date and time, and can fly at night, with the penalties for darkness and poor visibility. They wait for good weather if they are told to. **Built.**
 6. The number of aircraft can be chosen, and the damage follows from it. **Built.**
@@ -124,7 +146,8 @@ Andrew hasn't confirmed these.
 - That "the next phase" is phase 3
 - Who sends which kind
 - Which sizes of enemy each map shows
-- When Sightings become a division, a corps or an army, and that its name has to be found out
+- When Sightings become a company, a division, a corps or an army, how long each stays, and that its name has to be found out in a fight or a raid
+- That a Staff loses one message in 20, and that corps and above know places to a kilometre
 - That poor visibility takes away up to half, that the penalties multiply, and that guns and fighters have them too
 - That storms and extreme cold still ground everyone
 - That bombs on ruins add nothing, that the size of the target counts, and that the number can be chosen for every kind of mission

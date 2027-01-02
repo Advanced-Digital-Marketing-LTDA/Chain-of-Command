@@ -15,12 +15,14 @@ func play() -> void:
 	_screen = game.get_node("ArmyScreen")
 	await _start()
 	_check_what_is_known()
+	_check_the_enemy()
 	await _check_an_order_to_hold()
 	await _check_an_attack()
 	await _check_a_division_that_goes()
 	await _check_the_main_effort()
 	await _check_a_removal()
 	await _check_the_night()
+	await _check_who_was_reported()
 	await _check_the_aircraft()
 	await _check_a_save()
 	await _check_other_posts()
@@ -149,6 +151,21 @@ func _check_the_night() -> void:
 	var day := war.unix_time() / 86400
 	await fast_forward_until(func() -> bool: return war.unix_time() / 86400 > day)
 	check(war.ending() == "" and not game.get_node("DayEnd").visible and war.is_army_general(), "nobody stops the war at midnight")
+
+
+func _check_the_enemy() -> void:
+	var war: WarSession = game.war
+	check(war.enemy_units().is_empty() and _screen._map._enemies.is_empty(), "nobody knows of any enemy before a Report")
+	check_enemy_signs(_screen._map, func(units: Array[Dictionary]) -> void: _screen._map.shows_the_enemy(units, war.unix_time()), _screen._map.place)
+
+
+## By now someone has told of the enemy. The map shows that and nothing else.
+func _check_who_was_reported() -> void:
+	var war: WarSession = game.war
+	await fast_forward_until(func() -> bool: return not war.enemy_units().is_empty())
+	war.set_paused(true)
+	await frames(2)
+	check(_screen._map._enemies == MapSigns.by_size(war.enemy_units()), "every enemy who was reported is on the map")
 
 
 func _check_a_save() -> void:

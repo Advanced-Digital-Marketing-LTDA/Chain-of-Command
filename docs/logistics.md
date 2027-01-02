@@ -91,6 +91,7 @@ The rules are the same for both sides. Andrew hasn't confirmed the numbers yet.
 **Danger**
 
 - Trucks keep 300 m away from enemies their Staff knows of. A company that can't be reached that way is cut off.
+- A strategic point that the enemy holds [closes the roads and railways past it](cut-off-supply.md#no-supply-past-enemy-lines), and the ground beside them.
 - Enemies within 250 m of a truck stop it with a chance of 10% each minute. Shells of the guns can destroy it too. Once a truck should have been back, the others keep 300 m away from where it was lost for a day.
 - The Staff gives a truck up only when it is overdue, so a loss is reported hours later.
 
@@ -135,7 +136,7 @@ This is how Supply and new men get to the divisions on the Isthmus. Both sides f
 
 | Cause | How | Repair |
 | --- | --- | --- |
-| Shells | The long Soviet guns reach 15 km behind the front, fire at a track about every 16 hours, and hit it half of the time. Every other fire mission that falls on a track can cut it too. | 3 hours |
+| Shells | The long Soviet guns reach [17.2 km from their positions](guns.md), fire at a track about every 16 hours, and hit it half of the time. Every other fire mission that falls on a track can cut it too. | 3 hours |
 | Bombs | Each bomb of either side that lands within 5 m of a track cuts it. Bombs around a depot destroy some of what lies there. | 3 hours |
 | Raiders | Men within 200 m of an enemy track blow it up with a chance of 10% each minute. Patrols and small groups of Soviets cut roads in the same way, and that stops the lorries that go by there. | 8 hours |
 | Whoever leaves a station | They blow up the tracks to it. | 24 hours |

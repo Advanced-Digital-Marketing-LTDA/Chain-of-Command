@@ -77,6 +77,7 @@ Those who come to the north are on [the page of the border](border.md#who-is-the
 | Kaarnajoki | Ladoga | [Four of 152 mm](https://www.tracesofwar.com/sights/24741/Coastal-Battery-Kaarnajoki.htm) | 20 km | 4,000 |
 
 - **Any Division General** whose front a fort reaches can ask it for fire. It fires one mission at a time, for whoever it can help first, and nobody brings it more shells.
+- **They reach no further than the table says,** also when observers move the shells onto the enemy. The map shows the circle while the player picks a place.
 - **They can't be moved.** A fort that the Soviets take is silent for good.
 
 ## On the general's map

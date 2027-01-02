@@ -288,10 +288,12 @@ impl General {
         for village in leaves {
             sector.command(SectorCommand::Burn(village));
         }
+        let cut_off_by = sector.places_that_cut_off();
         let lost_supplies: Vec<Place> = sector
             .known_holders()
             .filter(|(point, holder)| {
-                let is_ours = point.belongs_to == Side::Finns && land.supplies_come_through(point);
+                let is_ours = point.belongs_to == Side::Finns
+                    && (land.supplies_come_through(point) || cut_off_by.contains(&point.place));
                 let goes = self.tactics.guards_supplies;
                 goes && is_ours && *holder == Side::Soviets && !finns.posts.contains(&point.place)
             })
@@ -361,6 +363,11 @@ impl General {
                 sector.command(SectorCommand::RemoveCommander(unit));
             }
         }
+        for number in sector.superiors_in_disgrace() {
+            let why = sector.trace.why(Thing::Standing(Who::Superior(number)));
+            sector.trace.acts_on(why);
+            sector.command(SectorCommand::RemoveSuperior(number));
+        }
         sector.trace.acts_on(sector.trace.why(Thing::Day));
     }
 
@@ -426,7 +433,14 @@ impl General {
 
     fn strikes_back(&mut self, sector: &mut Sector) {
         let now = sector.steps();
+        // Whatever cuts its own men off comes first.
+        let mut places = sector.places_that_cut_off();
         for place in std::mem::take(&mut self.lost) {
+            if !places.contains(&place) {
+                places.push(place);
+            }
+        }
+        for place in places {
             let mut units = sector.units().iter();
             let is_there = |at| distance(at, place) <= AT_ITS_POST;
             if units.any(|unit| middle(&unit.believed_at(now)).is_some_and(is_there)) {
@@ -547,7 +561,9 @@ impl General {
                 sector.command(SectorCommand::AskAFort(seen.at));
                 return;
             }
-            sector.command(SectorCommand::Shell(seen.at));
+            if sector.guns_reach(seen.at) {
+                sector.command(SectorCommand::Shell(seen.at));
+            }
         }
     }
 
@@ -835,7 +851,7 @@ mod tests {
                 general.acts_on(&[Alert::Directed], sector);
                 let attacks = |unit: &&crate::Unit| {
                     let mut orders = unit.dispatches().orders().iter();
-                    orders.any(|order| order.task == Task::Attack(place))
+                    orders.any(|order| order.asked == Task::Attack(place))
                 };
                 sector.units().iter().filter(attacks).count()
             };
