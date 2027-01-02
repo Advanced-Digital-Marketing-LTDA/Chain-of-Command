@@ -3,7 +3,6 @@ extends Control
 ## A ring on top of a map, around the place that the player has just chosen in a list.
 
 const REACH := 22.0
-const COLOR := Color(0.96, 0.78, 0.3)
 
 ## The map, which can say where a `spot` is and has `brings_into_view`.
 var _map: Control
@@ -30,5 +29,5 @@ func mark(at: Vector2i) -> void:
 
 func _draw() -> void:
 	var at: Vector2 = _map.spot(_at)
-	draw_arc(at, REACH, 0.0, TAU, 40, MapSigns.PAPER, 7.0, true)
-	draw_arc(at, REACH, 0.0, TAU, 40, COLOR, 3.5, true)
+	draw_arc(at, REACH, 0.0, TAU, 40, MapSigns.INK, 7.0, true)
+	draw_arc(at, REACH, 0.0, TAU, 40, SituationMap.CHOSEN, 3.5, true)

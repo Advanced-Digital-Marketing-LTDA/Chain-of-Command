@@ -8,7 +8,7 @@ signal takes_corps(name: String)
 const MAP := 3
 ## What the strip above the map and the bar below it take, in pixels.
 const AROUND_THE_MAP := 130.0
-const RULES := "You know only what your Division Generals write, every six hours and when something goes wrong. They can miscount, exaggerate, or hide bad news if they fear you. They obey, put off or refuse your Orders, or say that they obey and don't. A general whom you remove is replaced at once, and the others fear you more. Every evening at 21:00 the General of the Army judges the corps by the last Order and writes the next one. Below 25 Standing you lose the corps. Time goes on at night. All aircraft of the corps are yours to send, now or at a day and time that you choose, and your divisions have to ask you for them, each once a day for every kind. More bombers destroy more, and darkness and bad weather each take up to half of the chance to hit. Without an answer within 15 minutes they get none. Bombs cut railways and destroy what lies in depots. The mouse wheel zooms the map, and dragging it moves it."
+const RULES := "You know only what your Division Generals write, every six hours and when something goes wrong. They can miscount, exaggerate, or hide bad news if they fear you. Red signs are enemies whom your aircraft, or the Patrols and companies of your divisions, have reported. They are somewhere in the circle around the sign, and smaller units add up to divisions. A question mark is one that nobody knows the name of. Your generals obey, put off or refuse your Orders, or say that they obey and don't. A general whom you remove is replaced at once, and the others fear you more. Every evening at 21:00 the General of the Army judges the corps by the last Order and writes the next one. Below 25 Standing you lose the corps. Time goes on at night. All aircraft of the corps are yours to send, now or at a day and time that you choose, and your divisions have to ask you for them, each once a day for every kind. More bombers destroy more, and darkness and bad weather each take up to half of the chance to hit. Without an answer within 15 minutes they get none. Bombs cut railways and destroy what lies in depots. The mouse wheel zooms the map, and dragging it moves it."
 ## What is picked next, with a number key for a line and on the map for anything else.
 const HOLD := "hold"
 const ATTACK := "attack"
@@ -31,6 +31,8 @@ var _desk: Desk
 var _strip: OrderStrip
 var _air: AirDesk
 var _flights: Flights
+## Where the fighters are in time, while the player chooses what they guard.
+var _cover: AirCover
 var _repairs := RepairList.new()
 ## Around what the player has chosen in the list of repairs.
 var _marker: MarkedPlace
@@ -79,6 +81,7 @@ func _ready() -> void:
 	_army.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	request.add_child(_army)
 	_air = AirDesk.new(air, _desk.bottom, pick_for)
+	_air.planned.connect(_show_the_cover)
 	_desk.bottom.add_child(request)
 
 
@@ -125,6 +128,7 @@ func begin(war: WarSession, walk: IsthmusWalk) -> void:
 	_map = CorpsMap.new(walk, MAP)
 	_map.can_be_moved = true
 	_map.picked.connect(pick)
+	_cover = AirCover.new(_map)
 	_flights = Flights.new(_map.spot, _map.key)
 	_map.add_child(_flights)
 	_marker = MarkedPlace.new(_map)
@@ -161,9 +165,11 @@ func _front_of(corps: Dictionary, number: int) -> String:
 func show_war() -> void:
 	var corps := _war.corps()
 	_map.shows_the_corps(corps, _chosen)
+	_map.shows_the_enemy(_war.enemy_units(), _war.unix_time())
 	_flights.show_flights(_war.flights_in_the_air())
 	_repairs.show_repairs(_war, corps.points)
 	_desk.count_the_arrivals(Desk.AIR, _air.show_war(corps))
+	_show_the_cover()
 	if corps == _shown:
 		return
 	_shown = corps
@@ -286,6 +292,16 @@ func choose(number: int) -> void:
 	pick_for("")
 
 
+func _show_the_cover() -> void:
+	if _cover == null:
+		return
+	var at: Variant = _air.guards()
+	if at != null or _picking == "interception":
+		_cover.show_covers(_war, at)
+	else:
+		_cover.hide()
+
+
 ## The next click on the map is for this, or for nothing but choosing a division.
 func pick_for(task: String) -> void:
 	_picking = "" if task == _picking else task
@@ -297,6 +313,7 @@ func pick_for(task: String) -> void:
 			_air.buttons[mission].set_pressed_no_signal(mission == _picking)
 		_offer_the_divisions(_shown)
 		_show_the_chosen()
+	_show_the_cover()
 	_ask_to_remove(false)
 
 

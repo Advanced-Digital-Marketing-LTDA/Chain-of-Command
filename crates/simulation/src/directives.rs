@@ -176,7 +176,7 @@ impl Sector {
                     let orders = unit.dispatches().orders().iter();
                     let mut since = orders.filter(|order| order.written_at >= it.arrives_at);
                     since.any(|order| {
-                        matches!(order.task, Task::Attack(to)
+                        matches!(order.asked, Task::Attack(to)
                             if Point::from(to).distance(place.into()) <= SENT_THERE)
                     })
                 };

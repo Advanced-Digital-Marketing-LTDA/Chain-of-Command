@@ -9,11 +9,12 @@ use std::sync::LazyLock;
 use serde::{Deserialize, Serialize};
 
 use crate::air::CUTS_WITHIN;
-use crate::closed_ways::{CLOSES_WITHIN, reaches};
+use crate::closed_ways::{self, CLOSES_WITHIN};
 use crate::convoys::weight;
 use crate::day::{DAY, HOUR};
 use crate::engineers::{Broken as WhatIsBroken, Progress, Repair, WaitsFor};
 use crate::gang::{Conditions, Gang};
+use crate::gun_positions::{LONG_GUNS_REACH, reaches};
 use crate::isthmus::Isthmus;
 use crate::points::Side;
 use crate::sector::{Mission, Sector};
@@ -87,9 +88,8 @@ const IS_BLOWN_UP: f32 = 0.1;
 const IS_SHELLED: f32 = 0.2;
 /// Those who go back blow up the track this far from the station that they leave.
 const BLOWN_UP_FROM: f32 = 600.0;
-/// The long Soviet guns reach this far behind the front, in metres. How often they fire at a railway there, how many
-/// shells they use, and how often that cuts it.
-const LONG_GUNS_REACH: f32 = 15_000.0;
+/// How often the long Soviet guns fire at a railway behind the front, how many shells they use, and how often that
+/// cuts it.
 const FIRE_AGAIN_AFTER: f32 = 16.0 * 60.0;
 const SHELLS_AT_A_TRACK: u64 = 100;
 const LONG_GUNS_HIT: f32 = 0.5;
@@ -498,10 +498,10 @@ struct Line {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Railways {
     random: SeededRandom,
-    /// Who holds each Strategic Point, for each division.
-    held: Vec<(Point, Side)>,
     /// The minute that it is.
     now: u64,
+    /// Who holds each Strategic Point, for each division.
+    held: Vec<(Point, Side)>,
     /// Who holds each stop.
     holders: Vec<Side>,
     /// For each side and each section, from where to where a place that the enemy holds closes it, in metres from
@@ -552,8 +552,8 @@ impl Railways {
         let network = Network::get();
         Self {
             random: SeededRandom::new(seed),
-            held: Vec::new(),
             now: 0,
+            held: Vec::new(),
             holders: Vec::new(),
             closed: Default::default(),
             broken: Vec::new(),
@@ -642,7 +642,7 @@ impl Railways {
             let ground = sector.land.setting().ground.extent();
             for side in SIDES {
                 let others = points.iter().filter(|(at, holder)| {
-                    *holder != side && !own.contains(at) && reaches(*at, ground)
+                    *holder != side && !own.contains(at) && closed_ways::reaches(*at, ground)
                 });
                 let elsewhere: Vec<Point> = others.map(|(at, _)| *at).collect();
                 sector.convoys.closed_elsewhere[side as usize] = elsewhere;
@@ -696,14 +696,20 @@ impl Railways {
 
     /// Crews fill up with new men who wait for their division.
     fn crews_get_men(&mut self, sectors: &mut [&mut Sector]) {
-        for crew in &mut self.crews {
-            let sector = &mut sectors[crew.division];
-            let waiting = match crew.side {
-                Side::Finns => &mut sector.replacements,
-                Side::Soviets => &mut sector.army.replacements,
-            };
-            let men = waiting.leave(crew.gang.lacks());
-            crew.gang.gets(men);
+        for (division, sector) in sectors.iter_mut().enumerate() {
+            for side in SIDES {
+                let its = |it: &&mut Crew| (it.side, it.division) == (side, division);
+                let crews: Vec<&mut Crew> = self.crews.iter_mut().filter(its).collect();
+                let replacements = match side {
+                    Side::Finns => &mut sector.replacements,
+                    Side::Soviets => &mut sector.army.replacements,
+                };
+                let mut men =
+                    replacements.go_to_crews(crews.iter().map(|it| it.gang.lacks()).sum());
+                for crew in crews {
+                    men -= crew.gang.gets(men);
+                }
+            }
         }
     }
 
@@ -792,9 +798,7 @@ impl Railways {
     /// The long guns of the Soviets fire at a track of the Finns that they reach, if they have the shells.
     fn long_guns_fire(&mut self, sector: &mut Sector) {
         const APART: f32 = 500.0;
-        let Some(from) = sector.army.middle() else {
-            return;
-        };
+        let guns = sector.soviet_gun_positions();
         let tracks = Network::get().sections.iter().enumerate();
         let tracks = tracks.filter(|(_, it)| !it.is_road);
         let all = tracks.flat_map(|(number, section)| {
@@ -803,7 +807,7 @@ impl Railways {
         });
         let is_near = |(section, metres): &(usize, f32)| {
             let at = point_on(&Network::get().sections[*section].way, *metres);
-            at.distance(from) <= LONG_GUNS_REACH && sector.land.is_behind_the_line(at)
+            reaches(&guns, LONG_GUNS_REACH, at) && sector.land.is_behind_the_line(at)
         };
         let targets: Vec<(usize, f32)> = all
             .filter(|on| self.holder_on(*on) == Side::Finns)
@@ -2297,6 +2301,18 @@ mod tests {
             let still: usize = rails.crews.iter().filter(|it| it.division == division).map(|it| it.gang.lacks()).sum();
             let came = lacks - still;
             prop_assert_eq!(came, lacks.min(waiting));
+            // Whoever is still missing is asked for, with everyone else whom the division lacks.
+            let of_all = |it: &Sector| match side {
+                Side::Finns => it.lacks(),
+                Side::Soviets => it.army.lacks(),
+            };
+            let asks = of_all(&sectors[division]);
+            let replacements = match side {
+                Side::Finns => &mut sectors[division].replacements,
+                Side::Soviets => &mut sectors[division].army.replacements,
+            };
+            prop_assert_eq!(replacements.go_to_crews(0), 0);
+            prop_assert_eq!(asks, if waiting > came { 0 } else { of_all(&sectors[division]) + still });
             prop_assert_eq!(of_both(&sectors), waiting - came);
         }
 

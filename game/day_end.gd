@@ -186,6 +186,7 @@ func _show_sector(war: WarSession) -> void:
 	if verdict.punishment:
 		_stack.add_child(Ui.label("You have been removed by %s. You carry on as your Replacement." % WarText.superior()))
 	_add_units(war)
+	_add_superiors(war)
 	var reports: Array[Dictionary] = []
 	for unit in war.units().size():
 		for report in war.unit_reports(unit):
@@ -193,7 +194,7 @@ func _show_sector(war: WarSession) -> void:
 			reports.append(report)
 	reports.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.written_at < b.written_at)
 	var sent := reports.size()
-	reports = reports.filter(func(report: Dictionary) -> bool: return report.is_lie or report.is_lost or report.mistake != "")
+	reports = reports.filter(func(report: Dictionary) -> bool: return report.is_lie or report.is_lost or report.mistake != "" or _is_changed(report))
 	_stack.add_child(Ui.label("Reports that were wrong or never came: %d of %d." % [reports.size(), sent]))
 	if reports:
 		_add_reports(reports)
@@ -223,18 +224,69 @@ func _add_units(war: WarSession) -> void:
 	for unit in truths.size():
 		var truth := truths[unit]
 		table.add_child(Ui.label(WarText.units[unit]))
-		table.add_child(Ui.label(war.unit_temperament(unit).capitalize()))
+		table.add_child(Ui.label("%s, %s" % [war.unit_commander(unit), war.unit_temperament(unit)]))
 		table.add_child(Ui.label("%d lost, %d left" % [truth.losses, truth.standing]))
 		table.add_child(Ui.label(_last_read(war.unit_reports(unit))))
 		table.add_child(Ui.label(_found(truth)))
-		if known[unit].awaits_a_replacement:
-			table.add_child(Ui.label("A new commander comes", &"QuietLabel"))
-			continue
-		var punish := HBoxContainer.new()
-		punish.add_child(Ui.button("Remove", _punish.bind(war, war.remove_commander.bind(unit)), &"DangerButton"))
-		punish.add_child(Ui.button("Execute", _punish.bind(war, war.execute_commander.bind(unit)), &"DangerButton"))
-		table.add_child(punish)
+		_offer_to_punish(table, war, known[unit], war.remove_commander.bind(unit), war.execute_commander.bind(unit))
 	_stack.add_child(table)
+
+
+## Those who pass on every Order and Report between the general and the companies, and what they did to them.
+func _add_superiors(war: WarSession) -> void:
+	var superiors := war.superiors()
+	var changed: Array[Dictionary] = []
+	for superior in superiors:
+		changed.append({})
+	for unit in war.units().size():
+		for order in war.unit_orders(unit):
+			_note_changes(changed, order, "Order to the %s" % WarText.units[unit])
+		for report in war.unit_reports(unit):
+			_note_changes(changed, report, "Report from the %s" % WarText.units[unit])
+	var table := _table(["Regiments and battalions", "Its commander", "What they changed", "Kept quiet", ""])
+	for number in superiors.size():
+		var superior := superiors[number]
+		table.add_child(Ui.label(WarText.led_by(superior)))
+		table.add_child(Ui.label("%s, %s" % [superior.name, superior.temperament]))
+		table.add_child(Ui.paragraph(_what_changed(changed[number]), WIDEST_WORDS))
+		table.add_child(Ui.label(str(superior.lies)))
+		_offer_to_punish(table, war, superior, war.remove_superior.bind(number), war.execute_superior.bind(number))
+	for cell: Control in table.get_children():
+		cell.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_stack.add_child(table)
+
+
+## Keeps when an officer made each change, under what they changed and how.
+func _note_changes(changed: Array[Dictionary], message: Dictionary, what: String) -> void:
+	for officer in message.passed_on:
+		if officer.change:
+			changed[officer.by].get_or_add("%s: %s" % [what, WarText.CHANGES[officer.change]], []).append(officer.at)
+
+
+## The same change to the same unit takes one line, however often it was made.
+func _what_changed(changes: Dictionary) -> String:
+	if changes.is_empty():
+		return "Nothing"
+	var lines: PackedStringArray = []
+	for change: String in changes:
+		var times: Array = changes[change]
+		var often := ", %d times" % times.size() if times.size() > 1 else ""
+		lines.append("%s %s%s." % [WarText.clock(times.min()), change, often])
+	return "\n".join(lines)
+
+
+func _offer_to_punish(table: GridContainer, war: WarSession, officer: Dictionary, remove: Callable, execute: Callable) -> void:
+	if officer.awaits_a_replacement:
+		table.add_child(Ui.label("A new commander comes", &"QuietLabel"))
+		return
+	var punish := HBoxContainer.new()
+	punish.add_child(Ui.button("Remove", _punish.bind(war, remove), &"DangerButton"))
+	punish.add_child(Ui.button("Execute", _punish.bind(war, execute), &"DangerButton"))
+	table.add_child(punish)
+
+
+func _is_changed(report: Dictionary) -> bool:
+	return report.passed_on.any(func(officer: Dictionary) -> bool: return officer.change != "")
 
 
 func _last_read(reports: Array[Dictionary]) -> String:
@@ -343,6 +395,9 @@ func _trouble(report: Dictionary) -> String:
 		troubles.append("The Runner was killed")
 	elif report.mistake:
 		troubles.append(WarText.MISTAKES[report.mistake])
+	for officer in report.passed_on:
+		if officer.change:
+			troubles.append("%s %s" % [officer.name, WarText.CHANGES[officer.change]])
 	return ". ".join(troubles)
 
 

@@ -18,6 +18,7 @@ use crate::engineers::ArmyEngineers;
 use crate::forts::forts_are_shared;
 use crate::front::ENOUGH_TO_LEAD;
 use crate::high_command::HighCommand;
+use crate::intelligence::Intelligence;
 use crate::long_war::{stations_are_watched, who_arrives, works_are_shared};
 use crate::outcome::Outcome;
 use crate::points::Holders;
@@ -25,9 +26,9 @@ use crate::railways::Railways;
 use crate::supply::Books;
 use crate::war::steps_in;
 use crate::{
-    AirOrder, AirOutlook, AirPlan, AirReport, AirRequest, Aircraft, Airfield, ArmyCommand,
-    Automation, Fleet, General, Land, Place, PlannedMission, Repair, Roll, Sector, SeededRandom,
-    Side, StrategicPoint, Victory,
+    AirCover, AirOrder, AirOutlook, AirPlan, AirReport, AirRequest, Aircraft, Airfield,
+    ArmyCommand, Automation, EnemyUnit, Fleet, General, Land, Place, PlannedMission, Repair, Roll,
+    Sector, SeededRandom, Side, Station, StrategicPoint, Victory,
 };
 
 /// How often neighbours learn where the others are, and Soviets can go over from one to the other.
@@ -67,6 +68,7 @@ pub struct WholeFront {
     railways: Railways,
     engineers: ArmyEngineers,
     air_force: AirForce,
+    intelligence: Intelligence,
     /// Of the player, while they are a Corps General.
     pub(crate) desk: Desk,
     /// Of the player, while they are the General of the Army.
@@ -86,6 +88,7 @@ struct Saved {
     railways: Railways,
     engineers: ArmyEngineers,
     air_force: AirForce,
+    intelligence: Intelligence,
     desk: Desk,
     army_desk: ArmyDesk,
     quarters: Vec<Option<Quarter>>,
@@ -182,7 +185,11 @@ impl WholeFront {
         let quarters = lands.iter().enumerate().map(|(number, land)| {
             let seed = random.next_u64();
             let is_there = Some(number) != own;
-            is_there.then(|| Quarter::new(*land, seed))
+            is_there.then(|| {
+                let mut quarter = Quarter::new(*land, seed);
+                quarter.is_automated_as(&Automation::default(), number);
+                quarter
+            })
         });
         let quarters = quarters.collect();
         let holders = lands.iter().map(|land| Holders::at_first(*land));
@@ -197,6 +204,7 @@ impl WholeFront {
             air_force: AirForce::new(random.next_u64()),
             desk: Desk::new(random.next_u64()),
             army_desk: ArmyDesk::new(random.next_u64()),
+            intelligence: Intelligence::new(random.next_u64()),
             quarters,
             lands,
         };
@@ -224,6 +232,7 @@ impl WholeFront {
             railways: saved.railways,
             engineers: saved.engineers,
             air_force: saved.air_force,
+            intelligence: saved.intelligence,
             desk: saved.desk,
             army_desk: saved.army_desk,
             quarters: saved.quarters.into_iter().map(shared).collect(),
@@ -486,6 +495,12 @@ impl WholeFront {
                 .bombs_cut(self.next_meeting, &mut self.railways);
             self.air_force
                 .goes_on(self.next_meeting, &mut sectors, &mut self.desk);
+            self.intelligence.goes_on(
+                self.next_meeting,
+                &sectors,
+                &mut self.desk,
+                &mut self.army_desk,
+            );
             self.outcome.is_judged(self.next_meeting, &mut sectors);
         }
         let areas: Vec<Option<Area>> = sectors.iter().map(|sector| sector.area()).collect();
@@ -545,6 +560,23 @@ impl WholeFront {
         Some(self.air_force.outlook(corps, plan, land, self.next_meeting))
     }
 
+    /// Where the aircraft of the player's corps stand.
+    pub fn air_stations(&self) -> Vec<Station> {
+        let corps = self.desk.corps();
+        corps.map_or_else(Vec::new, |it| self.air_force.stations(it))
+    }
+
+    /// The airfields that aircraft can move to from this one, and how long that takes.
+    pub fn air_moves_from(&self, airfield: usize) -> impl Iterator<Item = (usize, u64)> {
+        self.air_force.moves_from(airfield)
+    }
+
+    /// The ground that the fighters of the player's corps cover from each airfield of theirs.
+    pub fn air_covers(&self) -> Vec<AirCover> {
+        let corps = self.desk.corps();
+        corps.map_or_else(Vec::new, |it| self.air_force.covers(it, self.next_meeting))
+    }
+
     /// What came of the Finnish Air Missions that ended in the last day, the last one at the end.
     pub fn air_reports(&self) -> &[AirReport] {
         self.air_force.reports()
@@ -553,6 +585,11 @@ impl WholeFront {
     /// Who held each Strategic Point of this Sector when they last met.
     pub fn holders(&self, number: usize) -> impl Iterator<Item = (&'static StrategicPoint, Side)> {
         self.holders[number].each()
+    }
+
+    /// What whoever leads this corps or army has been told of the enemy.
+    pub fn enemies_known_to(&self, leads: &str) -> Vec<EnemyUnit> {
+        self.intelligence.known_to(leads, self.next_meeting)
     }
 
     pub fn railways(&self) -> &Railways {
@@ -631,6 +668,7 @@ impl Clone for WholeFront {
             railways: self.railways.clone(),
             engineers: self.engineers.clone(),
             air_force: self.air_force.clone(),
+            intelligence: self.intelligence.clone(),
             desk: self.desk.clone(),
             army_desk: self.army_desk.clone(),
             quarters: quarters.collect(),
@@ -657,6 +695,7 @@ impl PartialEq for WholeFront {
             && self.railways == other.railways
             && self.engineers == other.engineers
             && self.air_force == other.air_force
+            && self.intelligence == other.intelligence
             && self.desk == other.desk
             && self.army_desk == other.army_desk
             && both
@@ -685,6 +724,7 @@ impl Serialize for WholeFront {
         save.serialize_field("railways", &self.railways)?;
         save.serialize_field("engineers", &self.engineers)?;
         save.serialize_field("air_force", &self.air_force)?;
+        save.serialize_field("intelligence", &self.intelligence)?;
         save.serialize_field("desk", &self.desk)?;
         save.serialize_field("army_desk", &self.army_desk)?;
         save.serialize_field("next_meeting", &self.next_meeting)?;

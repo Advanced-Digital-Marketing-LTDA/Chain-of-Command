@@ -3,6 +3,9 @@ extends RefCounted
 ## What a Corps General knows and decides about aircraft. The tab shows how many are left, which divisions ask
 ## for some and where all of them are. The bar below the map sends them.
 
+## The player has planned an Air Mission, or has thought better of it.
+signal planned
+
 ## The buttons of each Air Mission, by their key.
 const KEYS: Dictionary[String, String] = {"interdiction": "T", "airfield_attack": "F", "close_support": "G", "air_patrol": "V", "interception": "I", "reconnaissance": "L", "supply_drop": "S"}
 const PROMPTS: Dictionary[String, String] = {
@@ -10,7 +13,7 @@ const PROMPTS: Dictionary[String, String] = {
 	"airfield_attack": "Click the Soviet airfield that the bombers should attack. Esc cancels.",
 	"close_support": "Click the troops that the bombers should hit. Esc cancels.",
 	"air_patrol": "Click where the fighters should wait in the air for Soviet aircraft. Esc cancels.",
-	"interception": "Click what the fighters should guard. They wait on the ground until Soviet bombers come. Esc cancels.",
+	"interception": "Click what the fighters should guard. They take off for every bomb target in the ring, and are there before the bombers inside the blue line. Esc cancels.",
 	"reconnaissance": "Click where an aircraft should look for the enemy. Esc cancels.",
 	"supply_drop": "Click the men who are cut off and need supplies. Esc cancels.",
 }
@@ -34,6 +37,7 @@ var _requests: VBoxContainer
 var _flights: VBoxContainer
 var _reports := AirReports.new()
 var _airfields := AirfieldList.new(true)
+var _stations := AirStations.new()
 var _orders: VBoxContainer
 ## The last decision, where the player has just pressed a button.
 var _last := Ui.paragraph("", 0.0, &"SmallLabel")
@@ -49,12 +53,14 @@ func _init(tab: VBoxContainer, bottom: VBoxContainer, pick_for: Callable) -> voi
 	_tells.toggled.connect(func(wants: bool) -> void: _war.hear_of_flying_weather(wants))
 	tab.add_child(_tells)
 	_planner.decided.connect(_send)
+	_planner.closed.connect(planned.emit)
 	tab.add_child(_planner)
 	_requests = Ui.section(tab, "Divisions ask for")
 	_planned = Ui.section(tab, "Planned")
 	_flights = Ui.section(tab, "Air Missions now")
 	Ui.section(tab, "Back from Air Missions").add_child(_reports)
 	_fleets = Ui.section(tab, "Aircraft of the corps")
+	Ui.section(tab, "Where they stand").add_child(_stations)
 	Ui.section(tab, "Airfields").add_child(_airfields)
 	_orders = Ui.section(tab, "Decided today")
 	bottom.add_child(_last)
@@ -94,6 +100,11 @@ func plan_for(mission: String, at: Vector2i) -> void:
 	_planner.open(_war, _war.usual_air_plan(mission, at), _points)
 
 
+## What fighters that wait on the ground should guard, while the player plans it, or else nothing.
+func guards() -> Variant:
+	return _planner.plan.at if _planner.visible and _planner.plan.mission == "interception" else null
+
+
 func _send(plan: Dictionary) -> void:
 	if _answers:
 		_war.corps_answers_for_aircraft(_answers.division, _answers.mission, plan)
@@ -112,6 +123,7 @@ func show_war(corps: Dictionary) -> Array:
 	_planner.show_war()
 	_automate.set_pressed_no_signal(_war.is_air_automatic())
 	_airfields.show_airfields(_war)
+	_stations.show_stations(_war)
 	if air != _shown:
 		_shown = air
 		_show_the_requests(air.requests, corps.points)

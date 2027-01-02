@@ -40,6 +40,7 @@ func _draw() -> void:
 	_picture.draw_landmarks_on(self, spot, metres, points)
 	_picture.draw_names_on(self, spot, metres)
 	_draw_points(_army.points)
+	_draw_the_enemy()
 	var signs: Array[Rect2] = []
 	for division: Dictionary in reserve:
 		if division.course.size() > 0:
@@ -82,6 +83,10 @@ func is_finnish(point: Dictionary) -> bool:
 			if point.at in last.lost or point.at in last.taken:
 				return not point.is_finnish
 	return point.is_finnish
+
+
+func _enemy_sizes() -> Array[String]:
+	return ["platoon", "company", "battalion", "regiment", "division", "corps"]
 
 
 func _every_point() -> Array:

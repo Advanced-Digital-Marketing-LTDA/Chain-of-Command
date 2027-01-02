@@ -17,15 +17,18 @@ func play() -> void:
 	await _check_the_tabs()
 	_check_the_news()
 	_check_what_is_known()
+	_check_the_enemy()
 	_check_where_names_go()
 	await _check_an_order_to_hold()
 	await _check_orders_on_the_map()
 	await _check_the_aircraft()
 	await _check_the_airfields()
+	await _check_a_move()
 	await _check_the_repairs()
 	await _check_a_request()
 	await _check_a_removal()
 	await _check_the_night()
+	await _check_who_was_reported()
 	await _check_a_save()
 	await _check_other_posts()
 	_check_the_words()
@@ -259,8 +262,12 @@ func _check_a_plan(mission: String) -> void:
 	await press_key(key)
 	await release_key(key)
 	check(reads(AirDesk.PROMPTS[mission]), "the player is asked where")
+	check(_screen._cover.visible == (mission == "interception"), "the map shows where fighters are in time while the player picks a place for them")
 	_screen.pick(Vector2(point.at))
 	await frames(2)
+	check(_screen._cover.visible == (mission == "interception"), "and as long as they are planned")
+	if mission == "interception":
+		_check_the_cover()
 	check(planner.is_visible_in_tree() and planner.plan.mission == mission and planner.plan.at == point.at, "the plan is about the place that was picked")
 	var choice: String = WarText.IN_BAD_WEATHER.keys().pick_random()
 	if mission != "interception":
@@ -285,6 +292,7 @@ func _check_a_plan(mission: String) -> void:
 		await press_button("Cancel")
 		return
 	await press_button("Plan it" if is_later else "Send them")
+	check(not _screen._cover.visible, "the map is clear again")
 	check(war.corps_air().sent.has(plan), "what was planned is what is sent")
 	await fast_forward_until(func() -> bool: return war.corps_air().sent.is_empty(), 60)
 	war.set_paused(true)
@@ -303,6 +311,43 @@ func _check_a_plan(mission: String) -> void:
 		war.corps_calls_off_aircraft(one.id)
 		await frames(2)
 		check(not war.corps_air().planned.any(is_it), "and can call it off")
+
+
+## What the planner says fits what the map shows: inside the line, and only there, the fighters are in time.
+func _check_the_cover() -> void:
+	var war: WarSession = game.war
+	for cover in war.air_covers():
+		check(WarText.cover(cover).contains(cover.name), "the map names %s" % cover.name)
+	for station in war.air_stations().filter(func(one: Dictionary) -> bool: return one.aircraft == "fighters" and not one.has("to")):
+		check(war.air_covers().any(func(cover: Dictionary) -> bool: return cover.name == station.at), "every airfield with fighters has its line")
+
+
+## Aircraft that are sent to another airfield are on their way there for the time that the choice has named.
+func _check_a_move() -> void:
+	var war: WarSession = game.war
+	war.set_paused(true)
+	_screen._desk.show_tab(Desk.AIR)
+	await frames(2)
+	for station in war.air_stations():
+		check(reads(WarText.air_station(station)), "the player reads where the %s are" % station.aircraft)
+	var all := war.air_stations().filter(func(one: Dictionary) -> bool: return not one.can_go_to.is_empty())
+	if all.is_empty():
+		return
+	var moved: Dictionary = all.pick_random()
+	var number := randi_range(1, moved.can_go_to.size())
+	var to: Dictionary = moved.can_go_to[number - 1]
+	var choice: OptionButton = _screen._air._stations.find_children("*", "OptionButton", true, false)[all.find(moved)]
+	check(to.name in choice.get_item_text(number) and WarText.how_long(to.takes) in choice.get_item_text(number), "the choice says where they go and how long that takes")
+	var asked_at := war.unix_time()
+	choice.item_selected.emit(number)
+	var find := func() -> Dictionary:
+		return war.air_stations().filter(func(one: Dictionary) -> bool: return one.division == moved.division and one.aircraft == moved.aircraft)[0]
+	await fast_forward_until(func() -> bool: return find.call().has("to"), 60)
+	war.set_paused(true)
+	await frames(2)
+	var now: Dictionary = find.call()
+	check(now.to == to.name and now.ready_at >= asked_at + to.takes, "they move there, and it takes its time")
+	check(reads(WarText.air_station(now)) and now.can_go_to.is_empty(), "and the player reads when they are ready")
 
 
 ## The player reads how each airfield is, and guns that are sent from one place are missing there. Early in the
@@ -438,6 +483,21 @@ func _check_the_night() -> void:
 	var day := war.unix_time() / 86400
 	await fast_forward_until(func() -> bool: return war.unix_time() / 86400 > day)
 	check(war.ending() == "" and not game.get_node("DayEnd").visible and war.is_corps_general(), "nobody stops the war at midnight")
+
+
+func _check_the_enemy() -> void:
+	var war: WarSession = game.war
+	check(war.enemy_units().is_empty() and _screen._map._enemies.is_empty(), "nobody knows of any enemy before a Report")
+	check_enemy_signs(_screen._map, func(units: Array[Dictionary]) -> void: _screen._map.shows_the_enemy(units, war.unix_time()), _screen._map.place)
+
+
+## By now someone has told of the enemy. The map shows that and nothing else.
+func _check_who_was_reported() -> void:
+	var war: WarSession = game.war
+	await fast_forward_until(func() -> bool: return not war.enemy_units().is_empty())
+	war.set_paused(true)
+	await frames(2)
+	check(_screen._map._enemies == MapSigns.by_size(war.enemy_units()), "every enemy who was reported is on the map")
 
 
 func _check_a_save() -> void:

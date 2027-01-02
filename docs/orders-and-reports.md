@@ -21,7 +21,7 @@ Every location has its own wires and its own distance to Headquarters.
 | | Time |
 |---|---|
 | Telephone or radio to Headquarters | At once |
-| The Staff passes a message on | 5-15 minutes. Orders to companies go faster under a skilled Division General: 4-12 minutes at 70% |
+| The Staff passes a message on | 5-15 minutes. Orders to companies go faster under a skilled Division General, 4-12 minutes at 70%, and under regiment and battalion commanders who lead well |
 | Runner | Depends on the distance, 30 minutes at Summa |
 
 A Runner can be killed, and then the message is lost. The sender isn't told, but presumes him dead after twice the normal trip, which is an hour at Summa.
@@ -136,3 +136,18 @@ The rules above hold for the nine companies of a Sector too, with a few differen
 - **Sightings** can be wrong by accident or on purpose. A frightened commander may report too many enemies to get help, or hide that enemies got through.
 - **Skill and experience** reduce the errors in a commander's Reports.
 - **Trouble slows time:** a company that needs help, was broken through, pulls back, has men who ran or surrendered, failed in an attack, or refuses an Order. The same company does so once an hour at most. All other Reports arrive quietly, in the list and on the map.
+
+## Regiment and battalion commanders
+
+An Order to a company goes through the commander of its regiment, then the one of its battalion. A company of the group that covers the main line only has the commander of that group. Reports go up the same way, the lowest officer first.
+
+- **Time:** they share the time that the Staff takes. Whoever leads better needs less of it.
+- **Cautious:** lets an attack end 400 meters before the place, and writes of more losses.
+- **Stubborn:** holds an Order to withdraw back for 40 minutes, and writes of fewer losses.
+- **Steady:** passes everything on as it is.
+- **How often:** at no Trust, half of all Orders and Reports that their Temperament would change. At the 50 that everyone starts with, a quarter. At 100, none. Good Judgement brings it down as well.
+- **Out of Fear,** any of them leaves trouble out of a Report, writes of a third of the new losses and sees three times as many enemies. Whoever is afraid that day also keeps quiet about the Orders they change.
+- **Companies that the player leads by hand** ([manual](command-levels.md#automation)) get their Orders as the player gave them.
+- **What the player sees:** each Order on the Division General's screen lists who has passed it on, when, and what they changed. What they kept quiet about, and what they did to Reports, comes out in the table at the end of the day.
+- **Standing:** it falls for what they did out of Fear, like that of a company commander who lies. What their Temperament does costs nothing. An AI general removes whoever falls below 25.
+- **Removing or executing one** spreads Fear among all other commanders, as with a company's. Until the Replacement arrives, 20 to 35 minutes later, everything goes through unchanged.

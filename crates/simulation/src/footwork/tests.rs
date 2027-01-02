@@ -415,6 +415,8 @@ proptest! {
             prop_assert_eq!(goes, to);
             return Ok(());
         }
+        // As the places themselves are rounded, the bearing between them is not exactly the same.
+        let bearing = crate::Site::bearing(from, to);
         let (on, aside) = seen_along(bearing, to, goes);
         prop_assert!(on.abs() < 0.01 && aside.abs() <= metres + 0.01);
         prop_assert!(goes == to || is_clear(ground(), from, goes));

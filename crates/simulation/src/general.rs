@@ -363,6 +363,11 @@ impl General {
                 sector.command(SectorCommand::RemoveCommander(unit));
             }
         }
+        for number in sector.superiors_in_disgrace() {
+            let why = sector.trace.why(Thing::Standing(Who::Superior(number)));
+            sector.trace.acts_on(why);
+            sector.command(SectorCommand::RemoveSuperior(number));
+        }
         sector.trace.acts_on(sector.trace.why(Thing::Day));
     }
 
@@ -556,7 +561,9 @@ impl General {
                 sector.command(SectorCommand::AskAFort(seen.at));
                 return;
             }
-            sector.command(SectorCommand::Shell(seen.at));
+            if sector.guns_reach(seen.at) {
+                sector.command(SectorCommand::Shell(seen.at));
+            }
         }
     }
 
@@ -851,7 +858,7 @@ mod tests {
                 general.acts_on(&[Alert::Directed], sector);
                 let attacks = |unit: &&crate::Unit| {
                     let mut orders = unit.dispatches().orders().iter();
-                    orders.any(|order| order.task == Task::Attack(place))
+                    orders.any(|order| order.asked == Task::Attack(place))
                 };
                 sector.units().iter().filter(attacks).count()
             };

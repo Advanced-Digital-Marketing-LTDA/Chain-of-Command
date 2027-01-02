@@ -180,9 +180,9 @@ impl Sector {
         lacks.sum()
     }
 
-    /// How many new men it can still use for its companies and its engineers.
-    fn lacks(&self) -> usize {
-        let lacks = self.companies_lack() + self.engineers.lack();
+    /// How many new men it can still use for its companies, its engineers and its railway crews.
+    pub(crate) fn lacks(&self) -> usize {
+        let lacks = self.companies_lack() + self.engineers.lack() + self.replacements.crews_lack();
         let on_the_way = self.convoys.new_men() + self.convoys.rail.men_on_the_way;
         lacks.saturating_sub(self.replacements.waiting() + on_the_way)
     }

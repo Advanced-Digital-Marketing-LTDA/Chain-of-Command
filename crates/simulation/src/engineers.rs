@@ -34,18 +34,25 @@ const ATTACKED_WITHIN: f32 = 2_000.0;
 const SHELLS_BREAK_LOGS: f32 = 0.1;
 
 /// A telephone wire that is cut.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct CutWire {
     pub since: u64,
-    /// How long engineers have worked on it.
-    pub worked: u64,
+    /// How many steps of work are left for a full and rested platoon.
+    pub left: f32,
 }
 
-#[cfg(test)]
 impl CutWire {
+    pub fn at(now: u64) -> Self {
+        Self {
+            since: now,
+            left: REPAIR_TAKES as f32,
+        }
+    }
+
+    #[cfg(test)]
     pub const NEW: Self = Self {
         since: 0,
-        worked: 0,
+        left: REPAIR_TAKES as f32,
     };
 }
 
@@ -307,6 +314,19 @@ impl Sector {
         }
     }
 
+    /// The engineers who are with this company work on its wire for so many steps. Returns whether it is mended.
+    pub(crate) fn work_on_the_wire(&mut self, unit: usize, telephone: usize, steps: u64) -> bool {
+        let here = at_a_wire(self.land, self.units[unit].command_post(), self.steps);
+        let platoon = self.engineers.with_company(unit);
+        let platoon = platoon.expect("only a platoon that has the job comes to a company");
+        let Some(cut) = &mut self.cut_wires[telephone] else {
+            return false;
+        };
+        platoon.gang.craft = self.units[unit].engineers;
+        cut.left -= platoon.gang.works(steps, here);
+        cut.left <= 0.0
+    }
+
     /// Those who were with this company are free again, where it is now, and as good as they have become.
     pub(crate) fn engineers_come_back(&mut self, unit: usize) {
         let (at, craft) = (self.units[unit].command_post(), self.units[unit].engineers);
@@ -545,9 +565,10 @@ impl Sector {
                 since: cut.since,
                 progress,
                 men: platoon.map_or(0, |it| it.gang.men()),
-                done_at: sent.map(|sent| {
-                    let left = unit.engineers.takes(REPAIR_TAKES);
-                    now.max(sent.arrives_at) + left.saturating_sub(cut.worked)
+                done_at: sent.zip(platoon).and_then(|(sent, platoon)| {
+                    let begins = now.max(sent.arrives_at);
+                    let here = at_a_wire(self.land, unit.command_post(), begins);
+                    Some(begins + platoon.gang.needs(cut.left, here)?)
                 }),
             })
         });
@@ -560,6 +581,14 @@ fn at_a_bunker(land: crate::Land, at: Point, now: u64) -> Conditions {
     Conditions {
         weather: land.weather(at, now),
         dark: false,
+    }
+}
+
+/// The dark holds up whoever looks for the ends of a wire.
+fn at_a_wire(land: crate::Land, at: Point, now: u64) -> Conditions {
+    Conditions {
+        weather: land.weather(at, now),
+        dark: land.is_dark(now),
     }
 }
 
@@ -725,6 +754,29 @@ mod tests {
                 platoon.gang.is_hit(part, &mut random);
             }
             prop_assert!(takes(weak) > usual);
+        }
+
+        /// A wire takes those who have lost men or are worn out longer, and a full platoon about as long as it should.
+        #[test]
+        fn fewer_or_tired_men_mend_a_wire_later(
+            part in 0.3..0.8_f32, worked in 1..30_u64, unit: prop::sample::Index,
+        ) {
+            let takes = |part: f32, worked: u64| {
+                let mut sector = sector(&[]);
+                let with_one = (0..sector.units.len()).filter(|it| sector.units[*it].telephone().is_some());
+                let unit = *unit.get(&with_one.collect::<Vec<_>>());
+                let telephone = sector.units[unit].telephone().unwrap();
+                sector.cut_wires[telephone] = Some(CutWire::NEW);
+                sector.engineers_set_out(unit);
+                let gang = &mut sector.engineers.with_company(unit).unwrap().gang;
+                gang.is_hit(part, &mut crate::SeededRandom::new(7));
+                gang.works(worked * HOUR, Conditions { weather: sector.land.weather_here(0), dark: false });
+                (1..).find(|_| sector.work_on_the_wire(unit, telephone, 1)).unwrap()
+            };
+            let usual: u64 = takes(0.0, 0);
+            prop_assert!((REPAIR_TAKES / 2..=4 * REPAIR_TAKES).contains(&usual), "{usual}");
+            prop_assert!(takes(part, 0) > usual);
+            prop_assert!(takes(0.0, worked) > usual);
         }
 
         /// With repairs by hand, they only go where the player has sent them or to what the player has named.

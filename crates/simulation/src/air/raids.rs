@@ -69,6 +69,11 @@ pub struct AirOutlook {
     /// How many aircraft could go then, and how many fighters along with them.
     pub free: usize,
     pub free_escort: usize,
+    /// The number of the airfield that they would start from.
+    pub base: usize,
+    /// For fighters that wait on the ground: how long they need to be at the place they guard ahead of bombers, from
+    /// when those set out, and how long the bombers need from their closest airfield.
+    pub race: Option<(u64, Option<u64>)>,
 }
 
 /// When it is good to fly.

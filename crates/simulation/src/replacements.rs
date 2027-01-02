@@ -10,6 +10,8 @@ pub(crate) struct Replacements {
     lost: [usize; NIGHTS],
     /// Those who came for nobody yet, because everyone who needed them was fighting.
     waiting: usize,
+    /// How many men the railway crews of the division still lack, as of this hour.
+    crews_lack: usize,
 }
 
 impl Replacements {
@@ -41,6 +43,17 @@ impl Replacements {
 
     pub fn wait(&mut self, men: usize) {
         self.waiting += men;
+    }
+
+    /// The railway crews take theirs of those who wait, and the division asks for the rest of them.
+    pub fn go_to_crews(&mut self, lack: usize) -> usize {
+        let men = self.leave(lack);
+        self.crews_lack = lack - men;
+        men
+    }
+
+    pub fn crews_lack(&self) -> usize {
+        self.crews_lack
     }
 }
 

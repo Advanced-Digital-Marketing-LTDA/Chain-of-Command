@@ -3,10 +3,10 @@
 
 use godot::prelude::*;
 use simulation::{
-    AirMission, Answer, Claim, Command, Cut, Effort, Ending, EventId, FightResult, Goal, Happening,
-    Harm, Ice, JobKind, Judgement, Land, Move, Place, Priority, Punishment, RadioHelp, Reason,
-    Refusal, Response, Roll, Sector, Side, SquadTask, Task, Transport, Victory, Water, What, Who,
-    Word,
+    AirMission, Answer, Change, Claim, Command, Cut, Effort, Ending, EventId, FightResult, Goal,
+    Happening, Harm, Ice, JobKind, Judgement, Land, Leads, Move, Place, Priority, Punishment,
+    REGIMENT, RadioHelp, Reason, Refusal, Response, Roll, Sector, Side, SquadTask, Task, Transport,
+    Victory, Water, What, Who, Word,
 };
 
 use crate::{WarSession, claim_name, map, supplies};
@@ -44,6 +44,25 @@ pub fn company(land: Land, roll: &Roll, unit: usize) -> String {
     format!("{} Company of {the}{regiment}", ordinal(unit % companies))
 }
 
+/// What an officer between the general and the companies leads.
+fn led_by(sector: &Sector, superior: usize) -> String {
+    let roll = sector.roll();
+    match sector.leads(superior) {
+        Leads::Regiment(regiment) => roll.regiments[regiment].clone(),
+        Leads::Battalion(battalion) => {
+            let its = format!("{} Battalion", ordinal(battalion % REGIMENT));
+            match &roll.regiments[..] {
+                [_] => its,
+                regiments => format!("{its} of {}", regiments[battalion / REGIMENT]),
+            }
+        }
+        Leads::CoveringGroup => {
+            let group = sector.land().setting().covering_group();
+            group.expect("it covers the main line").into()
+        }
+    }
+}
+
 fn name(sector: &Sector, who: Who) -> String {
     let (land, roll) = (sector.land(), sector.roll());
     match who {
@@ -52,6 +71,10 @@ fn name(sector: &Sector, who: Who) -> String {
         }
         Who::General if land == Land::summa() => "The Branch General".into(),
         Who::General => "The Division General".into(),
+        Who::Superior(number) => {
+            let officer = sector.superiors()[number].officer();
+            format!("{}, {}", officer.name(), led_by(sector, number))
+        }
         Who::Company(unit) => company(land, roll, unit),
         Who::Platoon(unit, platoon) => {
             format!(
@@ -74,6 +97,7 @@ fn name(sector: &Sector, who: Who) -> String {
 fn level(who: Who) -> &'static str {
     match who {
         Who::Above(_) | Who::General => "general",
+        Who::Superior(_) => "superiors",
         Who::Company(_) | Who::Tanks(_) => "companies",
         Who::Platoon(..) => "platoons",
         Who::Squad(..) => "squads",
@@ -104,6 +128,7 @@ fn matter(what: What) -> &'static str {
         | What::Commands(_)
         | What::Answers(_)
         | What::CarriesOut(_)
+        | What::ChangesTheOrder(..)
         | What::Refuses(_)
         | What::Obeys(_)
         | What::Disobeys
@@ -134,6 +159,7 @@ fn matter(what: What) -> &'static str {
         | What::SquadOrderArrives(_)
         | What::SquadOrderIsLost(_)
         | What::Writes { .. }
+        | What::ChangesTheReport(..)
         | What::ReportArrives(..)
         | What::WritesToTheCorps(_)
         | What::ReportIsLost(_)
@@ -313,6 +339,24 @@ fn command(command: Command) -> String {
 /// Whatever goes up or down, such as "Morale 40 to 35".
 fn changes(what: &str, from: impl std::fmt::Display, to: impl std::fmt::Display) -> String {
     format!("{what} {from} to {to}")
+}
+
+fn changes_to_an_order(change: Change) -> &'static str {
+    match change {
+        Change::StopsShort => "ends the attack before the place that was ordered, for",
+        Change::Later => "holds back the Order to withdraw, for",
+        other => unreachable!("no Order is changed like this: {other:?}"),
+    }
+}
+
+fn changes_to_a_report(change: Change) -> &'static str {
+    match change {
+        Change::MoreLosses => "writes of more losses in",
+        Change::FewerLosses => "writes of fewer losses in",
+        Change::MoreEnemies => "writes of more enemies in",
+        Change::HidesTrouble => "leaves the trouble out of",
+        other => unreachable!("no Report is changed like this: {other:?}"),
+    }
 }
 
 fn fares(what: What) -> String {
@@ -516,7 +560,8 @@ fn words(sector: &Sector, what: What) -> String {
                 Refusal::InTheAir => "all of them are in the air",
                 Refusal::OthersFirst => "the last ones are kept for other generals",
                 Refusal::CorpsRefuses => "its general said no",
-                Refusal::NoAirfield => "no airfield is open",
+                Refusal::OnTheMove => "all of them are moving to another airfield",
+                Refusal::NoAirfield => "their airfield is closed or has no fuel and bombs",
             }
         ),
         What::AircraftBomb(side, _) => format!("{} aircraft drop bombs {{place}}", whose(side)),
@@ -596,6 +641,14 @@ fn words(sector: &Sector, what: What) -> String {
         What::OrderIsLost(task) => format!("the Order to {} is lost", order(task)),
         What::SquadOrderArrives(task) => format!("gets the Order to {}", squad_order(task)),
         What::SquadOrderIsLost(task) => format!("the Order to {} is lost", squad_order(task)),
+        What::ChangesTheOrder(whom, change) => {
+            format!("{} the {}", changes_to_an_order(change), name(sector, whom))
+        }
+        What::ChangesTheReport(whom, change) => format!(
+            "{} the Report from the {}",
+            changes_to_a_report(change),
+            name(sector, whom)
+        ),
         What::Refuses(task) => format!("refuses to {}", order(task)),
         What::Obeys(task) => format!("now obeys the Order to {}", order(task)),
         What::Writes {

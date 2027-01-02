@@ -29,6 +29,7 @@ The list grows with the game. Tests play battles and fail as soon as something h
 | Level | Events |
 | --- | --- |
 | Branch General | Orders, shells, engineers, radios, priorities, punishments, Reports read, lies caught, Standing |
+| Regiments and battalions | What their commanders change in Orders and Reports, Trust, Fear and Standing, Replacements |
 | Companies | Orders that arrive or are lost, Runners, Reports, refusals, withdrawals, Patrols, wires, radios, Trust and Fear, Supply |
 | Platoons | Attacks and how they end, men and Morale lost or regained, men who run or surrender, bunkers, anti-tank guns, who leads it |
 | Squads of the platoon that is fought man by man | What they are told and whether they do it, men and Morale, running, Orders and Reports of the player's squad |

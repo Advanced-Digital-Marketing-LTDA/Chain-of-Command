@@ -354,7 +354,11 @@ fn nearest_soviets(front: &Front) -> f32 {
 #[test]
 fn soviets_who_come_close_are_news_to_a_squad_leader_but_not_to_the_general() {
     let mut told = 0;
-    for seed in 1..4 {
+    for seed in 1..20 {
+        // On some days nobody comes near this squad.
+        if told > 2 {
+            break;
+        }
         let mut front = Front::of_a_squad_leader(seed);
         front.command(Command::Answer(Answer::Obey));
         let mut knows = false;

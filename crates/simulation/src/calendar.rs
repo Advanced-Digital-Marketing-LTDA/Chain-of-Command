@@ -497,10 +497,15 @@ impl Roll {
         self.soviets_above.first().map(|it| it.leads.as_str())
     }
 
+    /// Whoever leads the Soviets here, and then the generals under them.
+    pub(crate) fn soviet_generals_here(&self) -> impl Iterator<Item = &Commander> {
+        self.soviets.iter().chain(&self.soviet_divisions)
+    }
+
     /// The Soviet generals here, the highest first.
     pub fn soviet_generals(&self) -> impl Iterator<Item = &Commander> {
-        let commanders = self.soviets_above.iter().rev().chain(&self.soviets);
-        commanders.chain(&self.soviet_divisions)
+        let commanders = self.soviets_above.iter().rev();
+        commanders.chain(self.soviet_generals_here())
     }
 }
 

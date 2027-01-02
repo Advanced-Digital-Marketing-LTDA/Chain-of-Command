@@ -81,8 +81,9 @@ pub struct Airfield {
     /// Whether the ice doesn't bear aircraft now, or enemies are too close.
     has_no_ice: bool,
     is_under_threat: bool,
-    /// How many aircraft stand here.
+    /// How many aircraft stand here, and how many were destroyed here since midnight.
     parked: usize,
+    destroyed: usize,
     /// How many of its stores are left, and for how many aircraft they have fuel and bombs today.
     stores: usize,
     loads: usize,
@@ -118,6 +119,7 @@ impl Airfield {
                 has_no_ice: record.is_on_ice,
                 is_under_threat: false,
                 parked: 0,
+                destroyed: 0,
                 stores: STORES,
                 loads: STORES * LOADS[record.side as usize],
             }
@@ -162,6 +164,16 @@ impl Airfield {
         self.craters == 0 && !self.has_no_ice && !self.is_under_threat
     }
 
+    /// Whether aircraft can leave it for good, even if the enemy is close.
+    pub(crate) fn can_be_left(&self) -> bool {
+        self.craters == 0 && !self.has_no_ice
+    }
+
+    /// Whether aircraft can belong here. Craters are filled soon.
+    pub(crate) fn can_be_lived_in(&self) -> bool {
+        !self.has_no_ice && !self.is_under_threat
+    }
+
     pub fn has_ice(&self) -> bool {
         !self.has_no_ice
     }
@@ -177,6 +189,15 @@ impl Airfield {
 
     pub(crate) fn has_parked(&mut self, aircraft: usize) {
         self.parked = aircraft;
+    }
+
+    pub(crate) fn destroyed(&self) -> usize {
+        self.destroyed
+    }
+
+    /// Others come for those who were lost.
+    pub(crate) fn day_begins(&mut self) {
+        self.destroyed = 0;
     }
 
     /// How much of its fuel and bombs hasn't been destroyed, from 0 to 1.
@@ -197,6 +218,12 @@ impl Airfield {
     /// So many aircraft are fuelled and loaded.
     pub(crate) fn sends(&mut self, aircraft: usize) {
         self.loads -= aircraft;
+    }
+
+    /// So many that were loaded don't leave from here after all. What was destroyed meanwhile stays lost.
+    pub(crate) fn unloads(&mut self, aircraft: usize) {
+        let room = self.stores * LOADS[self.side() as usize];
+        self.loads = (self.loads + aircraft).min(room);
     }
 
     pub fn craters(&self) -> usize {
@@ -319,6 +346,8 @@ impl Airfield {
             close.any(|it| it.is_within(crate::air::raids::DESTROYS_WITHIN, stands))
         };
         let aircraft = (0..self.parked).filter(&mut is_hit).count();
+        self.parked -= aircraft;
+        self.destroyed += aircraft;
         let burnt = (0..self.stores).filter(&mut is_hit).count();
         let loads = self.loads * burnt / self.stores.max(1);
         self.stores -= burnt;

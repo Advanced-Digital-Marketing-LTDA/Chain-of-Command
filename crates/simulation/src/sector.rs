@@ -30,9 +30,11 @@ use crate::points::{Holders, TAKEN_WITHIN};
 use crate::replacements::Replacements;
 use crate::scene::{Dead, TheDead, Wreck};
 use crate::shelling::{SHELLED_WITHIN, SHELLS_BEFORE_AN_ATTACK};
+use crate::sightings::Contact;
 use crate::skill::{FINNS_ARE_BETTER_BY, an_attack_teaches, grown};
 use crate::sky::Sky;
 use crate::soviets::{Doing, Group};
+use crate::superiors::{self, Superior};
 use crate::supply::{A_SHELL_WEIGHS, Good, Goods, Rations};
 use crate::tactics::{Mastery, SovietDrill};
 use crate::tank::SEES_ALONE_WITHIN;
@@ -74,7 +76,7 @@ const SEEN_AT_MOST: f32 = crate::Ground::SEEN_FROM_AFAR * FROM_A_HILL;
 const TANKS_HEARD: f32 = 700.0;
 pub(crate) const LOOKS_EVERY: u64 = steps_in(60);
 /// How much less a Patrol is mistaken about what it has seen.
-const FROM_CLOSE_BY: f32 = 2.0;
+pub(crate) const FROM_CLOSE_BY: f32 = 2.0;
 /// Whoever has enemies this close in front of them and behind them is cut off.
 const CUT_OFF_WITHIN: f32 = 600.0;
 /// Whoever is closer than this has stormed the place, and isn't behind it.
@@ -90,6 +92,8 @@ const MANY_MORE: usize = 2;
 const REPORTED_WITHIN: u64 = steps_in(30 * 60);
 /// The Branch General isn't interrupted twice by the same company within this time.
 const TROUBLE_AGAIN_AFTER: u64 = steps_in(60 * 60);
+/// Whoever counts enemies from afar sees up to this much more than there are, for each one.
+const COUNTS_TOO_MANY: f32 = 0.5;
 /// How long a reported enemy stays on the map.
 pub(crate) const ON_THE_MAP_FOR: u64 = steps_in(60 * 60);
 /// Fewer enemies than this are not worth a Report.
@@ -164,8 +168,12 @@ pub enum SectorCommand {
     SendRadio(usize, RadioHelp),
     /// The Staff sends this company what it needs before or after the others.
     Prioritise(usize, Priority),
+    /// Of a company.
     RemoveCommander(usize),
     ExecuteCommander(usize),
+    /// Of a regiment, a battalion or the covering group, by the officer's number.
+    RemoveSuperior(usize),
+    ExecuteSuperior(usize),
     /// Asks those above to have another division take over the line until this one has filled up.
     AskForRelief,
     /// Ends the battle at once. The Soviets win it.
@@ -322,6 +330,8 @@ pub struct Sector {
     pub(crate) steps: u64,
     pub(crate) random: SeededRandom,
     pub(crate) units: Vec<Unit>,
+    /// The officers between the general and the companies.
+    pub(crate) superiors: Vec<Superior>,
     /// Who here acts by themselves, as the player wants it, and the number of the division on the front.
     pub(crate) automation: Automation,
     pub(crate) number: usize,
@@ -351,6 +361,8 @@ pub struct Sector {
     spotted: Vec<Vec<(Sighting, u64)>>,
     /// The enemies that each platoon of each company has seen in the last hour.
     platoons_saw: Vec<[Vec<Sighting>; PLATOONS]>,
+    /// Whom companies have fought lately.
+    pub(crate) contacts: Vec<Contact>,
     pub(crate) morning: Morning,
     arrived: Option<Arrivals>,
     pub(crate) relations: Relations,
@@ -373,7 +385,7 @@ pub struct Sector {
     /// How many midnights in a row the Finns have held all their major points.
     nights_held: usize,
     /// How well the Branch General knows their trade.
-    general: Mastery,
+    pub(crate) general: Mastery,
     /// How well the Platoon Leaders know theirs.
     leaders: Mastery,
     pub(crate) replacements: Replacements,
@@ -409,6 +421,9 @@ pub struct Arrivals {
 }
 
 impl Sector {
+    /// How long enemies stay on the map of their division.
+    pub const ENEMIES_LAST: u64 = ON_THE_MAP_FOR;
+
     /// The Battle of Summa.
     pub fn new(seed: u64) -> Self {
         Self::at(Land::summa(), seed)
@@ -456,6 +471,12 @@ impl Sector {
                 unit
             })
             .collect();
+        let superiors = superiors::at_first(
+            land.companies(),
+            units.len(),
+            relations.regard(),
+            &mut random,
+        );
         let holders = Holders::at_first(land);
         let (forts, flak) = if roll.above.is_empty() {
             (Vec::new(), Vec::new())
@@ -470,6 +491,7 @@ impl Sector {
             random,
             spotted: vec![Vec::new(); units.len()],
             platoons_saw: vec![Default::default(); units.len()],
+            contacts: Vec::new(),
             morning: Morning {
                 standing: units.iter().map(Unit::standing).sum(),
                 losses: 0,
@@ -486,6 +508,7 @@ impl Sector {
             repairs_by_hand: false,
             number: 0,
             units,
+            superiors,
             guns: Guns {
                 shells: land.finns.shells_a_day,
                 missions: Vec::new(),
@@ -540,15 +563,18 @@ impl Sector {
         (self.verdict, self.ending) = (None, None);
         self.dead.are_buried();
         let night = self.trace.why(Thing::Day);
+        let superiors = self.superiors_tomorrow();
         for number in 0..self.units.len() {
             let unit = &mut self.units[number];
             let (before, regard) = (unit.regard, unit.regard_tomorrow());
             unit.new_day(self.steps, regard, &mut self.random);
             let mut because = night.clone();
             because.extend(self.trace.is_over(Thing::Losses(number)));
-            self.regard_changes(number, before, &because);
-            self.standing_changes(number, before.standing, &night);
+            let company = Who::Company(number);
+            self.regard_changes(company, before, regard, &because);
+            self.standing_changes(company, before.standing, regard.standing, &night);
         }
+        self.superiors_begin_a_day(superiors, &night);
         let day = self.happens(Who::General, What::DayBegins, night);
         self.trace.is_because(Thing::Day, [day]);
         self.hear_the_commanders();
@@ -741,6 +767,12 @@ impl Sector {
             // Punishing can wait until the day is over.
             SectorCommand::RemoveCommander(unit) => self.punish(unit, Punishment::Removal),
             SectorCommand::ExecuteCommander(unit) => self.punish(unit, Punishment::Execution),
+            SectorCommand::RemoveSuperior(number) => {
+                self.punish_superior(number, Punishment::Removal);
+            }
+            SectorCommand::ExecuteSuperior(number) => {
+                self.punish_superior(number, Punishment::Execution);
+            }
             _ if self.ending.is_some() => {}
             SectorCommand::Order { unit, task } => self.gives(unit, task),
             SectorCommand::OrderBattalion { battalion, task } => {
@@ -809,14 +841,17 @@ impl Sector {
     }
 
     pub(crate) fn gives(&mut self, unit: usize, task: Task) {
-        self.units[unit].give(task, self.steps, self.general);
+        self.sends_down(unit, task);
         let id = self.decides(Who::General, What::Orders(Who::Company(unit), task));
         self.units[unit].dispatches_mut().newest_order_is(id);
+        let number = self.units[unit].dispatches().orders().len() - 1;
+        self.officer_gets_an_order(unit, number, 0);
     }
 
-    /// The guns fire once the Staff has passed it on and they are done with what came before.
+    /// The guns fire once the Staff has passed it on and they are done with what came before. They don't if the
+    /// place is too far away.
     fn shell(&mut self, at: Place) {
-        if self.guns.shells < Mission::SHELLS {
+        if self.guns.shells < Mission::SHELLS || !self.guns_reach(at) {
             return;
         }
         self.guns.shells -= Mission::SHELLS;
@@ -844,17 +879,7 @@ impl Sector {
         }
         let guilty = self.units[unit].is_guilty();
         let company = Who::Company(unit);
-        let id = self.decides(Who::General, What::Punishes(company, punishment));
-        self.trace.is_because(Thing::Replacement(company), [id]);
-        let before = self.regards();
-        for company in &mut self.units {
-            company.regard.hears_of_a_punishment(punishment, guilty);
-        }
-        self.regards_change(&before, &[id]);
-        let standing = self.relations.standing;
-        self.relations.answers_for(punishment, guilty);
-        self.general_is_judged(standing, self.relations.standing, &[id]);
-        self.hear_the_commanders();
+        let id = self.everyone_hears_of(company, punishment, guilty);
         if self.units[unit].in_charge.refuses {
             // Those who lead it now do what it was told.
             let because = self.trace.why(Thing::Order(company)).into_iter();
@@ -865,6 +890,29 @@ impl Sector {
             self.company_moves(unit, id);
         }
         self.units[unit].punish_commander(self.steps);
+    }
+
+    /// The general has someone punished. Every officer under them hears of it, and so do those above.
+    pub(crate) fn everyone_hears_of(
+        &mut self,
+        who: Who,
+        punishment: Punishment,
+        guilty: bool,
+    ) -> EventId {
+        let id = self.decides(Who::General, What::Punishes(who, punishment));
+        self.trace.is_because(Thing::Replacement(who), [id]);
+        let before = self.regards();
+        let companies = self.units.iter_mut().map(|it| &mut it.regard);
+        let superiors = self.superiors.iter_mut().map(|it| &mut it.regard);
+        for regard in companies.chain(superiors) {
+            regard.hears_of_a_punishment(punishment, guilty);
+        }
+        self.regards_change(&before, &[id]);
+        let standing = self.relations.standing;
+        self.relations.answers_for(punishment, guilty);
+        self.general_is_judged(standing, self.relations.standing, &[id]);
+        self.hear_the_commanders();
+        id
     }
 
     /// Moves the War on by one step. Returns whatever now needs the player.
@@ -878,6 +926,7 @@ impl Sector {
         if now < self.quiet_until {
             return Vec::new();
         }
+        self.superiors_go_on();
         for unit in 0..self.units.len() {
             let before = self.before_it_reaches(unit);
             let lines = Lines {
@@ -912,6 +961,7 @@ impl Sector {
             self.covering_groups_look_around();
             self.platoons_look_around();
             self.patrols_look_around();
+            self.companies_learn_whom_they_fight();
             self.companies_see_each_other();
             self.lead_the_soviets();
             self.take_points();
@@ -928,6 +978,7 @@ impl Sector {
             let back: Vec<_> = back.collect();
             self.everyone_rests(&back);
         }
+        self.officers_pass_reports_on();
         self.reports_have_arrived();
         let arriving = self
             .units
@@ -1161,7 +1212,9 @@ impl Sector {
         let events = self.units.iter().map(|unit| unit.next_event(self.steps));
         let tanks = self.tank_companies.iter();
         let tanks = tanks.map(|it| it.dispatches().next_event(self.steps));
-        events.chain(tanks).fold(next_piece, u64::min)
+        let superiors = self.next_superior_arrives();
+        let events = events.chain(tanks).chain(superiors);
+        events.fold(next_piece, u64::min)
     }
 
     /// Whether a Report that arrives now has to interrupt the Branch General. A company that will do
@@ -1353,13 +1406,17 @@ impl Sector {
                     {
                         camp.has_left(camp.men - fallen.min(camp.men), camp.tanks);
                         camp.morale.is_raided();
-                        raided = Some(number);
+                        raided = Some((number, camp.at));
                     }
                 }
                 patrol.keeps_away(nearest, self.steps, company);
                 patrol.may_be_caught(nearest, self.steps, hides, company, &mut self.random);
                 let lost = men - patrol.men();
+                if let Some((_, camp)) = raided {
+                    self.a_patrol_meets(unit, camp);
+                }
                 if raided.is_some() || lost > 0 {
+                    let raided = raided.map(|(number, _)| number);
                     self.patrol_meets_them(unit, from, raided, lost);
                 }
             }
@@ -1606,9 +1663,11 @@ impl Sector {
             self.army.joins_up(attacker);
             self.soviets_join(attacker, &before);
         }
+        let in_reach = self.soviet_guns_reach(self.units[unit].platoons[index].at);
         let group = &mut self.army.groups[attacker];
         group.fights = true;
-        let barrage = std::mem::take(&mut group.has_a_barrage)
+        let barrage = in_reach
+            && std::mem::take(&mut group.has_a_barrage)
             && self.convoys.fires_a_barrage(SHELLS_BEFORE_AN_ATTACK);
         let experience = group.morale.experience();
         let does = (self.army.leaders).soviet_drill(experience, &mut self.random);
@@ -1662,10 +1721,7 @@ impl Sector {
         };
         let holds = self.cut_wires[telephone].is_none();
         if barrage && holds && self.random.chance(WIRE_CUT) {
-            self.cut_wires[telephone] = Some(CutWire {
-                since: self.steps,
-                worked: 0,
-            });
+            self.cut_wires[telephone] = Some(CutWire::at(self.steps));
             let company = &mut self.units[unit];
             company.wire_is_cut(self.steps);
             let has_engineers = company.has_engineers;
@@ -2156,9 +2212,10 @@ impl Sector {
     }
 
     /// A company that sees the enemies the guns are after, and can tell the guns at once, moves the
-    /// shells onto them. It never brings them too close to other Finns.
+    /// shells onto them. It never brings them too close to other Finns, nor further than they reach.
     fn correct_the_fire(&mut self, mission: usize) {
         let aim = Point::from(self.guns.missions[mission].at);
+        let is_in_reach = self.reach_of(self.guns.missions[mission]);
         let sight = self.land.sight(self.steps);
         let everyone = || self.units.iter().flat_map(Unit::platoons);
         let observers = (0..self.units.len()).filter(|unit| self.carrier(*unit) != Carrier::Runner);
@@ -2177,6 +2234,7 @@ impl Sector {
             group.men > 0
                 && !group.fights
                 && group.at.distance(aim) <= CORRECTED_WITHIN
+                && is_in_reach(group.at)
                 && observers
                     .iter()
                     .any(|from| can_see(self.land, *from, group.at, sight, 1.0))
@@ -2193,6 +2251,12 @@ impl Sector {
         let now = self.steps;
         let ended = |mission: &Mission| now >= mission.begins_at + Mission::LASTS;
         self.guns.missions.retain(|mission| !ended(mission));
+        // Guns can lose their reach after the Order, when the enemy comes close to them or the line moves.
+        let missions = std::mem::take(&mut self.guns.missions).into_iter();
+        let is_later = |mission: &Mission| mission.begins_at >= now + UnitBattle::PIECE;
+        let can = |it: &Mission| is_later(it) || self.reach_of(*it)(it.at.into());
+        let left = missions.filter(can).collect();
+        self.guns.missions = left;
         for index in 0..self.guns.missions.len() {
             if self.guns.missions[index].is_firing(now) {
                 self.fires(index);
@@ -2354,22 +2418,18 @@ impl Sector {
             let Some(telephone) = unit.telephone() else {
                 continue;
             };
-            if let Some(cut) = &mut self.cut_wires[telephone] {
-                cut.worked += UnitBattle::PIECE;
-                if cut.worked >= unit.engineers.takes(REPAIR_TAKES) {
-                    self.units[index].engineers.repairs_something();
-                    self.cut_wires[telephone] = None;
-                    let company = Who::Company(index);
-                    let why = self.trace.is_over(Thing::Wire(telephone)).into_iter();
-                    let why = why.chain(self.trace.why(Thing::Engineers(company)));
-                    let id = self.happens(company, What::WireIsMended, why);
-                    self.trace.is_because(Thing::Repairs(company), [id]);
-                }
+            if self.work_on_the_wire(index, telephone, UnitBattle::PIECE) {
+                self.units[index].engineers.repairs_something();
+                self.cut_wires[telephone] = None;
+                let company = Who::Company(index);
+                let why = self.trace.is_over(Thing::Wire(telephone)).into_iter();
+                let why = why.chain(self.trace.why(Thing::Engineers(company)));
+                let id = self.happens(company, What::WireIsMended, why);
+                self.trace.is_because(Thing::Repairs(company), [id]);
             }
         }
     }
 
-    /// Engineers who have nothing left to repair go back to Headquarters.
     fn engineers_go_back(&mut self) {
         for index in 0..self.units.len() {
             let unit = &mut self.units[index];
@@ -2556,7 +2616,9 @@ impl Sector {
     /// Nobody counts exactly from far away.
     pub(crate) fn estimate(&mut self, seen: Sighting, care: f32) -> Sighting {
         const OFF_BY: f32 = 100.0;
-        let guess = self.random.between(1.0 - 0.4 / care, 1.0 + 0.5 / care);
+        let guess = self
+            .random
+            .between(1.0 - 0.4 / care, 1.0 + COUNTS_TOO_MANY / care);
         let men = seen.men as f32 * guess;
         let off_by = OFF_BY / care;
         let mut off = |metres: i32| metres as f32 + self.random.between(-off_by, off_by);
@@ -3056,8 +3118,7 @@ impl Sector {
     /// The enemies on the map: what arrived Reports of the last hour say, and whom aircraft have seen. A newer sighting takes the
     /// place of older ones close by.
     pub fn known_enemies(&self) -> Vec<Sighting> {
-        let reported = self.units.iter().flat_map(|unit| self.reported_by(unit));
-        the_newest(reported.chain(self.seen_from_the_air().iter().copied()))
+        the_newest(self.found().into_iter().map(|it| it.seen))
     }
 
     /// The enemies on a Platoon Leader's map: what arrived Reports of their company say, and whom their
@@ -3074,11 +3135,20 @@ impl Sector {
 
     /// The enemies in the Reports of the last hour from this company that have arrived.
     fn reported_by<'a>(&'a self, unit: &'a Unit) -> impl Iterator<Item = Sighting> + 'a {
+        self.reports_about_enemies(unit)
+            .filter_map(|report| report.read.claim.sighting())
+    }
+
+    /// Those Reports themselves.
+    pub(crate) fn reports_about_enemies<'a>(
+        &'a self,
+        unit: &'a Unit,
+    ) -> impl Iterator<Item = &'a Report> + 'a {
         let reports = unit.dispatches().reports().iter();
         reports
             .filter(|report| report.has_arrived(self.steps))
             .filter(|report| self.steps < report.written_at + ON_THE_MAP_FOR)
-            .filter_map(|report| report.read.claim.sighting())
+            .filter(|report| report.read.claim.sighting().is_some())
     }
 
     pub fn guns(&self) -> &Guns {
@@ -3151,16 +3221,29 @@ impl Sector {
 
 /// Leaves out whoever was seen again close by later on.
 fn the_newest(seen: impl IntoIterator<Item = Sighting>) -> Vec<Sighting> {
-    let mut seen: Vec<Sighting> = seen.into_iter().collect();
-    seen.sort_by_key(|sighting| std::cmp::Reverse(sighting.seen_at));
-    let mut known: Vec<Sighting> = Vec::new();
-    for sighting in seen {
-        let near = |newer: &Sighting| newer.is_same_kind_near(sighting, SAME_ENEMIES);
+    the_newest_of(seen, |it| *it)
+}
+
+/// The same for whatever tells of a sighting.
+pub(crate) fn the_newest_of<T>(
+    told: impl IntoIterator<Item = T>,
+    of: impl Fn(&T) -> Sighting,
+) -> Vec<T> {
+    let mut told: Vec<T> = told.into_iter().collect();
+    told.sort_by_key(|it| std::cmp::Reverse(of(it).seen_at));
+    let mut known: Vec<T> = Vec::new();
+    for it in told {
+        let near = |newer: &T| of(newer).is_same_kind_near(of(&it), SAME_ENEMIES);
         if !known.iter().any(near) {
-            known.push(sighting);
+            known.push(it);
         }
     }
     known
+}
+
+/// By how much someone who takes this much care can count too many men, in percent.
+pub(crate) fn miscounts_by(care: f32) -> u32 {
+    (100.0 * COUNTS_TOO_MANY / care).round() as u32
 }
 
 /// Whether these are the same enemies as before, as far as anyone can tell.
@@ -3808,6 +3891,36 @@ mod tests {
         sector.won = Some((Side::Soviets, Victory::Surrender));
         midnights(&mut sector, 1);
         assert_eq!(sector.winner(), Some(Side::Soviets));
+    }
+
+    proptest::proptest! {
+        #![proptest_config(ProptestConfig { cases: 32, ..Default::default() })]
+
+        /// An attack on a platoon that the Soviet guns don't reach comes without a barrage, and costs no shells.
+        #[test]
+        fn a_barrage_falls_only_where_the_soviet_guns_reach(
+            division in 0..6_usize, seed in 0..9_u64, back in 0.0..25_000.0_f32,
+        ) {
+            let land = Land::on_the_first_day()[division];
+            proptest::prop_assume!(land.soviets.shells_a_day > 0.0);
+            let mut sector = Sector::at(land, seed);
+            let part = land.front.parts[land.front.parts.len() / 2];
+            let at = land.beside(part.into(), (0.0, back));
+            let mut group = Group::arriving(land, 50, 0, at);
+            (group.doing, group.has_a_barrage) = (Doing::Attacking, true);
+            sector.army.groups = vec![group];
+            let platoon = &mut sector.units[0].platoons[0];
+            (platoon.at, platoon.by_hand) = (at, true);
+            let reaches = sector.soviet_guns_reach(at);
+            let shells = |sector: &Sector| sector.books(Side::Soviets).used[Good::Shells];
+            let before = shells(&sector);
+            sector.defend(0, 0, 0);
+            let (barrage, _) = sector.units[0].platoons[0].fight.as_ref().unwrap().begins_by_hand().unwrap();
+            proptest::prop_assert_eq!(barrage, reaches);
+            proptest::prop_assert_eq!(shells(&sector) > before, reaches);
+            // It can still come in a later attack.
+            proptest::prop_assert_eq!(sector.army.groups[0].has_a_barrage, !reaches);
+        }
     }
 
     #[test]
