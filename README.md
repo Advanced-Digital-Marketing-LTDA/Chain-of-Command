@@ -85,7 +85,7 @@ Still to do before the Winter War is finished: [the balance over whole wars](doc
 - [The Corps General](docs/corps.md): commanding whole divisions, and how their generals report, refuse and lie
 - [Sectors side by side](docs/sectors.md): how many battles go on at once
 - [The whole border](docs/border.md): who fights north of Lake Ladoga, the lines back to Helsinki, and surrounded Soviets
-- [The real forces](docs/real-forces.md): every unit of both sides, its men and its commander, with sources
+- [The real forces](docs/real-forces.md): the units of both sides, with their men and commanders as far as sources name them
 - [The long war](docs/long-war.md): what changes from day to day
 - [The guns](docs/guns.md): where the artillery stands and how far it reaches
 - [Weather and daylight](docs/weather.md): what the winter is like, what it does and how the water freezes
