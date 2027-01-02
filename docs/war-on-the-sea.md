@@ -21,9 +21,22 @@ Every battle that the player doesn't fight is decided by this game's own rules.
 | Can it read the result? | A saved campaign [lists the ships that were sunk](https://steamcommunity.com/app/1280780/discussions/3/3108018050533963637/). The test has to show whether a single mission leaves a result too. |
 | Where does it play? | The South Pacific. A [free mod](https://steamcommunity.com/app/1280780/discussions/3/598534283538227299/) adds the Atlantic, with the British, German, Italian and other navies. |
 
+## Submarines and destroyers in the Atlantic
+
+Andrew asked the same day whether single submarines and destroyers can be fought in games of their own.
+
+| Game | Can it take our battles? |
+| --- | --- |
+| [Destroyer: The U-Boat Hunter](https://store.steampowered.com/app/1272010/) | No. Its developers [don't support mods](https://steamcommunity.com/app/1272010/discussions/0/3806156942402390444/). |
+| [UBOAT](https://store.steampowered.com/app/494840/) | No mission file was found. It takes [mods written in C#](https://steamcommunity.com/app/494840/discussions/8/5717866822625599253/), so we would have to write one that sets up the battle and reports the result. |
+| [Silent Hunter III](https://store.steampowered.com/app/15210/) | It has [mission files and an editor](http://www.wolfwillow.com/nu/westwind/Simulation_Gaming/SHIV/Downloads/SHIV/sh3me_usersguide_v06.pdf) for U-boats. Whether our game can write them is still open. |
+
+War on the Sea comes first. In it the player [steers submarines and destroyers](https://gamepretty.com/?p=26338), fires torpedoes and drops depth charges. UBOAT is looked at after that, for commanding a single U-boat from the inside.
+
 ## Steps
 
 1. **One test mission, written by hand.** It shows how the result comes back and whether it runs on Andrew's PC, which has Linux.
 2. **Writing the mission** from a ship battle
 3. **Reading the result** and applying it
 4. **The button** and the screens around it
+5. **UBOAT:** a small mod that sets up one battle, to find out whether it can carry the rest
