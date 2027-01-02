@@ -1352,7 +1352,10 @@ mod tests {
                 let spot = Spot::new(x, z);
                 front.war.our_shell_lands(spot);
                 front.war.fight(None, &mut Vec::new());
-                holes.push(front.site.point(spot));
+                // It takes the place of those whose middle lies in it.
+                let (newest, at) = (front.war.craters().last().unwrap().radius, front.site.point(spot));
+                holes.retain(|hole| hole.distance(at) >= newest);
+                holes.push(at);
                 front.everyone_knows_the_holes();
                 prop_assert_eq!(&front.war.battle.holes, &holes);
                 for it in &front.neighbours {

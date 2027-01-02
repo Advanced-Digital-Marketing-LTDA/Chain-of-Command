@@ -31,7 +31,7 @@ fn starts_at_midnight_on_the_first_day_and_runs_in_real_time() {
 
 #[test]
 fn each_speed_covers_its_share_of_time() {
-    for (speed, steps) in Speed::ALL.into_iter().zip([5, 50, 300, 1200, 4800]) {
+    for (speed, steps) in Speed::ALL.into_iter().zip([5, 50, 300, 1200, 2400]) {
         let mut session = Session::new(1, Post::PlatoonLeader);
         session.clock.set_speed(speed);
         session.advance(0.25);

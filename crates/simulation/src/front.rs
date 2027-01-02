@@ -2277,8 +2277,8 @@ mod tests {
     }
 
     /// A front whose guns fire at a place this far from the platoon for a whole mission, with what the
-    /// player was told.
-    fn under_our_guns(seed: u64, metres: f32) -> (Front, Vec<Alert>) {
+    /// player was told and every crater when it was new.
+    fn under_our_guns(seed: u64, metres: f32) -> (Front, Vec<Alert>, Vec<crate::Crater>) {
         let mut front = Front::new(seed);
         let line = front.site.line();
         let at = Point {
@@ -2287,23 +2287,26 @@ mod tests {
         };
         front.sector.command(SectorCommand::Shell(at.into()));
         let ends = front.sector.guns().missions()[0].begins_at + Mission::LASTS;
-        let mut alerts = Vec::new();
+        let (mut alerts, mut craters) = (Vec::new(), Vec::new());
         while front.sector.steps() < ends && front.war.ending().is_none() {
             alerts.extend(front.step());
+            let newest = front.war.craters().iter().rev();
+            craters.extend(newest.take_while(|it| it.age(front.war.steps()) == 0));
         }
-        (front, alerts)
+        (front, alerts, craters)
     }
 
     #[test]
     fn our_guns_leave_craters_and_hit_the_platoon_if_it_is_there() {
         let mut hit = 0;
         for seed in 0..8 {
-            let (front, alerts) = under_our_guns(seed, 0.0);
+            let (front, alerts, craters) = under_our_guns(seed, 0.0);
             let told = alerts.iter().filter(|it| **it == Alert::OurGunsFire);
             assert_eq!(told.count(), 1);
             let line = Spot::new(0.0, LINE);
-            let craters = front.war.craters().iter();
-            let within = craters.filter(|it| Spot::new(it.x, it.z).distance(line) <= 101.0);
+            let within = craters
+                .iter()
+                .filter(|it| Spot::new(it.x, it.z).distance(line) <= 101.0);
             assert!(within.count() >= Mission::SHELLS, "{seed}");
             assert!(front.sector.hit_by_our_guns() <= front.war.battle().losses());
             hit += front.sector.hit_by_our_guns();
@@ -2331,7 +2334,7 @@ mod tests {
 
     #[test]
     fn our_guns_are_not_seen_from_far_away() {
-        let (front, alerts) = under_our_guns(1, HEARS_GUNS_WITHIN + 50.0);
+        let (front, alerts, _) = under_our_guns(1, HEARS_GUNS_WITHIN + 50.0);
         assert!(!alerts.contains(&Alert::OurGunsFire));
         assert_eq!(front.sector.hit_by_our_guns(), 0);
     }
@@ -3261,13 +3264,19 @@ mod tests {
             let until = flights.iter().map(|it| it.arrives_at() + it.bombs_fall_for()).max().unwrap();
             for now in 2 * crate::war::HOUR..=until {
                 front.sector.steps = now;
-                let land = flights.iter().filter(|it| it.lands_a_bomb(now).is_some()).count();
-                fallen += land;
+                let land = flights.iter().filter_map(|it| it.lands_a_bomb(now));
+                let land: Vec<Spot> = land.map(|at| front.site.spot(at)).collect();
+                fallen += land.len();
                 front.is_bombed(&mut alerts);
                 front.war.fight(None, &mut Vec::new());
-                let new = front.war.craters().iter().filter(|it| !craters.contains(it)).count();
-                // Two that land at the same moment may make the same hole.
-                proptest::prop_assert!(new == land || land > 1 && (1..land).contains(&new));
+                let new = front.war.craters().iter().filter(|it| !craters.contains(it));
+                let new: Vec<_> = new.collect();
+                // Each leaves its own, unless another of the same moment lands around its middle.
+                let is_in = |it: &crate::Crater, at: Spot| Spot::new(it.x, it.z).distance(at) < it.radius;
+                proptest::prop_assert!(new.len() <= land.len());
+                proptest::prop_assert!(land.iter().all(|at| new.iter().any(|it| is_in(it, *at))));
+                let apart = land.iter().filter(|at| land.iter().filter(|it| it.distance(**at) < 2.5).count() == 1);
+                proptest::prop_assert!(new.len() >= apart.count());
                 craters = front.war.craters().to_vec();
                 for (flight, [finns, soviets]) in front.war.hit_by_bombs() {
                     let all = &mut hit[flight as usize];

@@ -15,10 +15,10 @@ func _init() -> void:
 func play() -> void:
 	print("Drawn from RESTING_SEED=", war_seed)
 	_check_the_graphics()
-	_check_the_frame_rate("before a war")
+	await _check_the_frame_rate("before a war")
 	for post: String in ["general", "platoon_leader", "soldier"]:
 		await begin_in_summa(post)
-		_check_the_frame_rate("as " + post)
+		await _check_the_frame_rate("as " + post)
 		await _check_the_background()
 		game.set_process(false)
 		_check_that_the_screens_rest()
@@ -47,7 +47,13 @@ func _check_the_graphics() -> void:
 
 
 func _check_the_frame_rate(when: String) -> void:
-	check(game._hud._frame_rate.is_visible_in_tree(), "the frame rate can be read %s" % when)
+	var label: Label = game._hud._frame_rate
+	label.text = NOT_YET
+	# It is told once a second of real time, which takes as many frames as the computer can do.
+	var began := Time.get_ticks_msec()
+	while label.text == NOT_YET and Time.get_ticks_msec() - began < 5000:
+		await process_frame
+	check(label.is_visible_in_tree() and shows([game._hud._frame_rates.back()], label), "the frame rate can be read %s" % when)
 
 
 ## Whether the War went on or was paused, it is the same again once the player is back.
