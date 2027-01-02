@@ -433,7 +433,7 @@ impl Battle {
             };
             let runs = pace > TIRES_FROM && goal != man.spot;
             let pace = if runs { man.out_of_breath(pace) } else { pace };
-            man.breathes(runs);
+            man.breathes(f32::from(u8::from(runs)));
             man.move_towards(goal, pace);
             self.fighters[index] = man;
         }
@@ -479,6 +479,7 @@ impl Battle {
                 weapon: Weapon::Rifle,
                 at: now,
                 ends_above: Shot::AT_THE_BELT,
+                by_hand: false,
             });
         }
     }

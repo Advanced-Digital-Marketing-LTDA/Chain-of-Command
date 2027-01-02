@@ -66,7 +66,7 @@ const SOLDIER_ALERTS: Dictionary[String, String] = {
 	"reserve_arrived": "The reserve squad has arrived.",
 }
 ## The keys that give commands and write Reports, which a soldier does not.
-const LEADERS_KEYS: Array[Key] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_B, KEY_C, KEY_E, KEY_F, KEY_G, KEY_N, KEY_O, KEY_Q, KEY_T]
+const LEADERS_KEYS: Array[Key] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_B, KEY_C, KEY_COMMA, KEY_F, KEY_G, KEY_N, KEY_O, KEY_PERIOD, KEY_T]
 const REPLACED := "%s You are the nearest %s now, with no Skills and no experience. Your squads trust you a little less than the leader before you."
 const REPLACED_SOLDIER := "%s You are the nearest soldier now, with no Skills and no experience."
 const REPLACED_GENERAL := "%s You are the officer who takes over the division, with little Skill and no Standing of your own."
@@ -113,6 +113,8 @@ const HEARS_FROM := 0.35
 const SILENT_BEFORE_THE_END := 0.15
 ## How much lower messages stand there, in pixels.
 const BELOW_THE_COMPASS := 48.0
+## For how many seconds the compass, the clock and the Order show in first person.
+const LOOKS_THEM_UP_FOR := 8.0
 ## More frames in a second would only heat the computer.
 const FRAMES := 60
 const FRAMES_IN_THE_BACKGROUND := 10
@@ -180,6 +182,8 @@ var _divisions: Array[Dictionary] = []
 var _heard_at := 0
 ## Whether the mouse turns the player's head.
 var _holds_the_mouse := false
+## For how many more seconds the player looks up the compass, the clock and their Order.
+var _looks_up := 0.0
 var _snow := FallingSnow.new()
 var _under_fire := UnderFire.new()
 var _sounds := Sounds.new()
@@ -314,6 +318,8 @@ func _process(delta: float) -> void:
 		return
 	_hold_the_mouse(_in_first_person() and not war.is_paused() and not war.player_has_fallen() and not war.ending() and not _leader.has_a_panel_open() and not _causes.visible and not _automation.visible and not _hud.has_the_menu_open())
 	_hud.show_only_the_clock(_holds_the_mouse)
+	_looks_up = maxf(0.0, _looks_up - delta)
+	_hud.show_the_bar(not _holds_the_mouse or _looks_up > 0.0)
 	if _in_first_person():
 		_lead_in_person()
 	elif not _is_at_headquarters():
@@ -443,6 +449,8 @@ func _input(event: InputEvent) -> void:
 		_eyes.fire(war)
 	elif click.button_index == MOUSE_BUTTON_RIGHT:
 		_eyes.over_the_sights = click.pressed
+	elif click.button_index == MOUSE_BUTTON_MIDDLE and click.pressed and war.post() != "soldier":
+		_send_squads(war.send_squad)
 	elif click.button_index == MOUSE_BUTTON_WHEEL_UP and click.pressed:
 		war.set_sight(true)
 	elif click.button_index == MOUSE_BUTTON_WHEEL_DOWN and click.pressed:
@@ -714,7 +722,9 @@ func _press(key: Key) -> void:
 			show_causes()
 		KEY_F7:
 			show_automation()
-		KEY_SPACE:
+		KEY_SPACE when _moves_in_person() and not war.is_paused():
+			war.jump()
+		KEY_SPACE, KEY_ENTER:
 			toggle_pause()
 		KEY_EQUAL, KEY_KP_ADD:
 			_change_speed(1)
@@ -735,13 +745,18 @@ func _press(key: Key) -> void:
 	if war.is_army_general():
 		_press_as_army_general(key)
 		return
+	if key == KEY_O and _holds_the_mouse and (_looks_up == 0.0 or war.post() == "soldier"):
+		_look_up()
+		return
 	if war.player_has_fallen() or war.ending() or war.post() == "soldier" and key in LEADERS_KEYS:
 		return
 	match key:
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
 			_leader.choose(key - KEY_1)
+			_look_up()
 		KEY_6:
 			_leader.choose(-1)
+			_look_up()
 		KEY_F:
 			for squad in _present_chosen_squads():
 				war.call_squad(squad)
@@ -758,17 +773,23 @@ func _press(key: Key) -> void:
 			_leader.show_or_hide_keys()
 		KEY_I:
 			_leader.show_or_hide_squads()
-		KEY_Q:
+		KEY_Q when not _in_first_person():
+			_send_squads(war.send_squad)
+		KEY_PERIOD:
 			_send_squads(war.send_squad)
 		KEY_T:
 			_send_squads(war.attack_with)
-		KEY_E:
+		KEY_E when not _in_first_person():
+			_hold_or_open_fire()
+		KEY_COMMA:
 			_hold_or_open_fire()
 		KEY_R:
 			war.reload()
 		KEY_X:
 			war.crouch(not war.crouches())
 		KEY_Z:
+			war.lie_down(not war.lies())
+		KEY_7:
 			war.bandage()
 		KEY_Y:
 			war.take_weapon()
@@ -944,6 +965,11 @@ func _shell_bursts_beside(near: float) -> void:
 		_sounds.ring(near)
 
 
+func _moves_in_person() -> bool:
+	var is_a_general := war.is_general() or war.is_corps_general() or war.is_army_general()
+	return not is_a_general and _in_first_person() and not war.player_has_fallen() and not war.ending()
+
+
 func _in_first_person() -> bool:
 	return war.post() in ["squad_leader", "soldier"] or war.post() == "platoon_leader" and _leads_in_person
 
@@ -960,11 +986,23 @@ func _hold_the_mouse(holds: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if holds else Input.MOUSE_MODE_VISIBLE
 
 
+func _look_up() -> void:
+	_looks_up = LOOKS_THEM_UP_FOR
+	_has_news = true
+
+
+## Whether the compass, the clock and the Order show in first person.
+func _shows_everything() -> bool:
+	return _looks_up > 0.0 or not _holds_the_mouse
+
+
 ## Goes to the player's own eyes, or above the Battlefield.
 func _choose_the_view() -> void:
 	var in_person := _in_first_person()
 	if in_person:
 		_eyes.begin(war)
+		_eye_level.begin(war)
+		_look_up()
 	else:
 		_camera.make_current()
 	_daylight.show_haze(in_person)
@@ -988,6 +1026,7 @@ func _choose_post() -> void:
 	_army.hide()
 	_hud.show_a_war(false)
 	_hud.show_only_the_clock(false)
+	_hud.show_the_bar(true)
 	_post_choice.show()
 
 
@@ -1070,9 +1109,16 @@ func _lead() -> void:
 		if Input.is_physical_key_pressed(key):
 			run += RUN_KEYS[key]
 	war.walk(run.normalized().rotated(SCREEN_TO_GROUND))
+	_choose_the_gait()
 	var over_a_panel := get_viewport().gui_get_hovered_control() != null
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not war.is_paused() and not over_a_panel:
 		war.shoot(_under_mouse())
+
+
+## Ctrl walks and Shift sprints. Over the sights, Shift only holds the player's breath.
+func _choose_the_gait() -> void:
+	var sprints := Input.is_physical_key_pressed(KEY_SHIFT) and not _eyes.over_the_sights
+	war.go_at(Input.is_physical_key_pressed(KEY_CTRL) or _eyes.over_the_sights, sprints)
 
 
 ## Runs where the player looks. The mouse turns them in `_input`.
@@ -1082,6 +1128,8 @@ func _lead_in_person() -> void:
 		if Input.is_physical_key_pressed(key):
 			run += RUN_KEYS[key]
 	war.walk(_eyes.way(run.normalized()))
+	_choose_the_gait()
+	war.lean(float(Input.is_physical_key_pressed(KEY_E)) - float(Input.is_physical_key_pressed(KEY_Q)))
 	_eyes.holds_breath = Input.is_physical_key_pressed(KEY_SHIFT)
 	if _holds_the_mouse and war.is_automatic() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_eyes.fire(war)
@@ -1181,7 +1229,7 @@ func _bring_the_screens_up_to_date() -> void:
 		_army.show_war()
 		_hud.place_messages(_army.map_from() - Ui.BAR, Desk.DOCK_WIDTH)
 		return
-	_leader.show_war(_in_first_person())
+	_leader.show_war(_in_first_person(), _shows_everything())
 	_battlefield.show_still(war, war.player_spot() if _in_first_person() or _follows else _looks_at)
 
 
@@ -1189,7 +1237,7 @@ func _show_the_battlefield(delta: float) -> void:
 	var in_person := _in_first_person()
 	if in_person:
 		_eyes.show_war(war, delta)
-		_eye_level.show_war(war, _eyes)
+		_eye_level.show_war(war, _eyes, delta, _shows_everything())
 		_under_fire.show_war(war, delta)
 		_battlefield.show_moving(war, _present_chosen_squads(), war.player_spot(), SHOWN_IN_PERSON, true)
 		_daylight.cast_shadows_up_to(SHADOWS_IN_PERSON)

@@ -29,7 +29,7 @@ const CARD := Vector2(132.0, 84.0)
 const MAP_MARGIN := 16.0
 ## What the chosen squads can be told with a button. Going and attacking need a place, so they have none.
 const COMMANDS: Dictionary[Key, String] = {
-	KEY_F: "Follow me", KEY_C: "Keep down", KEY_E: "Hold fire",
+	KEY_F: "Follow me", KEY_C: "Keep down", KEY_COMMA: "Hold fire",
 	KEY_G: "Hunt a tank", KEY_K: "Praise", KEY_L: "Blame",
 }
 const OWN_ACTIONS: Dictionary[Key, String] = {
@@ -57,13 +57,13 @@ const MARCHES_WITH: Dictionary[String, String] = {
 }
 ## What a Platoon Leader can say in a Report. The last is offered only while the wire is cut.
 const CLAIMS: Array[String] = ["holding", "need_help", "withdrawing", "need_supplies", "need_engineers", "need_radio", "need_radio_man", "need_radio_and_man"]
-const KEYS_FROM_ABOVE := "WASD  run, X  crouch, R  reload, Z  bandage yourself\nY  take the weapon that lies here, U  only its rounds\nLeft click  shoot, or throw a charge at a tank within 6 m\n1-5, 6  choose a squad, or all\nRight click, or Q  squad goes there, T  attacks there\nF  squad follows you, G  sends two men after a tank\nC  squad keeps down, or opens fire, E  holds its fire\nK  praise the squad leader, L  blame him\nArrow keys, or middle button  look around, V  back to you\nMouse wheel  zoom\nM  open the map, and click it to march there\nN  send a Report, O  read the Order\nP  first person, Tab  next Post"
+const KEYS_FROM_ABOVE := "WASD  jog, Shift  sprint, Ctrl  walk\nX  crouch, Z  lie down, R  reload, 7  bandage yourself\nY  take the weapon that lies here, U  only its rounds\nLeft click  shoot, or throw a charge at a tank within 6 m\n1-5, 6  choose a squad, or all\nRight click, or Q  squad goes there, T  attacks there\nF  squad follows you, G  sends two men after a tank\nC  squad keeps down, or opens fire, E  holds its fire\nK  praise the squad leader, L  blame him\nArrow keys, or middle button  look around, V  back to you\nMouse wheel  zoom\nM  open the map, and click it to march there\nN  send a Report, O  read the Order\nP  first person, Tab  next Post"
 ## Whoever has more breath left than this doesn't think of it.
 const SHOWS_BREATH_BELOW := 80
 ## Whoever is with the Platoon Leader is in no squad.
 const NO_SQUAD := -1
-const KEYS_IN_PERSON := "WASD  run\nLeft click  shoot, or throw a charge at a tank within 6 m\nRight button  look over the sights, and Shift holds your breath\nV  rest the weapon on a trench, a bunker or a tree\nMouse wheel  set the sights further, or closer\nR  reload, J  throw a grenade\nX  crouch, Z  bandage yourself\nY  take the weapon that lies here, U  only its rounds\nB  binoculars\nQ  squad goes where you look\nT  squad attacks there\nF  squad follows you\nC  squad keeps down, or opens fire\nE  squad holds its fire, or stops holding it\nG  squad sends two men after a tank\nM  map, and click it to march there\nN  send a Report\nO  read the Order\nSpace  pause, which frees the mouse\nTab  switch to the next Post"
-const KEYS_OF_A_SOLDIER := "WASD  run\nLeft click  shoot, or throw a charge at a tank within 6 m\nRight button  look over the sights, and Shift holds your breath\nV  rest the weapon on a trench, a bunker or a tree\nMouse wheel  set the sights further, or closer\nR  reload, J  throw a grenade\nX  crouch, Z  bandage yourself\nY  take the weapon that lies here, U  only its rounds\nM  map, and click it to march there\nSpace  pause, which frees the mouse\nTab  switch to the next Post"
+const KEYS_IN_PERSON := "WASD  jog, Shift  sprint, Ctrl  walk\nQ, E  lean, Space  jump, or climb out faster\nLeft click  shoot, or throw a charge at a tank within 6 m\nRight button  look over the sights, and Shift holds your breath\nV  rest the weapon on a trench, a bunker or a tree\nMouse wheel  set the sights further, or closer\nR  reload, J  throw a grenade\nX  crouch, Z  lie down, 7  bandage yourself\nY  take the weapon that lies here, U  only its rounds\nB  binoculars\nPeriod  squad goes where you look\nT  squad attacks there\nF  squad follows you\nC  squad keeps down, or opens fire\nComma  squad holds its fire, or stops holding it\nG  squad sends two men after a tank\nM  map, and click it to march there\nN  send a Report\nO  compass, clock and Order, and again to answer it\nEnter  pause, which frees the mouse\nTab  switch to the next Post"
+const KEYS_OF_A_SOLDIER := "WASD  jog, Shift  sprint, Ctrl  walk\nQ, E  lean, Space  jump, or climb out faster\nLeft click  shoot, or throw a charge at a tank within 6 m\nRight button  look over the sights, and Shift holds your breath\nV  rest the weapon on a trench, a bunker or a tree\nMouse wheel  set the sights further, or closer\nR  reload, J  throw a grenade\nX  crouch, Z  lie down, 7  bandage yourself\nY  take the weapon that lies here, U  only its rounds\nM  map, and click it to march there\nO  compass, clock and Order\nEnter  pause, which frees the mouse\nTab  switch to the next Post"
 const KEYS_OF_A_PLATOON_LEADER := "\n1-5, 6  choose a squad, or all\nK  praise the squad leader, L  blame him\nP  view from above"
 
 var chosen_squads: Array[int] = [0, 1, 2, 3, 4]
@@ -131,7 +131,7 @@ func _build_the_left() -> void:
 	strip.add_child(_ordered)
 	_regard = Ui.label("", &"SmallLabel")
 	strip.add_child(_regard)
-	_wound = Ui.label("You bleed. Z bandages you.", &"SmallLabel")
+	_wound = Ui.label("You bleed. 7 bandages you.", &"SmallLabel")
 	_wound.add_theme_color_override("font_color", SituationMap.CHOSEN)
 	strip.add_child(_wound)
 	_squads_button = Ui.button("", show_or_hide_squads)
@@ -352,7 +352,8 @@ func _who_is_with_you() -> String:
 	return " and ".join(men) if men else "nobody"
 
 
-func show_war(in_first_person: bool) -> void:
+## In first person the Order is only there while the player `looks_it_up`.
+func show_war(in_first_person: bool, looks_it_up: bool) -> void:
 	_keys_text.text = KEYS_FROM_ABOVE
 	if in_first_person:
 		_keys_text.text = KEYS_IN_PERSON + ("" if _leads_a_squad() else KEYS_OF_A_PLATOON_LEADER)
@@ -415,6 +416,7 @@ func show_war(in_first_person: bool) -> void:
 	_squads_button.visible = not in_first_person
 	_bottom.get_parent().visible = not in_first_person
 	_show_the_strip(in_first_person)
+	_panel(_who.get_parent()).visible = looks_it_up or not in_first_person
 	if not in_first_person:
 		for card in _cards:
 			card.show_war(_war, card.number in chosen_squads)

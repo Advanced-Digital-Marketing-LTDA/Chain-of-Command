@@ -33,7 +33,9 @@ const FLOOR: f32 = 0.05;
 /// Metres a second below which nobody lifts his feet.
 const STANDS: f32 = 0.15;
 /// How far around a dead man the snow is red, in metres, at least and at most.
-const BLEEDS: [f32; 2] = [0.35, 0.65];
+const BLEEDS: [f32; 2] = [0.6, 1.1];
+/// How much bloodier each wound makes someone's clothes.
+const A_WOUND: f32 = 0.45;
 
 /// How much further off than asked for a fight or a group is still looked through, in metres.
 const SPREADS: f32 = 250.0;
@@ -46,6 +48,8 @@ struct Man {
     speed: f32,
     /// From 0 to 1, always the same for him and different for the next one.
     who: f32,
+    /// How bloody his clothes are, from 0 to 1.
+    bloody: f32,
 }
 
 impl Man {
@@ -67,6 +71,7 @@ impl Man {
             pose: Pose::Dead as u8 as f32 + way.floor(),
             speed: 0.0,
             who,
+            bloody: 1.0,
         }
     }
 }
@@ -80,7 +85,7 @@ fn who(one: usize, other: usize) -> f32 {
 fn numbers(men: impl Iterator<Item = Man>) -> PackedFloat32Array {
     let numbers = men.flat_map(|man| {
         let place = rows(man.at).into_iter().flatten();
-        place.chain([man.pose, man.speed, man.who, 0.0])
+        place.chain([man.pose, man.speed, man.who, man.bloody])
     });
     numbers.collect()
 }
@@ -285,6 +290,7 @@ impl WarSession {
             pose: pose as u8 as f32,
             speed,
             who: who(index, 3),
+            bloody: (fighter.wounds.hits as f32 * A_WOUND).min(1.0),
         }
     }
 
@@ -340,6 +346,7 @@ fn in_formation(others: &Others) -> Vec<Man> {
             pose: pose as u8 as f32,
             speed: *speed,
             who: who(formation.number, formation.stand[index].place),
+            bloody: 0.0,
         }
     })
     .collect()

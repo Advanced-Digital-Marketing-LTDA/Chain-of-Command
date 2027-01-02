@@ -191,6 +191,7 @@ impl Battle {
         let is_over = !self.is_attacked() && self.crossfire.strangers.is_empty();
         for man in &mut self.fighters {
             man.ducks_for = man.ducks_for.saturating_sub(1);
+            man.down_for = man.down_for.saturating_sub(1);
             man.startled *= LASTS;
             if man.startled < FORGOTTEN {
                 man.startled = 0.0;
@@ -239,6 +240,10 @@ impl Battle {
 
     /// Whether he keeps low because of what flies around him, and how.
     pub(crate) fn gets_low(&self, man: &Fighter) -> Option<Stance> {
+        let is_low = self.is_the_player(man) && self.lies();
+        if man.is_down() || is_low {
+            return Some(Stance::Lies);
+        }
         if man.spot != man.was || self.is_the_player(man) {
             return None;
         }

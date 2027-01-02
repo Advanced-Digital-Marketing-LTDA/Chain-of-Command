@@ -29,13 +29,14 @@ The scripts need Python with `bpy`, `numpy`, `scipy`, `pillow` and `soundfile`. 
 | `house.glb` | House | `art/models.py` | CC0 |
 | `crater.glb` | Shell crater | `art/models.py` | CC0 |
 | `blood.glb` | Blood on the snow | `art/models.py` | CC0 |
-| `m27.glb` | M/27 rifle | `art/models.py` | CC0 |
+| `m27.glb` | M/27 rifle | `art/held.py` | CC0 |
+| `hand_left_*.glb`, `hand_right_*.glb`, `hand_works_*.glb`, `sleeve.glb` | The player's hands, bare and in mittens, and their sleeve | `art/held.py` | CC0 |
 | `mosin.glb` | Mosin-Nagant rifle | `art/models.py` | CC0 |
 | `svt38.glb` | SVT-38 rifle | `art/models.py` | CC0 |
 | `suomi.glb` | Suomi submachine gun | `art/models.py` | CC0 |
 | `lahti_saloranta.glb` | Lahti-Saloranta light machine gun | `art/models.py` | CC0 |
 | `degtyarev.glb` | Degtyarev light machine gun | `art/models.py` | CC0 |
-| `rifle_bolt.glb` | Bolt of the two bolt action rifles | `art/models.py` | CC0 |
+| `rifle_bolt.glb` | Bolt of the two bolt action rifles | `art/held.py` | CC0 |
 | `rifle_clip.glb` | Clip of five rounds | `art/models.py` | CC0 |
 
 The ground of the Summa battle, the trench, the barbed wire, the sky, the falling snow and the smoke have no files. The game builds them while it runs.

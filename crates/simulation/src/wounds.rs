@@ -20,6 +20,9 @@ const KILLS: f32 = 0.85;
 /// The AI bandages itself when no enemy is this close.
 const IN_PEACE: f32 = 60.0;
 
+/// How long someone lies where a hit to the leg, a shell or a grenade has thrown him.
+const STAYS_DOWN: u64 = steps_in(3);
+
 /// Where a man is hit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Part {
@@ -99,6 +102,15 @@ impl Fighter {
         self.wounds.arm |= part == Part::Arm;
         self.wounds.bandaged_at = None;
         self.fallen = self.wounds.hits >= TOO_MANY;
+        self.startled = 1.0;
+        if part == Part::Leg || by != HitBy::Bullet {
+            self.down_for = STAYS_DOWN;
+        }
+    }
+
+    /// Whether a hit has knocked him down, and he hasn't got up yet.
+    pub fn is_down(&self) -> bool {
+        self.down_for > 0
     }
 
     /// He falls with this chance, and is wounded with one that belongs to it.
@@ -241,6 +253,43 @@ mod tests {
             };
             prop_assert_eq!(man.wounds, expected);
             prop_assert_eq!(man.fallen, expected.hits == TOO_MANY);
+        }
+
+        /// Until he has got up, he goes nowhere, lies and doesn't shoot. The player can go on at once after that.
+        #[test]
+        fn a_hit_to_the_leg_a_shell_or_a_grenade_knocks_a_man_down_for_a_while(
+            part in limb(), by in hit_by(), by_hand: bool, goes_on in 0..2 * STAYS_DOWN, seed: u64,
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            let mut battle = crate::aim::tests::alone();
+            battle.next_wave_at = u64::MAX;
+            let other = man_at(Role::Finn(0), Spot::new(20.0, -10.0));
+            battle.fighters.push(other);
+            battle.tasks[0] = crate::battle::Task::Attack(Spot::new(20.0, -90.0));
+            let index = usize::from(!by_hand);
+            battle.fighters[index].is_hit(part, by, random);
+            let is_bad = part == Part::Leg || by != HitBy::Bullet;
+            for now in 0..goes_on {
+                battle.walk(Spot::new(0.0, -1.0));
+                battle.step(now, random);
+            }
+            let is_down = is_bad && goes_on < STAYS_DOWN;
+            let man = battle.fighters[index];
+            prop_assert_eq!(man.is_down(), is_down);
+            if is_down {
+                prop_assert_eq!(man.spot.z, -10.0);
+                prop_assert_eq!(battle.stance(&man), crate::Stance::Lies);
+            } else if by_hand && goes_on > if is_bad { STAYS_DOWN + 1 } else { 1 } {
+                prop_assert!(man.spot.z < -10.0);
+            }
+            if by_hand {
+                let (eyes, shots) = (battle.player_eyes(), battle.shots.len());
+                let looks = crate::Look { heading: 0.0, pitch: 0.0 };
+                battle.player_fires(looks, goes_on, random);
+                prop_assert_eq!(battle.shots.len() > shots, !is_down);
+                battle.fighters[index].down_for = 0;
+                prop_assert_eq!(battle.player_eyes() > eyes, is_down);
+            }
         }
 
         #[test]

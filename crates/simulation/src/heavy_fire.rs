@@ -65,7 +65,8 @@ pub(crate) enum Blow {
     /// A shell bursts there, and throws its splinters so far compared with one of 76 mm.
     Bursts(Spot, f32),
     /// A hand grenade does.
-    Grenade(Spot),
+    /// The player has thrown it, or someone else.
+    Grenade(Spot, bool),
     StopsATank(usize),
     /// A shell that was fired at a tank does nothing to it.
     MissesATank,
@@ -143,6 +144,7 @@ impl Battle {
             weapon: Weapon::Cannon,
             at: now,
             ends_above: Shot::AT_THE_BELT,
+            by_hand: false,
         });
     }
 
@@ -159,7 +161,7 @@ impl Battle {
         for blow in std::mem::take(&mut self.crossfire.strikes) {
             match blow {
                 Blow::Bursts(at, throws) => self.splinters_fly(at, throws, random),
-                Blow::Grenade(at) => self.grenade_bursts(at, random),
+                Blow::Grenade(at, by_hand) => self.grenade_bursts(at, by_hand, random),
                 Blow::StopsATank(tank) => self.tanks[tank].is_stopped(),
                 Blow::MissesATank => {}
                 Blow::HitsTheGun => self.loses_the_tank_gun(events),
@@ -604,8 +606,8 @@ mod tests {
                     Blow::Bursts(at, throws)
                 }
                 1 => {
-                    expected.grenade_bursts(at, random);
-                    Blow::Grenade(at)
+                    expected.grenade_bursts(at, false, random);
+                    Blow::Grenade(at, false)
                 }
                 2 if which < tanks.len() => {
                     expected.tanks[which].is_stopped();
@@ -657,7 +659,7 @@ mod tests {
             let all = battle.fighters.iter().map(|man| (man.spot, man.role.is_soviet()));
             let all: Vec<_> = all.chain(battle.tanks.iter().map(|tank| (tank.spot, tank.is_soviet()))).collect();
             let from = all.get(which).map_or(nobody, |(spot, _)| Spot::new(spot.x + off, spot.z));
-            let shot = Shot { from, to: FAR, weapon: Weapon::Cannon, at: NOON, ends_above: Shot::AT_THE_BELT };
+            let shot = Shot { from, to: FAR, weapon: Weapon::Cannon, at: NOON, ends_above: Shot::AT_THE_BELT, by_hand: false };
             let is_soviet = all.iter().any(|(spot, is_soviet)| *is_soviet && spot.distance(from) < 0.5);
             prop_assert_eq!(battle.is_from_a_soviet(&shot), is_soviet);
         }

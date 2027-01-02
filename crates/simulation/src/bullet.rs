@@ -525,6 +525,8 @@ impl Battle {
                         self.own_hits.push(OwnHit { by, metres });
                     }
                     self.fighters[index].is_hit(part, HitBy::Bullet, random);
+                    let is_killed = self.fighters[index].fallen && !is_his_own;
+                    self.killed_by_hand += u32::from(is_killed && bullet.by.by_hand);
                 }
             }
             Struck::Stranger(at, part) => {
@@ -532,17 +534,25 @@ impl Battle {
                 if !is_meant && !random.chance(it.exposed * STRAYS) {
                     into = Into::Snow;
                 } else {
-                    if it.is_soviet == bullet.by.is_soviet {
+                    let is_his_own = it.is_soviet == bullet.by.is_soviet;
+                    if is_his_own {
                         let by = bullet.by;
                         self.own_hits.push(OwnHit { by, metres });
                     }
-                    self.crossfire.away.push((at, Harm::There(part)));
+                    let harm = if bullet.by.by_hand && !is_his_own {
+                        Harm::ByHand(part)
+                    } else {
+                        Harm::There(part)
+                    };
+                    self.crossfire.away.push((at, harm));
                 }
             }
             Struck::Other(hit) => {
                 if (hit.side == Side::Soviets) == bullet.by.is_soviet {
                     let by = bullet.by;
                     self.own_hits.push(OwnHit { by, metres });
+                } else {
+                    self.killed_by_hand += u32::from(bullet.by.by_hand);
                 }
                 self.hits_away.push(hit);
             }
@@ -1180,6 +1190,22 @@ mod tests {
             prop_assert_eq!(harmed > 0, !is_covered);
             prop_assert!(harmed < BULLETS);
             prop_assert_eq!(battle.own_hits.len(), if own_side { harmed } else { 0 });
+        }
+
+        /// Whoever is only wounded doesn't count yet.
+        #[test]
+        fn every_enemy_whom_the_player_kills_is_counted(
+            metres in 10.0..90.0_f32, is_soviet: bool, by_hand: bool, hits in 0..=2_u32, height in 0.1..1.7_f32, seed: u64,
+        ) {
+            let mut battle = field(&[(is_soviet, metres, 0.0)]);
+            battle.fighters[1].wounds.hits = hits;
+            let line = Line::through(&muzzle(Load::Finnish, false), battle.fighters[1].spot, height);
+            let by = Shooter { by_hand, ..muzzle(Load::Finnish, false).by };
+            battle.flies_along(line, by, 0);
+            let random = &mut SeededRandom::new(seed);
+            (1..200).for_each(|now| battle.bullets_fly(now, random));
+            let is_killed = battle.fighters[1].fallen && is_soviet && by_hand;
+            prop_assert_eq!(battle.killed_by_hand, u32::from(is_killed));
         }
 
         #[test]

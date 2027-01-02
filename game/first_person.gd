@@ -40,6 +40,15 @@ const SHELL_LASTS := 1.2
 ## How far the head jerks down and to the side from a hit, in radians, and for how long, in seconds.
 const FLINCHES := 0.14
 const FLINCH_LASTS := 0.45
+## How far someone whom a hit has knocked down lies on their side, in radians, and how fast they fall and get up,
+## as part of it in a second.
+const LIES_ASKEW := 0.5
+const FALLS := 4.0
+const GETS_UP := 1.5
+## How far the view tilts for each metre that the player leans, in radians.
+const LEANS_TILT := 0.45
+## In seconds: how often the weather decides what the player wears on their hands.
+const DRESSES_EVERY := 5.0
 
 var heading := 0.0
 var pitch := 0.0
@@ -62,6 +71,12 @@ var _shakes_for := 0.0
 ## How often the player has been hit, and what is left of their flinch from the last one, from 1 to 0.
 var _hits := 0
 var _flinches := 0.0
+## How far the player has been knocked down, from 0 to 1.
+var _lies := 0.0
+## How far to the right the player's head is, in metres.
+var _leans := 0.0
+## How long ago the weather last decided what the player wears on their hands.
+var _since_dressed := INF
 ## How many sounds of loading are still to come.
 var _loads := 0
 
@@ -85,6 +100,7 @@ func begin(war: WarSession) -> void:
 	_was = war.player_spot()
 	_hits = war.wounds().hits
 	_flinches = 0.0
+	_lies = 0.0
 	make_current()
 
 
@@ -167,7 +183,8 @@ func looked_at() -> Vector2:
 func show_war(war: WarSession, delta: float) -> void:
 	var at := war.player_spot()
 	var has_fallen := war.player_has_fallen()
-	_eyes = move_toward(_eyes, ON_THE_GROUND if has_fallen else war.player_eyes(), RISES * delta)
+	var is_down := war.player_is_down()
+	_eyes = move_toward(_eyes, ON_THE_GROUND if has_fallen else war.player_eyes(), RISES * delta * (2.0 if is_down else 1.0))
 	var steps := floori(_walked / STEP)
 	_walked += at.distance_to(_was) if _was.distance_to(at) < 5.0 else 0.0
 	if floori(_walked / STEP) > steps:
@@ -177,8 +194,12 @@ func show_war(war: WarSession, delta: float) -> void:
 		var ahead := atan2(_was.x - at.x, _was.y - at.y)
 		heading = lerp_angle(heading, ahead, 1.0 - exp(-TURNS_AHEAD * delta))
 	_was = at
+	var moves_on := not has_fallen
 	var bob := sin(_walked * 3.2) * 0.02
-	position = Vector3(at.x, WarSession.ground_height(at) + _eyes + bob, at.y)
+	# The head goes to the side, and the view tilts with it.
+	_leans = war.leans_by() if moves_on else 0.0
+	var aside := Vector2(_leans, 0.0).rotated(-heading)
+	position = Vector3(at.x + aside.x, WarSession.ground_height(at) + _eyes + bob, at.y + aside.y)
 	var moves := 0.0 if war.is_paused() else delta
 	rests = rests and war.can_rest()
 	var follows := _handling.goes_on(moves, war, over_the_sights, rests, holds_breath and over_the_sights)
@@ -192,16 +213,21 @@ func show_war(war: WarSession, delta: float) -> void:
 	# Whoever looks through binoculars holds them in the same hands.
 	var shakes := _handling.barrel() if through_binoculars else Vector2.ZERO
 	var shock := Vector3.ZERO if has_fallen else _shake(pow(war.startled(), UnderFire.FELT), moves)
+	_lies = move_toward(_lies, 1.0 if is_down else 0.0, moves * (FALLS if is_down else GETS_UP))
 	var jerk := FLINCHES * sin(_flinches * PI)
-	rotation = Vector3(looks_up + shakes.y + shock.y - jerk, heading + shakes.x + shock.x, 0.6 if has_fallen else shock.z + jerk)
+	rotation = Vector3(looks_up + shakes.y + shock.y - jerk, heading + shakes.x + shock.x, 0.6 if has_fallen else shock.z + jerk - _leans * LEANS_TILT + LIES_ASKEW * smoothstep(0.0, 1.0, _lies))
 	var wanted := SEES
 	if through_binoculars:
 		wanted = THROUGH_BINOCULARS
 	elif over_the_sights:
 		wanted = OVER_THE_SIGHTS
 	fov = move_toward(fov, wanted, CLOSES_IN * delta)
-	_rifle.visible = not has_fallen and not through_binoculars and _bandages < 0.5
+	_rifle.visible = not has_fallen and not is_down and not through_binoculars and _bandages < 0.5
 	_rifle.is_a(war.arm())
+	_since_dressed += delta
+	if _since_dressed > DRESSES_EVERY:
+		_since_dressed = 0.0
+		_rifle.dress(war.weather().temperature)
 	_rifle.show_it(moves, over_the_sights, war.seconds_until_ready(), Vector2(bob, absf(bob)) * 0.4, _handling.barrel())
 	_hear_the_loading(war)
 

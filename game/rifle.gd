@@ -12,8 +12,12 @@ const MUZZLES: Dictionary[String, float] = {
 	"lahti_saloranta": -0.76,
 	"degtyarev": -0.8,
 }
-## What is in the player's hands is seen from so close that it needs a little shine.
-const ROUGHNESS := 0.62
+## Where the left hand holds it.
+const HELD_AT := Vector3(0.0, -0.07, -0.2)
+const SUOMI_HELD_AT := Vector3(0.0, -0.085, -0.02)
+## The knob of the bolt, and where a thumb pushes the clip, from the middle of each.
+const KNOB := Vector3(0.057, 0.0, -0.01)
+const PUSHES_AT := Vector3(0.0, 0.058, 0.0)
 
 ## Where it is held: at the hip and with the sights before the eye.
 const AT_THE_HIP := Vector3(0.13, -0.13, -0.36)
@@ -39,6 +43,7 @@ var _arm := ""
 var _bodies: Dictionary[String, Mesh] = {}
 var _bolt := Node3D.new()
 var _clip := MeshInstance3D.new()
+var _hands := Hands.new()
 var _flash := Puffs.new()
 var _flash_light := OmniLight3D.new()
 ## How far it is up, from 0 at the hip to 1 at the eye.
@@ -54,12 +59,13 @@ var _left := 0.0
 func _init() -> void:
 	add_child(_body)
 	var bolt := MeshInstance3D.new()
-	bolt.mesh = _model("rifle_bolt")
+	bolt.mesh = Models.held("rifle_bolt")
 	_bolt.position = Vector3(0.0, -0.035, 0.13)
 	_bolt.add_child(bolt)
 	add_child(_bolt)
-	_clip.mesh = _model("rifle_clip")
+	_clip.mesh = Models.held("rifle_clip")
 	add_child(_clip)
+	add_child(_hands)
 	add_child(_flash)
 	_flash_light.light_color = Gunfire.FLASH
 	_flash_light.light_energy = 2.5
@@ -76,7 +82,7 @@ func is_a(arm: String) -> void:
 		return
 	_arm = arm
 	if not arm in _bodies:
-		_bodies[arm] = _model(arm)
+		_bodies[arm] = Models.held(arm)
 	_body.mesh = _bodies[arm]
 	_bolt.visible = has_a_bolt()
 	_flash_light.position = Vector3(0.0, 0.05, MUZZLES[arm] - 0.1)
@@ -86,6 +92,10 @@ func is_a(arm: String) -> void:
 ## Whether it is worked by hand after each round and loaded with clips.
 func has_a_bolt() -> bool:
 	return _arm in ["m27", "mosin"]
+
+
+func dress(temperature: float) -> void:
+	_hands.dress(temperature)
 
 
 func kick() -> void:
@@ -122,6 +132,12 @@ func show_it(delta: float, at_the_eye: bool, left: float, sway: Vector2, points:
 	_bolt.position.z = 0.13 + BOLT_TRAVELS * bolting.y
 	_clip.visible = has_a_bolt() and loads and done > 0.2 and done < 0.75
 	_clip.position = Vector3(0.0, -0.035 + 0.09 * (1.0 - smoothstep(0.3, 0.7, done)), 0.05)
+	var place: Variant = null
+	if _clip.visible:
+		place = _clip.position + PUSHES_AT
+	elif has_a_bolt() and left > Hands.REACHES_IN:
+		place = _bolt.transform * KNOB
+	_hands.hold(delta, SUOMI_HELD_AT if _arm == "suomi" else HELD_AT, place, loads and not has_a_bolt())
 
 
 ## How far the bolt is turned and drawn back at this part of the work, each from 0 to 1.
@@ -147,9 +163,3 @@ func _show_the_flash() -> void:
 		var part := _since_fired / SMOKES_FOR
 		_flash.add(muzzle + Vector3.UP * 0.12 * part, Vector2.ONE * (0.06 + 0.26 * part), Color(Gunfire.POWDER, 0.3 * (1.0 - part)), _turns)
 	_flash.show_them()
-
-
-func _model(name_: String) -> Mesh:
-	var model := Models.mesh(name_)
-	model.surface_set_material(0, Models.painted(ROUGHNESS))
-	return model

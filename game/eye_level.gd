@@ -1,7 +1,7 @@
 class_name EyeLevel
 extends CanvasLayer
-## What the player has in first person: a compass and the rounds in their rifle. Nothing shows where it
-## points but its own barrel, and enemies are never marked.
+## What the player has in first person: the rounds in their rifle, and a compass when they ask for it. Nothing
+## shows where it points but its own barrel, and enemies are never marked. Only a kill shows for a moment.
 
 const INK := Color(0.12, 0.15, 0.2)
 const PAPER := Color(0.97, 0.97, 0.94)
@@ -14,6 +14,12 @@ const MARKS_APART := 15
 const BELOW_THE_BAR := 60.0
 const SMALL := 15
 const NOTES_WIDTH := 380.0
+## For how many seconds a kill is marked, and from where to where its four strokes go from the middle, in pixels.
+const KILL_SHOWS := 0.5
+const KILL_FROM := 5.0
+const KILL_TO := 10.0
+## For how many seconds the player reads what they carry after it has changed.
+const CARRIES_SHOW := 4.0
 const BINOCULARS := "
 shader_type canvas_item;
 uniform vec2 size;
@@ -34,6 +40,11 @@ var _carries: Label
 var _notes: Label
 var _paused: Label
 var _heading := 0.0
+## How many the player has killed, and what is left of the mark for the last one, from 1 to 0.
+var _kills := 0
+var _marked := 0.0
+var _shows_the_compass := false
+var _carries_show := 0.0
 
 
 func _ready() -> void:
@@ -54,18 +65,31 @@ func _ready() -> void:
 	stack.add_child(_carries)
 	_notes = Ui.paragraph("", NOTES_WIDTH)
 	stack.add_child(_notes)
-	_paused = Ui.label("Paused. Space goes on, H lists the keys, I shows your squad.", &"SmallLabel")
+	_paused = Ui.label("Paused. Enter goes on, H lists the keys, I shows your squad.", &"SmallLabel")
 	stack.add_child(_paused)
 
 
-func show_war(war: WarSession, eyes: FirstPerson) -> void:
+## What has happened before doesn't show.
+func begin(war: WarSession) -> void:
+	_kills = war.kills()
+	_marked = 0.0
+
+
+func show_war(war: WarSession, eyes: FirstPerson, delta: float, looks_up: bool) -> void:
+	_marked = move_toward(_marked, 0.0, delta / KILL_SHOWS)
+	if war.kills() > _kills:
+		_marked = 1.0
+	_kills = war.kills()
 	_heading = eyes.rotation.y
 	_binoculars.visible = eyes.through_binoculars
 	(_binoculars.material as ShaderMaterial).set_shader_parameter("size", _view.size)
 	_paused.visible = war.is_paused()
 	_rifle.text = _rounds(war)
-	_carries.visible = not war.player_has_fallen()
-	_carries.text = _weapon(war)
+	var carries := _weapon(war)
+	_carries_show = CARRIES_SHOW if carries != _carries.text else _carries_show - delta
+	_carries.text = carries
+	_carries.visible = not war.player_has_fallen() and (looks_up or _carries_show > 0.0)
+	_shows_the_compass = looks_up
 	var notes: PackedStringArray = [] if war.player_has_fallen() else [_wounds(war), _rest(war, eyes), _found(war)]
 	notes = PackedStringArray(Array(notes).filter(func(note: String) -> bool: return not note.is_empty()))
 	_notes.text = "\n".join(notes)
@@ -97,7 +121,7 @@ func _wounds(war: WarSession) -> String:
 	if wounds.arm:
 		parts.append("Your arm bleeds, and your aim shakes.")
 	if parts:
-		parts.append("Z bandages you.")
+		parts.append("7 bandages you.")
 	return " ".join(parts)
 
 
@@ -117,7 +141,13 @@ func _found(war: WarSession) -> String:
 
 
 func _draw_view() -> void:
-	draw_compass(_view, _heading)
+	if _shows_the_compass:
+		draw_compass(_view, _heading)
+	if _marked == 0.0:
+		return
+	for corner: Vector2 in [Vector2(-1.0, -1.0), Vector2(1.0, -1.0), Vector2(1.0, 1.0), Vector2(-1.0, 1.0)]:
+		var middle := _view.size / 2.0
+		_view.draw_line(middle + corner * KILL_FROM, middle + corner * KILL_TO, Color(PAPER, _marked), 1.5, true)
 
 
 ## For someone who looks this way, as a turn to the left from -z.

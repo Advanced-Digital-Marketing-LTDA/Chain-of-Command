@@ -14,6 +14,13 @@ static func mesh(name: String) -> Mesh:
 	return model
 
 
+## In the player's own hands.
+static func held(name: String) -> Mesh:
+	var model := mesh(name)
+	model.surface_set_material(0, _covered(preload("res://held.gdshader")))
+	return model
+
+
 static func in_the_sky(name: String) -> Mesh:
 	var model := mesh(name)
 	model.surface_set_material(0, _covered(preload("res://painted_in_the_sky.gdshader")))

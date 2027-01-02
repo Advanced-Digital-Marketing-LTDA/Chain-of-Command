@@ -83,6 +83,8 @@ func play() -> void:
 	await frames(10)
 	check(war.crouches() and war.sways(true, false) < sways, "crouching is steadier")
 	await press_key(KEY_X)
+	await _check_the_moves(war, eyes)
+	await _check_the_screen(war)
 	await press_key(KEY_B)
 	await frames(60)
 	check(eyes.fov < 15.0, "binoculars bring everything closer")
@@ -96,11 +98,11 @@ func play() -> void:
 	var own := war.own_squad()
 	eyes.pitch = -0.05
 	await frames(2)
-	await press_key(KEY_Q)
+	await press_key(KEY_PERIOD)
 	check(war.squad_transforms(0).size() == others.size(), "the other squads aren't theirs to command")
-	await press_key(KEY_E)
+	await press_key(KEY_COMMA)
 	await _until(func() -> bool: return war.is_holding_fire(own))
-	check(war.is_holding_fire(own), "E has the squad hold its fire")
+	check(war.is_holding_fire(own), "Comma has the squad hold its fire")
 	eyes.pitch = 1.0
 	await frames(2)
 	var places := war.squad_places()
@@ -209,6 +211,49 @@ func _check_the_aim(war: WarSession, eyes: FirstPerson) -> void:
 	await frames(60)
 	check(eyes._handling.is_holding_breath(true) and eyes._handling.air() < 1.0, "Shift holds the breath over the sights")
 	await release_key(KEY_SHIFT)
+
+
+## Almost nothing stays on the screen, and O brings it back for a while.
+func _check_the_screen(war: WarSession) -> void:
+	var shows_the_order := func() -> bool: return reads(WarText.squad_order(war.order(), war.player_place()))
+	await _until(func() -> bool: return not shows_the_order.call())
+	check(not reads(WarText.clock(war.unix_time())) and shows([war.rounds()], game._eye_level._rifle), "only the rounds stay on the screen")
+	await press_key(KEY_O)
+	await frames(6)
+	check(not war.is_paused() and shows_the_order.call() and reads(WarText.clock(war.unix_time())), "O shows the Order and the clock")
+	await press_key(KEY_O)
+	check(war.is_paused() and game._leader.waits_for_an_answer(), "and a second time lets the player answer")
+	await press_button("Obey")
+
+
+## Whatever the keys do shows in the player's own eyes.
+func _check_the_moves(war: WarSession, eyes: FirstPerson) -> void:
+	await frames(60)
+	var stood := eyes.position
+	await press_key(KEY_Z)
+	await frames(60)
+	check(war.lies() and eyes.position.y < stood.y - 0.5, "Z lies down")
+	await press_key(KEY_Z)
+	await frames(60)
+	check(not war.lies() and absf(eyes.position.y - stood.y) < 0.05, "and gets up")
+	for side: Array in [[KEY_E, 1.0], [KEY_Q, -1.0]]:
+		await press_key(side[0])
+		await frames(40)
+		var right := (eyes.position - stood).dot(Basis(Vector3.UP, eyes.heading).x)
+		check(right * side[1] > 0.2 and eyes.rotation.z * side[1] < 0.0, "%s leans to its side" % OS.get_keycode_string(side[0]))
+		await release_key(side[0])
+		await frames(40)
+	check(eyes.position.distance_to(stood) < 0.05, "only while it is held")
+	await press_key(KEY_SPACE)
+	var highest := 0.0
+	for _frame in 60:
+		await frames(1)
+		highest = maxf(highest, eyes.position.y - stood.y)
+	check(not war.is_paused() and highest > 0.2 and absf(eyes.position.y - stood.y) < 0.05, "Space jumps")
+	await press_key(KEY_ENTER)
+	check(war.is_paused(), "Enter pauses")
+	await press_key(KEY_SPACE)
+	check(not war.is_paused(), "and Space goes on")
 
 
 func _shows_everyone(map: SituationMap) -> bool:

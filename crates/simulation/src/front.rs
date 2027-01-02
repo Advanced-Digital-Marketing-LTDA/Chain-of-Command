@@ -3327,7 +3327,7 @@ mod tests {
             let from = band.battle.fighters.iter().find(|man| man.role.is_soviet()).unwrap().spot;
             let from = if from_a_soviet { from } else { Spot::new(from.x, from.z + 500.0) };
             let weapon = if is_a_shell { crate::Weapon::Cannon } else { crate::Weapon::Rifle };
-            let shot = crate::Shot { from, to: band.site().spot(to), weapon, at: now - ago, ends_above: 0.0 };
+            let shot = crate::Shot { from, to: band.site().spot(to), weapon, at: now - ago, ends_above: 0.0, by_hand: false };
             band.battle.shots = vec![shot];
             let mut alerts = Vec::new();
             front.notices_shots(&[], &mut alerts);

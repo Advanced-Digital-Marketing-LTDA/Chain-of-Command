@@ -421,6 +421,7 @@ Who falls, runs or does what he is told is noted for his squad.
 - `war.battle.fighters[].cuts`
 - `war.battle.fighters[].cover`
 - `war.battle.fighters[].delivery`
+- `war.battle.fighters[].down_for`
 - `war.battle.fighters[].drill.places_the_gun`
 - `war.battle.fighters[].drill.spreads_out`
 - `war.battle.fighters[].drill.takes_turns`
@@ -473,6 +474,7 @@ Who falls, runs or does what he is told is noted for his squad.
 - `war.battle.fighters[].wounds.hits`
 - `war.battle.fighters[].wounds.leg`
 - `war.battle.holds_fire`
+- `war.battle.killed_by_hand`
 - `war.battle.landings[].above`
 - `war.battle.landings[].at`
 - `war.battle.landings[].into`
@@ -481,8 +483,17 @@ Who falls, runs or does what he is told is noted for his squad.
 - `war.battle.landings`
 - `war.battle.leader_down`
 - `war.battle.led`
+- `war.battle.moves.climbs`
+- `war.battle.moves.gait`
+- `war.battle.moves.jumps`
+- `war.battle.moves.leans`
+- `war.battle.moves.lies`
+- `war.battle.moves.speed.x`
+- `war.battle.moves.speed.z`
+- `war.battle.moves.wants_to_lean`
 - `war.battle.serves`
 - `war.battle.shots[].at`
+- `war.battle.shots[].by_hand`
 - `war.battle.shots[].ends_above`
 - `war.battle.shots[].from.x`
 - `war.battle.shots[].from.z`

@@ -2,8 +2,8 @@
 
 use godot::prelude::*;
 use simulation::{
-    Arm, Command, Hold, JobKind, Kit, Look, Post, Seat, Session, Spot, SquadPost, SquadReport,
-    SquadTask, Trade, War,
+    Arm, Command, Gait, Hold, JobKind, Kit, Look, Post, Seat, Session, Spot, SquadPost,
+    SquadReport, SquadTask, Trade, War,
 };
 
 use crate::{WarSession, claim_name, count, land, map, mood_name, seasoning_name, whole};
@@ -98,6 +98,18 @@ impl WarSession {
     #[func]
     fn player_eyes(&self) -> f32 {
         self.session.war().battle().player_eyes()
+    }
+
+    /// How many enemies the player has killed.
+    #[func]
+    fn kills(&self) -> i64 {
+        self.session.war().battle().killed_by_hand().into()
+    }
+
+    /// Whether a hit has knocked the player down.
+    #[func]
+    fn player_is_down(&self) -> bool {
+        self.session.war().battle().player().is_down()
     }
 
     /// How much bullets and shells that only just missed the player trouble them, from 0 to 1.
@@ -309,6 +321,43 @@ impl WarSession {
     #[func]
     fn crouches(&self) -> bool {
         self.session.war().battle().crouches()
+    }
+
+    #[func]
+    fn lie_down(&mut self, lies: bool) {
+        self.session.command(Command::Lie(lies));
+    }
+
+    #[func]
+    fn lies(&self) -> bool {
+        self.session.war().battle().lies()
+    }
+
+    /// Whether the player walks, and if not, whether they sprint instead of jogging.
+    #[func]
+    fn go_at(&mut self, walks: bool, sprints: bool) {
+        self.session.command(Command::Goes(match () {
+            () if walks => Gait::Walks,
+            () if sprints => Gait::Sprints,
+            () => Gait::Jogs,
+        }));
+    }
+
+    /// From -1 to the left to 1 to the right.
+    #[func]
+    fn lean(&mut self, side: f32) {
+        self.session.command(Command::Lean(side));
+    }
+
+    /// How far to the right the player's head is because they lean, in metres.
+    #[func]
+    fn leans_by(&self) -> f32 {
+        self.session.war().battle().leans_by()
+    }
+
+    #[func]
+    fn jump(&mut self) {
+        self.session.command(Command::Jump);
     }
 
     /// Has a squad take a place, and shoot on the way there.

@@ -9,6 +9,7 @@ use crate::grenades::FUSE;
 use crate::ground::{BARBED_WIRE, LINE};
 use crate::jobs::Craft;
 use crate::morale::Morale;
+use crate::moving::Moves;
 use crate::neighbours::Crossfire;
 use crate::nerves::Nerves;
 use crate::own_men::OwnMan;
@@ -197,7 +198,7 @@ pub(crate) const fn pace(metres_per_second: f32) -> f32 {
 }
 
 /// A point on the ground, in metres from the middle of the Battlefield. The Soviets come from -z.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Default)]
 pub struct Spot {
     pub x: f32,
     pub z: f32,
@@ -347,6 +348,8 @@ pub struct Fighter {
     pub(crate) startled: f32,
     /// For how many more steps he hides from shells.
     pub(crate) ducks_for: u64,
+    /// For how many more steps he lies where a hit has thrown him.
+    pub(crate) down_for: u64,
     /// What he hides behind, and how.
     pub(crate) cover: Option<(Spot, Stance)>,
 }
@@ -371,6 +374,8 @@ pub struct Shot {
     pub(crate) at: u64,
     /// How high above the ground it ends, in metres.
     pub ends_above: f32,
+    /// Whether it is a grenade of the player's.
+    pub(crate) by_hand: bool,
 }
 
 impl Shot {
@@ -500,8 +505,9 @@ pub struct Battle {
     pub(crate) wanted: Task,
     /// Whether they have changed their mind about that since the player was last told.
     wants_something_else: bool,
-    /// Whether the player crouches, and whether the enemy hardly sees them for it.
-    crouches: bool,
+    pub(crate) moves: Moves,
+    /// Whether the player crouches, and whether the enemy hardly sees them for that or for lying down.
+    pub(crate) crouches: bool,
     pub(crate) is_hidden: bool,
     /// Whether the Platoon Leader keeps down too. They do while every squad does, unless they shoot.
     leader_down: bool,
@@ -550,6 +556,8 @@ pub struct Battle {
     pub(crate) others: Vec<Formation>,
     #[serde(skip)]
     pub(crate) hits_away: Vec<Hit>,
+    /// How many enemies the player has killed here.
+    pub(crate) killed_by_hand: u32,
     /// Who has just hit a man of his own side.
     #[serde(skip)]
     pub(crate) own_hits: Vec<OwnHit>,
@@ -593,6 +601,7 @@ impl Battle {
             serves: None,
             wanted: Task::Follow,
             wants_something_else: false,
+            moves: Moves::default(),
             crouches: false,
             is_hidden: false,
             leader_down: false,
@@ -621,6 +630,7 @@ impl Battle {
             landings: Vec::new(),
             others: Vec::new(),
             hits_away: Vec::new(),
+            killed_by_hand: 0,
             own_hits: Vec::new(),
             nerves: None,
             rations: Rations::PLENTY,
@@ -949,6 +959,7 @@ impl Battle {
         for tank in &mut self.tanks {
             tank.is_measured_from(from, to);
         }
+        self.moves.are_turned(|spot| from.moved(spot, to));
         let leader = self.leader().spot;
         for (squad, task) in self.tasks.iter_mut().enumerate() {
             let is_with_the_player = self.led == Some(squad);
@@ -1237,6 +1248,7 @@ impl Battle {
         (self.led, self.serves) = (None, None);
         self.the_squads_runners_are_free();
         (self.crouches, self.is_hidden) = (false, false);
+        self.moves.stand_still();
         self.walk = Spot::new(0.0, 0.0);
         self.walk_by_hand = Spot::new(0.0, 0.0);
     }
@@ -1735,6 +1747,10 @@ impl Battle {
     /// Whether the player crouches from now on. It hides them until they shoot, and slows them down.
     pub(crate) fn crouch(&mut self, crouches: bool) {
         self.crouches = crouches;
+        if crouches {
+            self.lie_down(false);
+            self.crouches = true;
+        }
     }
 
     pub fn crouches(&self) -> bool {
@@ -2010,6 +2026,7 @@ impl Battle {
             weapon: Weapon::Rifle,
             at: now,
             ends_above: Shot::AT_THE_BELT,
+            by_hand: false,
         });
         let Some((body, group)) = other else {
             let ground = self.height_of(aim);
@@ -2087,7 +2104,8 @@ impl Battle {
         }
         let leader_was_quiet = now >= self.leader().ready_at + STAYS_ENGAGED;
         self.leader_down = leader_was_quiet && self.down.iter().all(|down| *down);
-        self.is_hidden = self.crouches && now >= self.player().ready_at + STAYS_ENGAGED;
+        self.is_hidden =
+            (self.crouches || self.lies()) && now >= self.player().ready_at + STAYS_ENGAGED;
         self.answer_the_trench(now);
         self.drive_tanks(now, random);
         self.cut_the_wire();
@@ -2309,25 +2327,28 @@ impl Battle {
                 continue;
             }
             let mut fighter = *fighter;
+            // How hard it is for the player, where a sprint is 1.
+            let mut effort = None;
             let (goal, pace) = match fighter.role {
+                Role::Leader if self.plays_the_leader() => {
+                    let on_the_way = self.on_the_way;
+                    let (to, pace, hard) = self.player_goes(&fighter, self.walk, on_the_way, now);
+                    effort = Some(hard);
+                    (to, pace)
+                }
                 Role::Leader => {
                     let walk = self.walk;
                     let ahead = Spot::new(fighter.spot.x + walk.x, fighter.spot.z + walk.z);
                     let pace = self.on_the_way.unwrap_or(LEADER_RUN);
-                    let slow = if self.plays_the_leader() {
-                        self.slowed()
-                    } else {
-                        1.0
-                    };
-                    (self.on_the_ground(ahead), pace * slow)
+                    (self.on_the_ground(ahead), pace)
                 }
                 Role::Finn(squad) if fighter.by_hand => {
                     men_seen[squad] += 1;
+                    let marches = self.marches_by_hand.or(self.on_the_way);
                     let walk = self.walk_by_hand;
-                    let ahead = Spot::new(fighter.spot.x + walk.x, fighter.spot.z + walk.z);
-                    let pace = self.marches_by_hand.or(self.on_the_way);
-                    let pace = pace.unwrap_or(LEADER_RUN);
-                    (self.on_the_ground(ahead), pace * self.slowed())
+                    let (to, pace, hard) = self.player_goes(&fighter, walk, marches, now);
+                    effort = Some(hard);
+                    (to, pace)
                 }
                 Role::Finn(squad) => {
                     let march = match self.marches_by_hand {
@@ -2392,6 +2413,11 @@ impl Battle {
                     }
                 }
             };
+            let goal = if fighter.is_down() {
+                fighter.spot
+            } else {
+                goal
+            };
             let stops = fighter.stops_to_shoot(now) && now >= fighter.moves_until;
             let stands = fighter.spot == goal || stops;
             if fighter.role.is_soviet() {
@@ -2413,7 +2439,8 @@ impl Battle {
             } else {
                 pace
             };
-            fighter.breathes(runs && pace > TIRES_FROM);
+            let runs = f32::from(u8::from(runs && pace > TIRES_FROM));
+            fighter.breathes(effort.filter(|_| !marches).unwrap_or(runs));
             if !stands {
                 fighter.move_towards(goal, pace);
             }
@@ -2486,12 +2513,6 @@ impl Battle {
             1.0
         };
         (there, pace * faster)
-    }
-
-    /// How much of their pace the player keeps.
-    fn slowed(&self) -> f32 {
-        const CROUCHING: f32 = 0.4;
-        if self.crouches { CROUCHING } else { 1.0 }
     }
 
     /// Every other man stops to shoot at enemies while the rest go on, unless they are about to be where they
@@ -2656,6 +2677,7 @@ impl Battle {
                 weapon: Weapon::Rifle,
                 at: now,
                 ends_above: Shot::AT_THE_BELT,
+                by_hand: false,
             });
             self.fighters[loser].loses_hand_to_hand();
         }
@@ -2673,6 +2695,10 @@ impl Battle {
             .map(|(index, _)| index)
     }
 
+    pub fn killed_by_hand(&self) -> u32 {
+        self.killed_by_hand
+    }
+
     /// Whether an attacker lies in front of the barbed wire, where others are cutting it.
     pub fn lies_down(&self, fighter: &Fighter) -> bool {
         fighter.attacks()
@@ -2684,8 +2710,10 @@ impl Battle {
 
     /// How someone keeps himself now, outside a trench.
     pub fn stance(&self, fighter: &Fighter) -> Stance {
-        if self.lies_down(fighter) {
+        if fighter.is_down() || self.lies_down(fighter) {
             Stance::Lies
+        } else if self.is_the_player(fighter) && self.players_stance() != Stance::Up {
+            self.players_stance()
         } else if fighter.spot != fighter.was || self.works.is_dug_in(fighter.spot) {
             Stance::Up
         } else {
@@ -2738,7 +2766,8 @@ impl Battle {
                 || self.keeps_down(&fighter) && !self.is_found(&fighter)
                 || self.waits_to_fire(&fighter)
                 || fighter.wounds.bandaged_at.is_some();
-            if !fighter.can_fight() || moving || busy || fighter.ready_at > now {
+            if !fighter.can_fight() || fighter.is_down() || moving || busy || fighter.ready_at > now
+            {
                 continue;
             }
             let tactics = fighter.tactics();
@@ -2994,6 +3023,7 @@ impl Battle {
             weapon,
             at: now,
             ends_above: Shot::AT_THE_BELT,
+            by_hand: false,
         });
         if target.role.is_soviet() {
             self.last_fire_at = now;
@@ -3197,6 +3227,7 @@ impl Fighter {
             has_murdered: false,
             startled: 0.0,
             ducks_for: 0,
+            down_for: 0,
             cover: None,
         }
     }
@@ -3274,10 +3305,10 @@ impl Fighter {
         MARCH + (pace - MARCH) * (self.breath / SHORT_OF_BREATH).min(1.0)
     }
 
-    /// Those with more stamina can run for longer.
-    pub(crate) fn breathes(&mut self, runs: bool) {
-        let by = if runs {
-            -1.0 / (BREATH_LASTS * self.skills.with(self.morale.experience()))
+    /// Those with more stamina can run for longer. An effort of 1 is a run.
+    pub(crate) fn breathes(&mut self, effort: f32) {
+        let by = if effort > 0.0 {
+            -effort / (BREATH_LASTS * self.skills.with(self.morale.experience()))
         } else {
             1.0 / BREATH_COMES_BACK
         };
@@ -3434,7 +3465,7 @@ mod tests {
         let mut metres = 0.0;
         for step in 0..steps_in(seconds) {
             // Back and forth, so that they never reach the edge.
-            let way = if step / 200 % 2 == 0 { 1.0 } else { -1.0 };
+            let way = if step / 100 % 2 == 0 { 1.0 } else { -1.0 };
             battle.walk(Spot::new(way, 0.0));
             battle.move_everyone(step);
             metres += battle.leader().spot.distance(battle.leader().was);
@@ -3444,30 +3475,32 @@ mod tests {
         metres
     }
 
-    #[test]
-    fn whoever_runs_for_too_long_gets_slower_until_they_have_rested() {
-        let after_a_minute = |who| {
-            let mut battle = Battle::new(&mut SeededRandom::new(1));
-            battle.leader_is(who);
-            let metres = runs(&mut battle, 60);
-            (battle, metres)
-        };
-        let (_, untrained) = after_a_minute((Skills::NONE, 0.0));
-        let (mut battle, new) = after_a_minute((Skills::OF_A_NEW_FINN, 0.0));
-        let (_, veteran) = after_a_minute((Skills::OF_A_NEW_FINN, 1.0));
-        assert!(
-            untrained < new - 20.0 && new < veteran,
-            "{untrained} {new} {veteran}"
-        );
-        assert!((veteran - 210.0).abs() < 1.0, "{veteran}");
-        assert!(battle.player_breath() < SHORT_OF_BREATH);
-        let tired = runs(&mut battle, 10);
-        assert!(tired < 25.0, "{tired}");
-        for step in 0..steps_in(90) {
-            battle.move_everyone(step);
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(16))]
+        #[test]
+        fn whoever_sprints_for_too_long_gets_slower_until_they_have_rested(
+            experience in 0.0..0.6_f32, seconds in 90..150_u64, rests in 90..120_u64,
+        ) {
+            let after = |skills, experience| {
+                let mut battle = Battle::new(&mut SeededRandom::new(1));
+                battle.leader_is((skills, experience));
+                battle.goes_at(crate::moving::Gait::Sprints);
+                let fresh = runs(&mut battle, 10);
+                let metres = fresh + runs(&mut battle, seconds);
+                let breath = battle.player_breath();
+                (battle, fresh, metres, breath)
+            };
+            let (_, _, untrained, none) = after(Skills::NONE, experience);
+            let (_, _, veteran, most) = after(Skills::OF_A_NEW_FINN, experience + 0.2);
+            let (mut battle, fresh, new, left) = after(Skills::OF_A_NEW_FINN, experience);
+            proptest::prop_assert!(untrained < new && new <= veteran, "{untrained} {new} {veteran}");
+            proptest::prop_assert!(none <= left && left <= most && none < SHORT_OF_BREATH);
+            let mut tired = after(Skills::NONE, experience).0;
+            proptest::prop_assert!(runs(&mut tired, 10) < 0.9 * fresh);
+            (0..steps_in(rests)).for_each(|step| battle.move_everyone(step));
+            proptest::prop_assert!(battle.player_breath() > left);
+            proptest::prop_assert!((runs(&mut battle, 10) - fresh).abs() < 0.1 * fresh);
         }
-        assert!(battle.player_breath() > 0.99);
-        assert!((runs(&mut battle, 10) - 35.0).abs() < 0.5);
     }
 
     #[test]
@@ -4504,24 +4537,29 @@ mod tests {
                 battle.walk(walks);
             } else {
                 battle.fighters[who].by_hand = true;
+                let Role::Finn(squad) = battle.fighters[who].role else { unreachable!() };
+                battle.led = Some(squad);
                 battle.walk_by_hand = walks;
             }
+            // The player needs a moment to get going and to climb out of a trench.
+            let steps = 60;
             let goes = |crouches: bool| {
                 let mut battle = battle.clone();
                 battle.crouches = crouches;
-                battle.move_everyone(0);
-                let (now, was) = (battle.fighters[who].spot, battle.fighters[who].was);
+                let was = battle.fighters[who].spot;
+                (0..steps).for_each(|step| battle.move_everyone(step));
+                let now = battle.fighters[who].spot;
                 Spot::new(now.x - was.x, now.z - was.z)
             };
             let (upright, crouching) = (goes(false), goes(true));
             let far = |it: Spot| it.distance(Spot::new(0.0, 0.0));
             let along = |it: Spot| it.x * way.sin() + it.z * way.cos();
             for it in [upright, crouching] {
-                proptest::prop_assert!((along(it) - far(it)).abs() < 1e-3);
+                proptest::prop_assert!((along(it) - far(it)).abs() < 1e-2);
             }
             proptest::prop_assert!(0.0 < far(crouching) && far(crouching) < 0.9 * far(upright));
             if let Some(march) = march {
-                proptest::prop_assert!((far(upright) - pace(march)).abs() < 1e-3);
+                proptest::prop_assert!((far(upright) - steps as f32 * pace(march)).abs() < 1e-2);
             }
         }
 

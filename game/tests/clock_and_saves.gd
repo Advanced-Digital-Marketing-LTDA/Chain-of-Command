@@ -32,10 +32,10 @@ func _run() -> void:
 	await _press(KEY_F9)
 	_check(_game.war == war and _message() != said, "loading without a save changes nothing, and says so")
 
-	await _press(KEY_SPACE)
+	await _press(KEY_ENTER)
 	var paused_at := war.unix_time()
 	await _frames(70)
-	_check(war.is_paused() and war.unix_time() == paused_at, "space stops time")
+	_check(war.is_paused() and war.unix_time() == paused_at, "Enter stops time")
 
 	for _press_count in 4:
 		await _press(KEY_EQUAL)
@@ -48,7 +48,7 @@ func _run() -> void:
 	_check(war.speed() == 1 and _message() == _game.ALERTS["shelling_began"], "shelling slows time and tells the player")
 	_check(_craters() > 0, "shells leave craters")
 
-	await _press(KEY_SPACE)
+	await _press(KEY_ENTER)
 	said = _message()
 	await _press(KEY_F5)
 	var saved := war.save()
@@ -80,7 +80,7 @@ func _run() -> void:
 		push_error("made up by the test")
 	_game._log.close()
 	var written := FileAccess.get_file_as_string(LOG)
-	for expected: String in ["Told: " + _game.ALERTS["shelling_began"], "Pressed Space", "platoon_leader, %d×" % speeds[-1], "platoon_leader, paused", "player at ", "made up by the test", "The game was closed."]:
+	for expected: String in ["Told: " + _game.ALERTS["shelling_began"], "Pressed Enter", "platoon_leader, %d×" % speeds[-1], "platoon_leader, paused", "player at ", "made up by the test", "The game was closed."]:
 		_check(expected in written, "the play log has: " + expected)
 	_check(written.count("made up by the test") == 2, "an error that keeps coming doesn't fill the log")
 

@@ -3,16 +3,19 @@
 use crate::SeededRandom;
 use crate::battle::{Battle, Shot, Spot, Weapon};
 use crate::bullet::Line;
+use crate::footwork::Stance;
 use crate::tank::THROWS_WITHIN;
 use serde::{Deserialize, Serialize};
 
 /// Where the player's eyes are above the ground, in metres.
 const STANDS: f32 = 1.6;
 const CROUCHES: f32 = 1.0;
+const LIES: f32 = 0.35;
 /// How far the barrel of someone average sways on their feet, in radians, and what crouching, resting it on
 /// something, moving, having no breath left and not using the sights do to that.
 const SWAYS: f32 = 0.008;
 const STEADIER: f32 = 0.6;
+const STEADIEST: f32 = 0.4;
 const RESTED: f32 = 0.3;
 const ON_THE_MOVE: f32 = 3.0;
 const WINDED: f32 = 2.0;
@@ -21,8 +24,9 @@ const FROM_THE_HIP: f32 = 2.0;
 const SPREAD: f32 = 0.0005;
 /// How close a trunk has to be to rest a weapon on it, in metres.
 const TRUNK_WITHIN: f32 = 1.2;
-/// How much of a kick is left for someone who crouches, and with the weapon on something.
+/// How much of a kick is left for someone who crouches or lies, and with the weapon on something.
 const KICKS_LESS: f32 = 0.8;
+const KICKS_LYING: f32 = 0.65;
 const KICKS_LEAST: f32 = 0.55;
 /// A charge can be thrown at a tank this far from where the player looks, in radians.
 const AHEAD: f32 = 0.5;
@@ -45,8 +49,14 @@ pub struct Hold {
 impl Battle {
     /// How high the player's eyes are above the snow.
     pub fn player_eyes(&self) -> f32 {
-        let above = if self.crouches() { CROUCHES } else { STANDS };
-        above + self.floor(self.player().spot)
+        let above = match () {
+            () if self.player().is_down() || self.lies() => LIES,
+            () if self.crouches() => CROUCHES,
+            () => STANDS,
+        };
+        // Whoever climbs out gets higher on the way.
+        let floor = self.floor(self.player().spot) * (1.0 - self.climbed());
+        above + floor + self.jumps_by()
     }
 
     /// The player fires where their barrel points, or throws a charge at a tank there that is close enough. The bullet
@@ -55,7 +65,7 @@ impl Battle {
         let Look { heading, pitch } = look;
         let index = self.player_index();
         let player = self.fighters[index];
-        if player.fallen || player.ready_at > now {
+        if player.fallen || player.is_down() || player.ready_at > now {
             return;
         }
         self.fighters[index].heading = heading;
@@ -71,16 +81,18 @@ impl Battle {
             heading + random.between(-SPREAD, SPREAD),
             pitch + random.between(-SPREAD, SPREAD),
         );
+        let from = self.leans_to(heading);
         let eye = self.height_of(player.spot) + self.player_eyes();
         let sight = player.kit.sight as f32;
-        let line = Line::new(player.spot, eye, ways, player.kit.arm.load()).raised_for(sight);
+        let line = Line::new(from, eye, ways, player.kit.arm.load()).raised_for(sight);
         let there = line.at(sight);
         self.shots.push(Shot {
-            from: player.spot,
+            from,
             to: there,
             weapon: Weapon::Rifle,
             at: now,
             ends_above: (line.height(sight) - self.height_of(there)).max(0.0),
+            by_hand: false,
         });
         let by = self.players_muzzle().by;
         self.flies_along(line, by, now);
@@ -120,7 +132,11 @@ impl Battle {
     /// closer to where they aim.
     pub fn sways(&self, hold: Hold) -> f32 {
         let player = self.player();
-        let stance = if self.crouches() { STEADIER } else { 1.0 };
+        let stance = match self.players_stance() {
+            Stance::Lies => STEADIEST,
+            Stance::Kneels => STEADIER,
+            Stance::Up => 1.0,
+        };
         let rests = if self.is_rested(hold) { RESTED } else { 1.0 };
         let moves = if player.spot == player.was {
             1.0
@@ -137,10 +153,12 @@ impl Battle {
     pub fn lets_a_kick_through(&self, hold: Hold) -> f32 {
         if self.is_rested(hold) {
             KICKS_LEAST
-        } else if self.crouches() {
-            KICKS_LESS
         } else {
-            1.0
+            match self.players_stance() {
+                Stance::Lies => KICKS_LYING,
+                Stance::Kneels => KICKS_LESS,
+                Stance::Up => 1.0,
+            }
         }
     }
 }

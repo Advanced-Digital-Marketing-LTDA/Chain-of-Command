@@ -33,7 +33,7 @@ impl Battle {
     pub(crate) fn player_throws(&mut self, look: Look, now: u64) {
         let index = self.player_index();
         let player = self.fighters[index];
-        if player.fallen || player.ready_at > now {
+        if player.fallen || player.is_down() || player.ready_at > now {
             return;
         }
         let metres = flies(look.pitch, self.player_eyes());
@@ -57,6 +57,7 @@ impl Battle {
             weapon: Weapon::Grenade,
             at: now,
             ends_above: 0.0,
+            by_hand: index == self.player_index(),
         });
     }
 
@@ -68,7 +69,8 @@ impl Battle {
         let player = self.player_index();
         for index in 0..self.fighters.len() {
             let man = self.fighters[index];
-            let is_free = man.can_fight() && man.ready_at <= now && !self.keeps_down(&man);
+            let is_free =
+                man.can_fight() && !man.is_down() && man.ready_at <= now && !self.keeps_down(&man);
             if index == player || man.kit.grenades == 0 || !is_free {
                 continue;
             }
@@ -113,19 +115,21 @@ impl Battle {
     /// A grenade hits whoever is close when its fuse has burned down, on either side.
     pub(crate) fn grenades_burst(&mut self, now: u64, random: &mut SeededRandom) {
         let burst = |shot: &&Shot| shot.weapon == Weapon::Grenade && shot.at + FUSE == now;
-        let bursts: Vec<Spot> = self
+        let bursts: Vec<(Spot, bool)> = self
             .shots
             .iter()
             .filter(burst)
-            .map(|shot| shot.to)
+            .map(|shot| (shot.to, shot.by_hand))
             .collect();
-        for at in bursts {
-            self.grenade_bursts(at, random);
-            self.crossfire.heavy.push((None, Blow::Grenade(at)));
+        for (at, by_hand) in bursts {
+            self.grenade_bursts(at, by_hand, random);
+            self.crossfire
+                .heavy
+                .push((None, Blow::Grenade(at, by_hand)));
         }
     }
 
-    pub(crate) fn grenade_bursts(&mut self, at: Spot, random: &mut SeededRandom) {
+    pub(crate) fn grenade_bursts(&mut self, at: Spot, by_hand: bool, random: &mut SeededRandom) {
         let is_dug_in = |spot: Spot| self.works.is_dug_in(spot);
         let lands_in_a_trench = is_dug_in(at);
         let walls: Vec<bool> = self
@@ -144,6 +148,8 @@ impl Battle {
             };
             let chance = (-(man.spot.distance(at) / reach).powi(2)).exp();
             man.may_fall(chance, HitBy::Grenade, random);
+            let is_killed = man.fallen && man.role.is_soviet();
+            self.killed_by_hand += u32::from(is_killed && by_hand);
         }
     }
 
@@ -286,7 +292,7 @@ mod tests {
             let far = Spot::new(10.0 * REACHES, 0.0);
             let mut battle = scene(far, &[(role(is_soviet), there), (role(is_soviet), far)]);
             let weapon = if other_weapon { Weapon::Rifle } else { Weapon::Grenade };
-            battle.shots.push(Shot { from: far, to: there, weapon, at: thrown_at, ends_above: 0.0 });
+            battle.shots.push(Shot { from: far, to: there, weapon, at: thrown_at, ends_above: 0.0, by_hand: false });
             for now in thrown_at..=thrown_at + 2 * FUSE {
                 battle.grenades_burst(now, random);
                 let has_burst = !other_weapon && now >= thrown_at + FUSE;
@@ -301,13 +307,25 @@ mod tests {
         }
 
         #[test]
+        fn every_enemy_whom_a_grenade_of_the_players_kills_is_counted(
+            men in proptest::collection::vec((any::<bool>(), 0.0..6.0_f32), 0..6), by_hand: bool, seed: u64,
+        ) {
+            let who = |is_soviet| if is_soviet { Role::Soviet(0) } else { Role::Finn(0) };
+            let men: Vec<_> = men.iter().map(|(is_soviet, x)| (who(*is_soviet), Spot::new(*x, 0.0))).collect();
+            let mut battle = scene(Spot::new(0.0, -90.0), &men);
+            battle.grenade_bursts(Spot::new(0.0, 0.0), by_hand, &mut SeededRandom::new(seed));
+            let dead = battle.fighters.iter().filter(|man| man.fallen && man.role.is_soviet()).count();
+            prop_assert_eq!(battle.killed_by_hand as usize, if by_hand { dead } else { 0 });
+        }
+
+        #[test]
         fn a_grenade_hits_whoever_is_close_and_walls_stop_most_of_it(
             decimetres in 0..60_u8, closer in 0.0..1.0_f32, seed: u64, who_is_in in 0..3_u8,
         ) {
             let in_front_of_the_trench = crate::Works::trench()[0].z;
             let after = |man: Spot, at: Spot| {
                 let mut battle = scene(Spot::new(0.0, -90.0), &[(Role::Finn(0), man)]);
-                battle.grenade_bursts(at, &mut SeededRandom::new(seed));
+                battle.grenade_bursts(at, false, &mut SeededRandom::new(seed));
                 let man = battle.fighters[MAN];
                 (man.fallen, man.wounds)
             };
@@ -345,7 +363,7 @@ mod tests {
                 })
                 .collect();
             let mut battle = scene(Spot::new(0.0, -90.0), &men);
-            battle.grenade_bursts(Spot::new(0.0, 0.0), random);
+            battle.grenade_bursts(Spot::new(0.0, 0.0), false, random);
             let fell = battle.fighters.iter().filter(|it| it.fallen).count() as f32 / MEN as f32;
             prop_assert!((fell - (REACHES / WITHIN).powi(2)).abs() < 0.045, "{fell}");
         }
@@ -556,7 +574,7 @@ mod tests {
             prop_assert!(!gone.splinters_reach(at, throws));
             let before = gone.clone();
             gone.splinters_fly(at, throws, &mut SeededRandom::new(seed));
-            gone.grenade_bursts(at, &mut SeededRandom::new(seed));
+            gone.grenade_bursts(at, false, &mut SeededRandom::new(seed));
             prop_assert_eq!(gone, before);
         }
 

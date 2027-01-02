@@ -179,6 +179,10 @@ func show_only_the_clock(only: bool) -> void:
 	_front.visible = not only
 
 
+func show_the_bar(shows: bool) -> void:
+	_bar.visible = shows
+
+
 func show_clock(unix_time: int, speed: int, paused: bool) -> void:
 	_date.text = WarText.short_date(unix_time)
 	_time.text = WarText.clock(unix_time)

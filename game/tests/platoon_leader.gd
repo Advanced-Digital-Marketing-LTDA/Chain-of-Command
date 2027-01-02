@@ -10,7 +10,7 @@ func play() -> void:
 	await press_key(KEY_I)
 	check(reads(WarText.supplies(war.own_supplies())), "the leader knows what the company has")
 	check(reads(WarText.order(war.order())), "the day starts with an Order and its reason")
-	await press_key(KEY_SPACE)
+	await press_key(KEY_ENTER)
 	check(war.is_paused(), "time waits for an answer")
 	await press_button("Obey")
 	check(war.reports()[0].written_claim == "will_obey", "the answer goes back as a Confirmation")
@@ -22,9 +22,10 @@ func play() -> void:
 	await release_key(KEY_W)
 	var ran := war.player_spot() - start
 	check(ran.x < -1.0 and absf(ran.x - ran.y) < 0.01, "W runs up the screen")
+	await frames(30)
 	var stopped := war.player_spot()
 	await frames(30)
-	check(war.player_spot().distance_to(stopped) < 0.2, "letting go stops")
+	check(war.player_spot().distance_to(stopped) < 0.01, "letting go stops")
 
 	var others := war.squad_transforms(0)
 	await press_key(KEY_3)

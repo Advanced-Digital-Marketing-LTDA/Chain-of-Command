@@ -62,6 +62,7 @@ mod long_war;
 #[cfg(test)]
 mod monitored;
 mod morale;
+mod moving;
 mod neighbours;
 mod nerves;
 mod outcome;
@@ -155,6 +156,7 @@ pub use isthmus::{
 pub use jobs::Trade;
 pub use links::{Carrier, Location, RadioHelp, wire};
 pub use morale::Mood;
+pub use moving::Gait;
 pub use neighbours::Neighbour;
 pub use patrol::Patrol;
 pub use people::{Class, Event, Fault, KEPT, Owner, PIECE, Person, Sample, Seen, Watch};

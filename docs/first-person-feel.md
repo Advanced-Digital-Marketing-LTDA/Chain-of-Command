@@ -32,10 +32,10 @@ These are ideas to learn from. Their code isn't used.
 | Breath and a rest steady the aim | Only crouching does | 1 |
 | Near misses are felt | They [blur and shake the view](under-fire.md), for the AI too. Built. | 2 |
 | Walls and woods change the sound | Only distance does | 2 |
-| Walking, running and sprinting | One pace, 3.5 m a second, at once in every direction | 3 |
-| Lying down, leaning, climbing | Standing and crouching. The AI's men can lie down, the player can't. | 3 |
-| Hands on the weapon | The weapon floats | 4 |
-| A detailed weapon | About 1,400 triangles and no textures | 4 |
+| Walking, running and sprinting | [Three paces, with a moment to start and stop](moving.md). Built. | 3 |
+| Lying down, leaning, climbing | [All of them, and jumping](moving.md). Built, but for fences and windows. | 3 |
+| Hands on the weapon | Hands in mittens hold it, work the bolt and push in the clip. Above 5 °C they are bare. Built. | 4 |
+| A detailed weapon | The M/27 has 13,000 triangles, with photographs of wood and steel. The other five have about 1,000. | 4 |
 | Men who flinch and stumble | 25 poses, most of them for walking and running | 5 |
 
 ## Steps

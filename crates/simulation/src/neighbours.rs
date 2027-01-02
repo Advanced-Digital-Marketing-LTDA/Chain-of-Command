@@ -98,6 +98,8 @@ pub(crate) enum Fight {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Harm {
     There(Part),
+    /// The same from the player, whose enemy he is.
+    ByHand(Part),
     /// He has lost hand to hand.
     Falls,
 }
@@ -313,6 +315,7 @@ impl Battle {
             weapon,
             at,
             ends_above: Shot::AT_THE_BELT,
+            by_hand: false,
         });
     }
 
@@ -341,6 +344,10 @@ impl Battle {
             match harm {
                 _ if man.fallen => {}
                 Harm::There(part) => man.is_hit(part, HitBy::Bullet, random),
+                Harm::ByHand(part) => {
+                    man.is_hit(part, HitBy::Bullet, random);
+                    self.killed_by_hand += u32::from(man.fallen);
+                }
                 Harm::Falls => man.loses_hand_to_hand(),
             }
         }
@@ -787,6 +794,10 @@ impl Front {
             }
         }
         self.heavy_shots_arrive(from);
+        for there in self.all_fights() {
+            let killed = std::mem::take(&mut self.fight_mut(there).killed_by_hand);
+            self.fight_mut(Fight::OfThePlayer).killed_by_hand += killed;
+        }
     }
 
     /// Shells burst wherever they fall, and may stop a tank or a gun that they were aimed at.
@@ -797,7 +808,7 @@ impl Front {
                 let its = *self.fight(there).1;
                 let blow = match blow {
                     Blow::Bursts(at, throws) => Blow::Bursts(site.moved(at, &its), throws),
-                    Blow::Grenade(at) => Blow::Grenade(site.moved(at, &its)),
+                    Blow::Grenade(at, by_hand) => Blow::Grenade(site.moved(at, &its), by_hand),
                     aimed if meant_for == Some(there) => aimed,
                     _ => continue,
                 };

@@ -752,7 +752,7 @@ def blood():
     return model
 
 
-# --- Weapons in the hands of the player ---
+# --- Weapons in the hands of the player. The M/27, the bolt and the hands are in held.py. ---
 
 
 def butt(model, color=BIRCH, high=0.0):
@@ -790,21 +790,6 @@ def hood(model, front):
         model.box((one + other) / 2, ((other - one).length * 1.1, 0.0016, 0.02), STEEL, about("Z", np.arctan2(other.y - one.y, other.x - one.x)))
 
 
-def hands(model, left=-0.2):
-    """In mittens, with the sleeves of a snowsuit."""
-    model.loft([((-0.004, -0.098, left + 0.055), 0.03, 0.02), ((-0.006, -0.105, left + 0.03), 0.041, 0.03), ((-0.004, -0.106, left - 0.02), 0.042, 0.03), ((0, -0.1, left - 0.055), 0.034, 0.022)], MITTEN, sides=10)
-    model.rod((-0.034, -0.08, left + 0.035), (-0.036, -0.052, left - 0.03), 0.014, MITTEN, sides=8, thin=0.012)
-    model.rod((-0.02, -0.115, left + 0.02), (-0.055, -0.165, left + 0.1), 0.034, MITTEN, sides=10, thin=0.038)
-    model.rod((-0.045, -0.15, left + 0.075), (-0.14, -0.32, left + 0.3), 0.047, SLEEVE, sides=12, thin=0.066)
-    model.rod((-0.044, -0.148, left + 0.073), (-0.053, -0.164, left + 0.094), 0.051, SLEEVE, sides=12, thin=0.052)
-    model.loft([((0.004, -0.1, 0.145), 0.03, 0.028), ((0.006, -0.106, 0.175), 0.036, 0.042), ((0.006, -0.112, 0.22), 0.034, 0.042), ((0.012, -0.122, 0.25), 0.028, 0.034)], MITTEN, sides=10)
-    model.rod((-0.022, -0.078, 0.2), (-0.026, -0.082, 0.14), 0.012, MITTEN, sides=8, thin=0.011)
-    model.rod((0.026, -0.11, 0.15), (0.012, -0.116, 0.105), 0.0115, MITTEN, sides=8, thin=0.01)
-    model.rod((0.016, -0.13, 0.225), (0.06, -0.185, 0.31), 0.034, MITTEN, sides=10, thin=0.038)
-    model.rod((0.05, -0.17, 0.29), (0.15, -0.32, 0.52), 0.047, SLEEVE, sides=12, thin=0.066)
-    model.rod((0.049, -0.168, 0.288), (0.059, -0.184, 0.312), 0.051, SLEEVE, sides=12, thin=0.052)
-
-
 def bolt_action(front):
     model = Model()
     butt(model)
@@ -822,20 +807,9 @@ def bolt_action(front):
     return model
 
 
-def m27():
-    model = bolt_action(-0.62)
-    for side in (-1, 1):
-        # The ears beside the front sight, which gave the rifle its name: the spitz.
-        model.box((0.0105 * side, -0.014, -0.62), (0.003, 0.034, 0.016), STEEL)
-        model.box((0.0125 * side, 0.007, -0.62), (0.003, 0.012, 0.012), STEEL)
-    hands(model)
-    return model
-
-
 def mosin():
     model = bolt_action(-0.74)
     hood(model, -0.74)
-    hands(model)
     return model
 
 
@@ -855,7 +829,6 @@ def svt38():
         model.box((0, -0.045, -0.722 - slot * 0.015), (0.0258, 0.008, 0.005), DARK)
     sights(model, -0.62)
     hood(model, -0.62)
-    hands(model)
     return model
 
 
@@ -875,7 +848,6 @@ def suomi():
     model.box((0, -0.095, -0.08), (0.028, 0.05, 0.045), STEEL, bevel=0.004)
     barrel(model, -0.39, -0.42, 0.008)
     sights(model, -0.38)
-    hands(model, left=-0.03)
     return model
 
 
@@ -892,7 +864,6 @@ def lahti_saloranta():
     model.rod((0, -0.05, -0.69), (0, -0.05, -0.74), 0.0125, STEEL, sides=10, thin=0.017)
     two_legs(model, -0.5)
     sights(model, -0.64)
-    hands(model)
     return model
 
 
@@ -910,7 +881,6 @@ def degtyarev():
     model.rod((0, -0.045, -0.7), (0, -0.045, -0.79), 0.011, STEEL, sides=12, thin=0.021)
     two_legs(model, -0.54)
     sights(model, -0.66)
-    hands(model)
     return model
 
 
@@ -918,17 +888,6 @@ def two_legs(model, at):
     for side in (-1, 1):
         model.rod((0.01 * side, -0.075, at), (0.1 * side, -0.29, at - 0.01), 0.006, STEEL, sides=6)
         model.box((0.1 * side, -0.292, at - 0.01), (0.03, 0.008, 0.03), STEEL)
-
-
-def rifle_bolt():
-    model = Model()
-    model.rod((0, 0, -0.06), (0, 0, 0.06), 0.009, BRIGHT, sides=12)
-    model.rod((0, 0, 0.055), (0, 0, 0.083), 0.0115, STEEL, sides=12)
-    model.rod((0, 0, -0.01), (0.054, 0, -0.01), 0.0045, BRIGHT, sides=8)
-    ball = bmesh.new()
-    bmesh.ops.create_icosphere(ball, subdivisions=2, radius=0.0085)
-    model.add(ball, BRIGHT, (0.057, 0, -0.01))
-    return model
 
 
 def rifle_clip():
@@ -964,7 +923,7 @@ def main():
     for name, build in flying.items():
         if not wanted or name in wanted:
             build().write(name, on_the_ground=False, shade=0.5)
-    held = {"m27": m27, "mosin": mosin, "svt38": svt38, "suomi": suomi, "lahti_saloranta": lahti_saloranta, "degtyarev": degtyarev, "rifle_bolt": rifle_bolt, "rifle_clip": rifle_clip}
+    held = {"mosin": mosin, "svt38": svt38, "suomi": suomi, "lahti_saloranta": lahti_saloranta, "degtyarev": degtyarev, "rifle_clip": rifle_clip}
     for name, build in held.items():
         if not wanted or name in wanted:
             build().write(name, sees=0.05, on_the_ground=False, shade=0.7)
