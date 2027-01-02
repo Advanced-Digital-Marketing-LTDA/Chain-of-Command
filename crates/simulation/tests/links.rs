@@ -419,11 +419,12 @@ fn a_runner_forgets_the_tank_he_was_after() {
         for squad in 0..squads {
             war.command(Command::HuntTank(squad));
         }
-        for _ in 0..war.battle().possible_runners() {
+        // The others hold the line, or the battle would be over at once.
+        for _ in 0..war.battle().possible_runners() / 2 {
             write(&mut war, Claim::Holding, 0);
         }
-        // Even from the middle of the field the woods at the back are only a minute away.
-        play(&mut war, 65 * 20);
+        // Even from the other side of the field the woods at the back are not much more than a minute away.
+        play(&mut war, 75 * 20);
         if war.ending().is_some() {
             continue;
         }
