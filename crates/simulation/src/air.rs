@@ -1263,7 +1263,11 @@ impl AirForce {
             }
             let mut allies = open.iter().copied();
             let ally = allies.find(|it| self.corps[*it].as_ref() == Some(corps));
-            ally.or((!is_open).then_some(another))
+            // If the whole corps is gone, one of its divisions keeps all of its flights.
+            let mut once_with_it = open.iter().copied();
+            let keeper = once_with_it.find(|it| before.get(*it) == before.get(division));
+            let heir = ally.or(keeper).unwrap_or(another);
+            (heir != division).then_some(heir)
         };
         // Divisions can change places with each other, so all of them go at once.
         let heirs: Vec<Option<usize>> = (0..self.corps.len()).map(heir).collect();
@@ -3060,6 +3064,22 @@ mod tests {
             }
             for fleet in fleets(&force, &sectors, now).values() {
                 prop_assert!(fleet.in_the_air <= fleet.left, "{fleet:?}");
+            }
+            // Nobody who is in the air stands at an airfield or can be sent once more, wherever the others stand.
+            let then = now + MEETS_EVERY;
+            for division in 0..force.corps.len() {
+                let Some(corps) = force.corps[division].clone() else { continue };
+                for kind in Aircraft::ALL {
+                    let left: usize = force.allies(division).map(|it| force.squadrons[it][kind as usize].left).sum();
+                    let on_the_ground = left - force.in_the_air(division, kind);
+                    for base in 0..force.airfields.len() {
+                        let stand = force.parked_at(base, u64::MAX).into_iter();
+                        let its = stand.filter(|it| it.1 == kind && force.corps[it.0].as_ref() == Some(&corps));
+                        prop_assert!(its.map(|it| it.2).sum::<usize>() <= on_the_ground);
+                        let free = force.free(&corps, kind, base, (then, then + HOUR), None, then);
+                        prop_assert!(free.unwrap_or(0) <= on_the_ground);
+                    }
+                }
             }
         }
 

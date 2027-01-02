@@ -224,14 +224,9 @@ impl AirForce {
         }
         let set_aside = others().filter(|it| it.it.base == base && it.overlaps(from, until));
         let set_aside: usize = set_aside.map(|it| it.of(aircraft)).sum();
-        let flying = self.flights.iter().filter(|it| {
-            it.division
-                .is_some_and(|it| self.corps[it].as_deref() == Some(corps))
-                && it.from == airfield.place()
-                && it.lands_at() >= from
-        });
-        let flying: usize = flying.map(|it| it.of(aircraft)).sum();
-        match there.saturating_sub(set_aside + flying) {
+        let is_away = |it: &Flight| it.lands_at() >= from;
+        let there = self.on_the_ground(Some(corps), aircraft, (base, there), is_away);
+        match there.saturating_sub(set_aside) {
             0 => Err(Refusal::InTheAir),
             there => Ok(there.min(fuelled)),
         }
