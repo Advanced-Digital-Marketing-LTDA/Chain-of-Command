@@ -394,6 +394,7 @@ impl AirForce {
             sent: aircraft,
             escort,
             escort_sent: escort,
+            was_asked_for: planned.it.was_asked_for,
             ..route
         };
         self.leaves(flight);

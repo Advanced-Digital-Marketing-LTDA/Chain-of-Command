@@ -1721,10 +1721,7 @@ impl Sector {
         };
         let holds = self.cut_wires[telephone].is_none();
         if barrage && holds && self.random.chance(WIRE_CUT) {
-            self.cut_wires[telephone] = Some(CutWire {
-                since: self.steps,
-                worked: 0,
-            });
+            self.cut_wires[telephone] = Some(CutWire::at(self.steps));
             let company = &mut self.units[unit];
             company.wire_is_cut(self.steps);
             let has_engineers = company.has_engineers;
@@ -2421,22 +2418,18 @@ impl Sector {
             let Some(telephone) = unit.telephone() else {
                 continue;
             };
-            if let Some(cut) = &mut self.cut_wires[telephone] {
-                cut.worked += UnitBattle::PIECE;
-                if cut.worked >= unit.engineers.takes(REPAIR_TAKES) {
-                    self.units[index].engineers.repairs_something();
-                    self.cut_wires[telephone] = None;
-                    let company = Who::Company(index);
-                    let why = self.trace.is_over(Thing::Wire(telephone)).into_iter();
-                    let why = why.chain(self.trace.why(Thing::Engineers(company)));
-                    let id = self.happens(company, What::WireIsMended, why);
-                    self.trace.is_because(Thing::Repairs(company), [id]);
-                }
+            if self.work_on_the_wire(index, telephone, UnitBattle::PIECE) {
+                self.units[index].engineers.repairs_something();
+                self.cut_wires[telephone] = None;
+                let company = Who::Company(index);
+                let why = self.trace.is_over(Thing::Wire(telephone)).into_iter();
+                let why = why.chain(self.trace.why(Thing::Engineers(company)));
+                let id = self.happens(company, What::WireIsMended, why);
+                self.trace.is_because(Thing::Repairs(company), [id]);
             }
         }
     }
 
-    /// Engineers who have nothing left to repair go back to Headquarters.
     fn engineers_go_back(&mut self) {
         for index in 0..self.units.len() {
             let unit = &mut self.units[index];
