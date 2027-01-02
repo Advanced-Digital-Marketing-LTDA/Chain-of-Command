@@ -93,6 +93,7 @@ Andrew asked for this on 2 January 2027. Simo Häyhä (Finnish [ˈsimo ˈhæy̯h
 | | Rule |
 | --- | --- |
 | What makes him worse | Counts half: cold, darkness, snow, tiredness, wounds, fear and everything else that would lower what he can do |
+| His own Morale | Whatever lowers it takes half as much, and low Morale makes him aim half as much worse. What raises it counts in full |
 | Being detected | Half as easy, in first person and on the map |
 | Supply | He needs half of what any other soldier needs |
 | His shots, when the AI plays him | Hit 50% more often, and never more than 99% of the time |
@@ -159,6 +160,7 @@ Andrew added these on 2 January 2027. They go on [special missions](#special-mis
 | | Häyhä | Any other sniper |
 | --- | --- | --- |
 | What makes him worse counts | 50% less | 25% less |
+| His own Morale falls, and makes him worse | 50% less | 25% less |
 | He is detected, in first person and on the map | from 50% less far | from 25% less far |
 | Supply he needs | 50% less | 25% less |
 | His shots hit, when the AI plays him | 50% more often, at most 99% | 25% more often, at most 90% |
