@@ -1,0 +1,42 @@
+# Ship battles in War on the Sea
+
+**Plan only.** On 2 January 2027 Andrew asked for ship battles that can be fought in [War on the Sea](https://store.steampowered.com/app/1280780/), for the wider war in [phase 5](planned-work.md#phase-5-new-ways-to-fight-and-larger-wars) (COC-129). It works like [Air Missions in IL-2](il-2.md), and belongs to the [playable navy](command-levels.md#air-force-and-navy) (COC-31). Terms are in the [glossary](../CONTEXT.md).
+
+It isn't for the Winter War. At sea that war was mostly [Soviet warships against Finnish coastal guns](https://en.wikipedia.org/wiki/Naval_warfare_in_the_Winter_War), such as the cruiser Kirov at Russarö on 1 December 1939.
+
+## How it plays
+
+1. Two fleets meet, and the player chooses to fight the battle.
+2. This game stops the clock and writes the battle as a mission for War on the Sea.
+3. The player commands the ships there.
+4. This game reads the result. Ships sunk there are sunk here, and damaged ones go to a port for repairs.
+
+Every battle that the player doesn't fight is decided by this game's own rules.
+
+## What is known
+
+| Question | Answer |
+| --- | --- |
+| Can this game write a battle? | Yes, [missions are plain text files](https://steamcommunity.com/app/1280780/discussions/3/2952662888292179417/) |
+| Can it read the result? | A saved campaign [lists the ships that were sunk](https://steamcommunity.com/app/1280780/discussions/3/3108018050533963637/). The test has to show whether a single mission leaves a result too. |
+| Where does it play? | The South Pacific. A [free mod](https://steamcommunity.com/app/1280780/discussions/3/598534283538227299/) adds the Atlantic, with the British, German, Italian and other navies. |
+
+## Submarines and destroyers in the Atlantic
+
+Andrew asked the same day whether single submarines and destroyers can be fought in games of their own.
+
+| Game | Can it take our battles? |
+| --- | --- |
+| [Destroyer: The U-Boat Hunter](https://store.steampowered.com/app/1272010/) | No. Its developers [don't support mods](https://steamcommunity.com/app/1272010/discussions/0/3806156942402390444/). |
+| [UBOAT](https://store.steampowered.com/app/494840/) | No mission file was found. It takes [mods written in C#](https://steamcommunity.com/app/494840/discussions/8/5717866822625599253/), so we would have to write one that sets up the battle and reports the result. |
+| [Silent Hunter III](https://store.steampowered.com/app/15210/) | Yes, for U-boats. Its [campaign files open in Notepad](https://www.elite-games.ru/conference/viewtopic.php?p=2609184), and [a mission can be merged into them](https://www.subsim.com/radioroom/archive/index.php/t-179398.html). The [patrols and the log of a career](https://www.jeuxvideo.com/forums/1-9003-1240401-1-0-1-0-0.htm) are text files too. |
+
+War on the Sea comes first. In it the player [steers submarines and destroyers](https://gamepretty.com/?p=26338), fires torpedoes and drops depth charges. Silent Hunter III is next, for commanding a single U-boat from the inside. Our convoy goes into its campaign, and the log of the career tells what was sunk. It records [that a ship was sunk, but not whose it was](https://www.subsim.com/radioroom/archive/index.php/t-147237-p-4.html), so our game has to match the ships itself. UBOAT comes only if that fails.
+
+## Steps
+
+1. **One test mission, written by hand.** It shows how the result comes back and whether it runs on Andrew's PC, which has Linux.
+2. **Writing the mission** from a ship battle
+3. **Reading the result** and applying it
+4. **The button** and the screens around it
+5. **Silent Hunter III:** one convoy, written by hand into its campaign, to find out what the log tells about it
