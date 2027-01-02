@@ -22,7 +22,7 @@ pub(crate) const ATTACK_BREAKS_AT: f32 = 0.4;
 const DEFENCE_BREAKS_AT: f32 = 0.6;
 /// How well both sides and the tanks hit in such a fight, compared with one shot aimed at one man. With
 /// these it goes about the way it does man by man.
-const ON_THE_ATTACK: f32 = 0.9;
+const ON_THE_ATTACK: f32 = 0.75;
 const AT_ATTACKERS: f32 = 2.7;
 /// How much of the attackers' fire counts at night, because they only see where the others' shots flash.
 const ATTACKS_AT_FLASHES: f32 = 0.93;

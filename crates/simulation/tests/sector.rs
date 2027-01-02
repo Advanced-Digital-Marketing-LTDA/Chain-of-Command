@@ -1060,7 +1060,7 @@ proptest! {
 }
 
 #[test]
-fn platoons_that_are_attacked_in_the_open_lose_more_than_in_the_woods() {
+fn platoons_without_foxholes_lose_more_in_the_open_than_in_the_woods() {
     let ground = |place| Land::summa().ground.ground_at(place);
     // Attacks and losses, in the open and in the woods.
     let mut attacks = [(0, 0); 2];
@@ -1075,7 +1075,10 @@ fn platoons_that_are_attacked_in_the_open_lose_more_than_in_the_woods() {
                 // Whoever ran is still alive.
                 let men = platoon.men() + platoon.away();
                 if platoon.is_fighting() {
-                    before.get_or_insert((men, ground(platoon.place())));
+                    let is_new = before.is_none() && !platoon.is_dug_in();
+                    if is_new || before.is_some() {
+                        before.get_or_insert((men, ground(platoon.place())));
+                    }
                 } else if let Some((had, ground)) = before.take()
                     && had >= 15
                     && matches!(ground, Ground::Open | Ground::Woods)

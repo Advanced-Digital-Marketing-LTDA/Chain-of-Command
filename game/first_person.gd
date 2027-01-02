@@ -191,7 +191,7 @@ func show_war(war: WarSession, delta: float) -> void:
 	var looks_up := lerpf(pitch, BANDAGES_AT, _bandages)
 	# Whoever looks through binoculars holds them in the same hands.
 	var shakes := _handling.barrel() if through_binoculars else Vector2.ZERO
-	var shock := Vector3.ZERO if has_fallen else _shake(war.startled(), moves)
+	var shock := Vector3.ZERO if has_fallen else _shake(pow(war.startled(), UnderFire.FELT), moves)
 	var jerk := FLINCHES * sin(_flinches * PI)
 	rotation = Vector3(looks_up + shakes.y + shock.y - jerk, heading + shakes.x + shock.x, 0.6 if has_fallen else shock.z + jerk)
 	var wanted := SEES

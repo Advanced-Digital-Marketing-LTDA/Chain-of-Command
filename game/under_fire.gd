@@ -52,6 +52,8 @@ void fragment() {
 "
 ## How long thrown snow stays in the eyes, in seconds.
 const SNOW_LASTS := 2.5
+## Even a little of it is seen and felt at once, and the more there is, the less the rest adds.
+const FELT := 0.6
 ## How long the view stays red after a hit, in seconds.
 const PAIN_LASTS := 1.6
 
@@ -86,7 +88,7 @@ func reddens() -> void:
 
 func show_war(war: WarSession, delta: float) -> void:
 	_snow = move_toward(_snow, 0.0, delta / SNOW_LASTS)
-	var startled := 0.0 if war.player_has_fallen() else war.startled()
+	var startled := 0.0 if war.player_has_fallen() else pow(war.startled(), FELT)
 	_pain = move_toward(_pain, 0.0, delta / PAIN_LASTS)
 	visible = startled > 0.0 or _snow > 0.0 or _pain > 0.0
 	_looks.set_shader_parameter("pain", _pain)

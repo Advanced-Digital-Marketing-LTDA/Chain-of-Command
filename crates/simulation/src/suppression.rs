@@ -16,7 +16,7 @@ const A_SHELL_WITHIN: f32 = 30.0;
 const A_BULLET: f32 = 0.3;
 const A_SHELL: f32 = 0.8;
 /// How much of that somebody feels who is dug in.
-const DUG_IN: f32 = 0.5;
+const DUG_IN: f32 = 0.25;
 /// Whoever is dug in keeps his head down for so long after a shell that close.
 const DUCKS_FOR: u64 = steps_in(6);
 /// How much of it is left one step later. Half of it is gone after three and a half seconds.
@@ -25,7 +25,7 @@ const LASTS: f32 = 0.99;
 const FORGOTTEN: f32 = 0.02;
 /// From here on he gets down, and from here on he goes nowhere.
 const GETS_DOWN: f32 = 0.15;
-const PINNED: f32 = 0.6;
+const PINNED: f32 = 0.82;
 /// How much worse he aims at worst, and how much less far he sees.
 const AIMS_WORSE: f32 = 0.6;
 const SEES_LESS: f32 = 0.4;
@@ -207,18 +207,23 @@ impl Battle {
     }
 
     /// Where someone goes under fire, and how fast, who wanted to go there. Whoever has cover close to his
-    /// place runs for it, as everyone does for a foxhole while shells fall, and whoever is pinned goes no further than that. Nobody leaves a trench for it, or
-    /// stops in the barbed wire, right before the enemy or on his way home.
+    /// place runs for it, as everyone does for a foxhole while shells fall, and whoever is pinned goes no
+    /// further than that. Attackers go on before they are calm again. Nobody leaves a trench for it, goes
+    /// forward for it once his platoon withdraws, or stops in the barbed wire, right before the enemy or on
+    /// his way home.
     pub(crate) fn goes_under_fire(
         &self,
         man: &Fighter,
         (wants, pace): (Spot, f32),
     ) -> Option<(Spot, f32)> {
+        let withdraws = self.is_withdrawing(man);
         let cover = man.cover.map(|(spot, _)| spot);
+        let cover = cover.filter(|at| !withdraws || at.z >= man.spot.z);
         let has_a_hole = cover.is_some_and(|at| self.works.is_in_a_foxhole(at));
         let hides = has_a_hole && man.ducks_for > 0;
+        let stays = !self.is_attacking(man);
         let there = match cover {
-            Some(cover) if hides || cover.distance(wants) <= NEAR_HIS_PLACE => cover,
+            Some(cover) if hides || stays && cover.distance(wants) <= NEAR_HIS_PLACE => cover,
             _ if man.startled >= PINNED => cover.unwrap_or(man.spot),
             _ => return None,
         };
@@ -443,19 +448,46 @@ mod tests {
         #[test]
         fn pinned_men_go_no_further_than_their_cover(
             startled in 0.0..1.0_f32, wants in 0.0..50.0_f32, hides in 0.0..8.0_f32, has_cover: bool,
-            storms: bool, goes_home: bool,
+            storms: bool, goes_home: bool, attacks: bool,
         ) {
             let mut battle = in_the_country(true, 1_000, 1_000);
             let cover = has_cover.then_some(Spot::new(hides, 0.0));
             let man = &mut battle.fighters[MAN];
             (man.startled, man.goes_home) = (startled, goes_home);
+            man.goal = Spot::new(0.0, if attacks { 200.0 } else { -200.0 });
             man.cover = cover.map(|spot| (spot, Stance::Kneels));
             let wants = Spot::new(0.0, wants);
             let way = (wants, if storms { STORM } else { MARCH });
             let goes = battle.goes_under_fire(&battle.fighters[MAN], way);
             let is_near = cover.is_some_and(|it| it.distance(wants) <= NEAR_HIS_PLACE);
-            let hides_now = (is_near || startled >= PINNED) && !storms && !goes_home;
+            // Whoever attacks goes on as soon as he can.
+            let hides_now = (is_near && !attacks || startled >= PINNED) && !storms && !goes_home;
             prop_assert_eq!(goes.map(|(there, _)| there), hides_now.then_some(cover.unwrap_or(FROM)));
+        }
+
+        #[test]
+        fn nobody_goes_forward_for_cover_once_the_platoon_withdraws(
+            startled in 0.0..1.0_f32, (x, z) in (-5.0..5.0_f32, -5.0..5.0_f32), withdraws: bool,
+            ducks_for in 0..10_u64,
+        ) {
+            let mut battle = in_the_country(false, 1_000, 1_000);
+            let hole = Spot::new(x, z);
+            prop_assume!(hole.distance(FROM) > 1.0 && !battle.works.is_dug_in(FROM));
+            battle.works.foxholes = vec![Foxhole { spot: hole, dug: 1.0 }];
+            battle.tasks[0] = Task::Hold(FROM);
+            if withdraws {
+                battle.withdraw();
+            }
+            let Some(Task::Hold(wants)) = battle.tasks.first().copied() else {
+                unreachable!()
+            };
+            let man = &mut battle.fighters[MAN];
+            (man.startled, man.ducks_for) = (startled, ducks_for);
+            man.cover = Some((hole, Stance::Up));
+            let goes = battle.goes_under_fire(&battle.fighters[MAN], (wants, MARCH));
+            let goes_there = goes.is_some_and(|(there, _)| there == hole);
+            let looks_for_it = !withdraws || ducks_for > 0 || startled >= PINNED;
+            prop_assert_eq!(goes_there, looks_for_it && (!withdraws || z >= 0.0));
         }
 
         /// Only for a while, and only if he has something to hide in.
@@ -490,7 +522,7 @@ mod tests {
         ) {
             let mut battle = in_the_country(false, east, north);
             let hole = Spot::new(x, z);
-            prop_assume!(hole.distance(FROM) > 1.0);
+            prop_assume!(hole.distance(FROM) > 1.0 && !battle.works.is_dug_in(FROM));
             battle.works.foxholes = vec![Foxhole { spot: hole, dug: 1.0 }];
             battle.tasks[0] = Task::Hold(FROM);
             battle.bursts_beside_them(Spot::new(metres, 0.0), 1.0);
