@@ -1553,8 +1553,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::Feature;
-    use crate::closed_ways::lies_between;
+    use crate::{Feature, Transport};
 
     const MINUTE: u64 = MEETS_EVERY;
 
@@ -2037,40 +2036,44 @@ mod tests {
         /// between the men and every station, they unload at the closest one.
         #[test]
         fn trains_go_where_trucks_get_to_the_men(
-            seed: u64, side in sides(), taken in prop::collection::vec(any::<prop::sample::Index>(), 0..3),
-            between in prop::option::of(any::<prop::sample::Index>()),
+            seed: u64, division in any::<prop::sample::Index>(), parts in prop::collection::vec(0.05..0.95_f32, 0..8),
         ) {
-            let (rails, mut sectors) = front(seed);
-            let mut rails = rails;
-            for sector in &mut sectors {
-                let all: Vec<Point> = sector.holders.each().map(|(it, _)| it.place.into()).collect();
-                let men = sector.middle_of(side);
-                let closest = sector.railheads(side).min_by(|a, b| a.distance(men).total_cmp(&b.distance(men)));
-                let is_between = |it: &Point| closest.is_some_and(|from| lies_between(*it, (from, men)));
-                let all_between: Vec<Point> = all.iter().copied().filter(is_between).collect();
-                let mut taken: Vec<Point> = taken.iter().map(|it| *it.get(&all)).collect();
-                taken.extend(between.filter(|_| !all_between.is_empty()).map(|it| *it.get(&all_between)));
-                sector.holders.change(|who, at, _| who != side && taken.contains(&at));
-            }
+            let (mut rails, mut sectors) = front(seed);
             goes_on(&mut rails, &mut sectors, 0..1);
+            let (side, division) = (Side::Finns, division.index(sectors.len()));
             let network = Network::get();
-            for (division, sector) in sectors.iter().enumerate() {
-                let gets_there = |stop: &usize| {
-                    Railways::from_a_depot(side, |from| rails.whole_way(side, from, *stop)).is_some()
-                };
-                let stations = sector.railheads(side).filter_map(|at| network.stop_at(at));
-                let stations: Vec<usize> = stations.filter(gets_there).collect();
-                let is_open = |stop: &usize| sector.gets_supplies_from(side, network.stops[*stop].at);
-                let away = |stop: &usize| network.stops[*stop].at.distance(sector.middle_of(side));
+            let station = |rails: &Railways| {
                 let railhead = rails.lines[side as usize][division].railhead;
-                prop_assert!(stations.is_empty() || railhead.is_some());
-                let Some(railhead) = railhead else { continue };
-                if stations.iter().any(is_open) {
-                    prop_assert!(is_open(&railhead));
+                railhead.map(|it| network.stops[it].at)
+            };
+            let Some(first) = station(&rails) else { return Ok(()) };
+            let sector = &mut sectors[division];
+            let men = sector.middle_of(side);
+            let company = sector.companies_at().min_by(|a, b| a.distance(men).total_cmp(&b.distance(men)));
+            // The enemy takes places on the ways from there.
+            for part in parts {
+                let sleds = (side, Transport::Sleds);
+                let way = company.and_then(|it| sector.way_for_a_truck(sleds, first, it));
+                if let Some(way) = way {
+                    let at = way[(way.len() as f32 * part) as usize];
+                    sector.convoys.closed_elsewhere[side as usize].push(at);
                 }
-                let closer = |it: &&usize| away(it) < away(&railhead);
-                prop_assert!(stations.iter().filter(closer).all(|it| !is_open(it)));
-                prop_assert!(is_open(&railhead) || stations.iter().all(|it| !closer(&it)));
+            }
+            goes_on(&mut rails, &mut sectors, 1..2);
+            let sector = &sectors[division];
+            let own: Vec<Point> = sector.railheads(side).collect();
+            let all = sectors.iter().flat_map(|it| it.railheads(side));
+            let near = all.filter(|at| at.distance(men) <= FETCHES_WITHIN || own.contains(at));
+            let gets_there = |at: &Point| {
+                let stop = network.stop_at(*at);
+                stop.is_some_and(|stop| Railways::from_a_depot(side, |from| rails.whole_way(side, from, stop)).is_some())
+            };
+            let stations: Vec<Point> = near.filter(gets_there).collect();
+            let is_open = |at: &Point| sector.gets_supplies_from(side, *at);
+            let now = station(&rails).expect("no railway was cut");
+            prop_assert!(is_open(&now) || !stations.iter().any(is_open));
+            for other in stations.iter().filter(|it| it.distance(men) + WORTH_A_MOVE < now.distance(men)) {
+                prop_assert!(is_open(&now) && !is_open(other));
             }
         }
 

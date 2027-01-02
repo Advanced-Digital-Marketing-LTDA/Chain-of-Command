@@ -2551,6 +2551,48 @@ mod tests {
             prop_assert!(side == Side::Soviets || sector.convoys.cut_off[unit].is_none());
         }
 
+        /// Whoever is cut off hears of the place closest to them that is on a way to them from any depot.
+        #[test]
+        fn the_closest_place_that_cuts_someone_off_is_named(
+            land in prop::sample::select(Land::on_the_first_day().to_vec()), unit in any::<prop::sample::Index>(),
+            places in prop::collection::vec(any::<prop::sample::Index>(), 2), parts in prop::collection::vec(0.1..0.9_f32, 6),
+        ) {
+            let mut sector = Sector::at(land, 1);
+            sector.army.groups.clear();
+            let unit = unit.index(sector.units.len());
+            let (side, by) = (Side::Finns, Transport::Sleds);
+            let to = sector.units[unit].command_post();
+            // The depots can be anywhere around the company.
+            let own: Vec<Point> = sector.holders.each().filter(|it| it.1 == side).map(|(it, _)| it.place.into()).collect();
+            sector.convoys.depots.retain(|it| it.side == side);
+            sector.convoys.depots.truncate(places.len());
+            for (depot, place) in sector.convoys.depots.iter_mut().zip(&places) {
+                depot.at = *place.get(&own);
+            }
+            let depots = sector.convoys.places_held_by(side, &sector.holders);
+            // The enemy takes a place on every way that is left.
+            for (from, part) in depots.iter().cycle().zip(parts) {
+                if let Some(way) = sector.way_for_a_truck((side, by), *from, to) {
+                    let at = way[(way.len() as f32 * part) as usize];
+                    sector.convoys.closed_elsewhere[number(side)].push(at);
+                }
+            }
+            sector.looks_whether_it_is_cut_off(unit, to);
+            let Some(cut_off) = sector.convoys.cut_off[unit] else { return Ok(()) };
+            let closed = sector.closed_to(side);
+            prop_assert!(cut_off.by.is_none_or(|it| closed.contains(&it)));
+            for from in depots {
+                let way = sector.land.ground.route(from, to, by.mover(side), sector.land.ice(sector.steps));
+                let way = way.unwrap_or_default();
+                let apart = |at: &&Point| [from, to].iter().all(|it| it.distance(**at) > CLOSES_WITHIN);
+                for at in closed.iter().filter(apart) {
+                    if way.iter().any(|it| it.distance(*at) < CLOSES_WITHIN - 1.0) {
+                        prop_assert!(cut_off.by.is_some_and(|it| it.distance(to) <= at.distance(to)));
+                    }
+                }
+            }
+        }
+
         /// Trucks on their way when a place falls don't go on past it, and nothing that they carry is lost in the
         /// books.
         #[test]
