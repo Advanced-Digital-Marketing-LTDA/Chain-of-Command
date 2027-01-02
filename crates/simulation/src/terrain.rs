@@ -1206,7 +1206,7 @@ impl GroundSteps {
 
 impl Ground {
     /// In their order.
-    const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 6] = [
         Self::Open,
         Self::Woods,
         Self::Swamp,

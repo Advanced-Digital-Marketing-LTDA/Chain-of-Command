@@ -106,6 +106,7 @@ var _depots: Array[Vector2i] = []
 var _railways: Dictionary = {}
 ## Pairs of places along the roads that trucks and sleds keep off.
 var _cut_roads: Array[Vector2i] = []
+var _closed_places: Array[Vector2i] = []
 ## The lines that a division can hold, as `WarSession.lines()` describes them.
 var _lines: Array[Dictionary] = []
 ## Trenches that the Finns have dug, fires and bunkers that are being built, as `WarSession.fieldworks()`
@@ -276,6 +277,13 @@ func show_cut_roads(cut: Array[Vector2i]) -> void:
 		queue_redraw()
 
 
+## The places that the enemy holds between companies and their supplies.
+func show_closed_places(places: Array[Vector2i]) -> void:
+	if places != _closed_places:
+		_closed_places = places
+		queue_redraw()
+
+
 ## Where a place on the ground is on this control.
 func spot(at: Vector2) -> Vector2:
 	return _ground.spot(at)
@@ -380,6 +388,8 @@ func _draw() -> void:
 		_written.append(key())
 	for point in _points:
 		_draw_point(point)
+	for closed in _closed_places:
+		_draw_closed(spot(closed))
 	for depot in _depots:
 		_draw_depot(depot)
 	for mission: Dictionary in _guns.missions:
@@ -581,6 +591,8 @@ func _get_tooltip(at: Vector2) -> String:
 	if "men" not in mark:
 		return mark.name
 	var told := "%s, %d men and %d lost at %s" % [mark.name, mark.men, mark.losses, WarText.clock(mark.written_at)]
+	if mark.get("is_cut_off", false):
+		told += ". It is cut off from its supplies"
 	return told if mark.seen_at == 0 else "%s. Other Finns saw it here at %s" % [told, WarText.clock(mark.seen_at)]
 
 
@@ -744,6 +756,8 @@ func _key_lines() -> Array[Dictionary]:
 			else:
 				_draw_flag(at + Vector2(0.0, 7.0), is_ours, false)))
 		lines.append(MapSigns.line("No supplies here", func(at: Vector2) -> void: _draw_cut_road(at - ASIDE, at + ASIDE)))
+		lines.append(MapSigns.line("Cuts our men off", _draw_closed, 0.5))
+		lines.append(MapSigns.line("Cut off", func(at: Vector2) -> void: MapSigns.cut_off(self, at), 0.45))
 	if _railways:
 		lines.append(MapSigns.line("Train", func(at: Vector2) -> void: MapSigns.train(self, at, false)))
 		lines.append(MapSigns.line("Train that waits", func(at: Vector2) -> void: MapSigns.train(self, at, true)))
@@ -781,6 +795,13 @@ func _draw_cut(at: Vector2) -> void:
 	for width: Array in [[5.0, PAPER], [2.5, SOVIET]]:
 		draw_line(at - Vector2(5.0, 5.0), at + Vector2(5.0, 5.0), width[1], width[0])
 		draw_line(at + Vector2(-5.0, 5.0), at + Vector2(5.0, -5.0), width[1], width[0])
+
+
+## Nothing gets past the place in this ring.
+func _draw_closed(at: Vector2) -> void:
+	for width: Array in [[6.0, PAPER], [3.0, SOVIET]]:
+		draw_arc(at, POINT, 0.0, TAU, 32, width[1], width[0], true)
+		draw_line(at + Vector2(-POINT, -POINT) * sqrt(0.5), at + Vector2(POINT, POINT) * sqrt(0.5), width[1], width[0])
 
 
 func _draw_cut_road(from: Vector2, to: Vector2) -> void:
@@ -839,6 +860,8 @@ func _draw_sign(mark: Dictionary, fill: Color) -> void:
 	var its_size := SIGN if has_room or is_small or mark.get("chosen", false) else SIGN_FROM_AFAR
 	var box := Rect2(at - its_size / 2.0, its_size)
 	draw_line(at, at + Vector2(0.0, SIGN_ABOVE), INK, 1.5)
+	if mark.get("is_cut_off", false):
+		MapSigns.cut_off(self, at)
 	if mark.get("chosen", false):
 		draw_rect(box.grow(5.0), INK)
 		draw_rect(box.grow(3.0), CHOSEN)
