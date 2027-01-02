@@ -2036,7 +2036,7 @@ mod tests {
         /// between the men and every station, they unload at the closest one.
         #[test]
         fn trains_go_where_trucks_get_to_the_men(
-            seed: u64, division in any::<prop::sample::Index>(), parts in prop::collection::vec(0.05..0.95_f32, 0..8),
+            seed: u64, division in any::<prop::sample::Index>(), parts in prop::collection::vec(0.6..0.95_f32, 0..12),
         ) {
             let (mut rails, mut sectors) = front(seed);
             goes_on(&mut rails, &mut sectors, 0..1);
@@ -2050,7 +2050,7 @@ mod tests {
             let sector = &mut sectors[division];
             let men = sector.middle_of(side);
             let company = sector.companies_at().min_by(|a, b| a.distance(men).total_cmp(&b.distance(men)));
-            // The enemy takes places on the ways from there.
+            // The enemy takes places on the ways from there, close to it, so that they aren't on the ways from others.
             for part in parts {
                 let sleds = (side, Transport::Sleds);
                 let way = company.and_then(|it| sector.way_for_a_truck(sleds, first, it));
@@ -2059,7 +2059,8 @@ mod tests {
                     sector.convoys.closed_elsewhere[side as usize].push(at);
                 }
             }
-            goes_on(&mut rails, &mut sectors, 1..2);
+            // They look for another station each hour.
+            goes_on(&mut rails, &mut sectors, 60..61);
             let sector = &sectors[division];
             let own: Vec<Point> = sector.railheads(side).collect();
             let all = sectors.iter().flat_map(|it| it.railheads(side));
