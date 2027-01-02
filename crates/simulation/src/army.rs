@@ -231,7 +231,7 @@ impl Army {
 
     /// How many are missing whom nobody has replaced and nobody is on the way for.
     pub fn lacks(&self) -> usize {
-        self.losses()
+        (self.losses() + self.replacements.crews_lack())
             .saturating_sub(self.replaced + self.replacements.waiting())
     }
 

@@ -49,7 +49,7 @@ Andrew asked for both on 1 January 2027, and gave his go the same day. Tasks: CO
 
 ### A fixed number of crews
 
-Only these can go out and repair. Whoever works in one place can't be in another. The dead are replaced only by [new men](long-war.md#new-men).
+Only these can go out and repair. Whoever works in one place can't be in another. The dead are replaced only by [new men](long-war.md#new-men). A division asks for those of its engineers and railway crews too.
 
 | Crew | How many | What they repair |
 | --- | --- | --- |

@@ -790,6 +790,7 @@ What it counts is noted itself.
 - `sector.army.men_came`
 - `sector.army.books`
 - `sector.army.replaced`
+- `sector.army.replacements.crews_lack`
 - `sector.army.replacements.lost`
 - `sector.army.replacements.waiting`
 - `sector.army.tanks_behind`
@@ -854,6 +855,7 @@ What it counts is noted itself.
 - `sector.platoons_saw[][][].seen_at`
 - `sector.platoons_saw[][][].tanks`
 - `sector.platoons_saw[][]`
+- `sector.replacements.crews_lack`
 - `sector.replacements.lost`
 - `sector.replacements.waiting`
 - `sector.spotted[][][].at.east`

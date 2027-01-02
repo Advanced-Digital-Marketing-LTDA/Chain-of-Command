@@ -695,14 +695,20 @@ impl Railways {
 
     /// Crews fill up with new men who wait for their division.
     fn crews_get_men(&mut self, sectors: &mut [&mut Sector]) {
-        for crew in &mut self.crews {
-            let sector = &mut sectors[crew.division];
-            let waiting = match crew.side {
-                Side::Finns => &mut sector.replacements,
-                Side::Soviets => &mut sector.army.replacements,
-            };
-            let men = waiting.leave(crew.gang.lacks());
-            crew.gang.gets(men);
+        for (division, sector) in sectors.iter_mut().enumerate() {
+            for side in SIDES {
+                let its = |it: &&mut Crew| (it.side, it.division) == (side, division);
+                let crews: Vec<&mut Crew> = self.crews.iter_mut().filter(its).collect();
+                let replacements = match side {
+                    Side::Finns => &mut sector.replacements,
+                    Side::Soviets => &mut sector.army.replacements,
+                };
+                let mut men =
+                    replacements.go_to_crews(crews.iter().map(|it| it.gang.lacks()).sum());
+                for crew in crews {
+                    men -= crew.gang.gets(men);
+                }
+            }
         }
     }
 
@@ -2203,6 +2209,18 @@ mod tests {
             let still: usize = rails.crews.iter().filter(|it| it.division == division).map(|it| it.gang.lacks()).sum();
             let came = lacks - still;
             prop_assert_eq!(came, lacks.min(waiting));
+            // Whoever is still missing is asked for, with everyone else whom the division lacks.
+            let of_all = |it: &Sector| match side {
+                Side::Finns => it.lacks(),
+                Side::Soviets => it.army.lacks(),
+            };
+            let asks = of_all(&sectors[division]);
+            let replacements = match side {
+                Side::Finns => &mut sectors[division].replacements,
+                Side::Soviets => &mut sectors[division].army.replacements,
+            };
+            prop_assert_eq!(replacements.go_to_crews(0), 0);
+            prop_assert_eq!(asks, if waiting > came { 0 } else { of_all(&sectors[division]) + still });
             prop_assert_eq!(of_both(&sectors), waiting - came);
         }
 
