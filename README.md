@@ -27,7 +27,7 @@ What is built around them:
 - **Reconnaissance:** every general's map shows the enemies that aircraft, Patrols and platoons have reported.
 - **Winter:** temperature, snow, fog, short days, and lakes and sea that freeze until they carry men and tanks.
 - **Repairs:** crews repair runways, railways and bunkers by themselves, in realistic times.
-- **Causes:** F6 shows everything that has happened in the war, and why.
+- **Causes:** F6 shows what happened in the last day or two of the war, and why.
 
 ## Being finished now
 
@@ -218,7 +218,7 @@ Every pull request also builds both games, which can be downloaded from its Chec
 
 ## License
 
-[PolyForm Shield 1.0.0](LICENSE). You may play the game for free, change it and share it. You may not use it to provide anything that competes with it, paid or free. For anything that the license doesn't allow, ask for permission first.
+[PolyForm Noncommercial 1.0.0](LICENSE). You may play the game for free, change it and share it, for any noncommercial purpose. Commercial use needs a commercial license from Advanced Digital Marketing LTDA.
 
 These parts have their own terms:
 
