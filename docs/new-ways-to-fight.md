@@ -180,6 +180,34 @@ Andrew added these on 2 January 2027. They go on [special missions](#special-mis
 
 **Done when:** a general can send a sniper out alone or with a spotter, each of these effects is there and weaker than Häyhä's, and a second sniper near a unit changes nothing about its Morale.
 
+## Special forces and conscripts
+
+Andrew added these on 2 January 2027. Both are compared with a regular soldier of the same side.
+
+| | Special forces | Conscripts without training |
+| --- | --- | --- |
+| What makes them worse, their own Morale included | Counts 25% less, as for [snipers](#snipers) | Counts double |
+| They are detected, in first person and on the map | From 25% less far | From twice as far |
+| Supply they need | 25% less | The same |
+| Their shots hit | 50% more often | Half as often |
+| Morale that enemies within 1 km act with | 25% less, not below 40 because of them | No change |
+
+**Special forces**
+
+- **Who:** the patrols of the Finnish Intelligence Department and the Soviet [ski detachment of the 9th Army](#what-each-side-really-had). Sissi battalions, ski troops and the Dolin ski brigade are regular soldiers.
+- **Their hits** have no limit of 80% like a sniper's. Nobody in the game hits more often than Häyhä's 95%.
+- **Near one unit,** all special forces and snipers together count as one, by the same [rule as several snipers](#snipers).
+
+**Conscripts**
+
+- **Who:** men who were called up and sent to the front without real training. Most regular soldiers of both armies were conscripts too, but trained ones, so this is about training and not about the country. In the Winter War it is above all the Soviets: among the prisoners at Suomussalmi were [many middle-aged conscripts, some of whom had no idea where they were](https://warfarehistorynetwork.com/article/the-winter-wars-classic-victory/).
+- **They learn.** With [experience](skill-and-experience.md#experience) they become regular soldiers.
+- **The number of men stays historical.** This changes only how well they fight.
+
+Andrew decided the 25%, the 50% and that conscripts are half as good. What "half as good" means in each row, and who counts as what, are proposals.
+
+**Done when:** in the same place and weather, special forces do better than regular soldiers and conscripts worse, in each row of the table.
+
 ## Going into buildings and bunkers
 
 Andrew asked for this on 2 January 2027, for raids and special forces that go into compounds and fortifications. They are played in this game's own first person, or [in Arma](arma.md) where it has a map of the place. Today houses and bunkers are closed: nobody goes in.
@@ -567,7 +595,7 @@ No source found so far says how long a whole division needed to get its vehicles
 2. **Consequences,** because special missions and bombing need them to matter.
 3. **Going into buildings and bunkers,** because many special missions end inside one.
 4. **Special missions,** and after them [playing one in Arma](arma.md).
-5. **[Simo Häyhä](#simo-häyhä-the-white-death) and other [snipers](#snipers),** who need being seen and heard, and special missions.
+5. **[Simo Häyhä](#simo-häyhä-the-white-death) and other [snipers](#snipers),** with [special forces and conscripts](#special-forces-and-conscripts), who need being seen and heard, and special missions.
 6. **Air command.**
 7. **Engineers who repair bunkers.**
 8. **Requesting defenses,** which needs those engineers.
@@ -580,6 +608,8 @@ This order, the tables of who commands what and the size of each effect are prop
 
 ## Still open
 
+- Which Soviet units had how many men without training, and when they arrived.
+- Whether special forces should really hit more often than snipers, who get 25% and at most 80%.
 - Any rifleman already gets about 1.6x over iron sights, which is more than the 1.5x of a sniper without a scope. Claude proposes 1.25x for riflemen.
 - How many snipers each side had in the winter of 1939-40, and in which units.
 - The rooms of Finnish farmhouses and of each kind of bunker, from plans and photos.
