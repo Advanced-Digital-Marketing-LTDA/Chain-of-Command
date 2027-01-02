@@ -152,6 +152,7 @@ const NO_AIRCRAFT: Dictionary[String, String] = {
 	"in_the_air": "all of them are in the air",
 	"corps_refuses": "the Corps General didn't allow it",
 	"on_the_move": "all of them are moving to another airfield",
+	"elsewhere": "they wait at another airfield until theirs is open",
 	"no_airfield": "the airfield where they stand is closed, or has no fuel and bombs",
 }
 const AIRCRAFT: Dictionary[String, String] = {
@@ -618,11 +619,12 @@ static func aircraft_left(mission: String, fleet: Dictionary) -> String:
 
 ## Whether any of these aircraft can set out now.
 static func can_set_out(fleet: Dictionary) -> bool:
-	return fleet.can_fly > 0 and fleet.left > fleet.in_the_air
+	return fleet.can_fly > 0 and fleet.left > fleet.in_the_air + fleet.elsewhere
 
 
 static func fleet(of: Dictionary) -> String:
-	return "Your corps has %d left and has lost %d. %d are in the air, %d are set aside for what is planned, and there are %d more flights today." % [of.left, of.lost, of.in_the_air, of.planned, of.can_fly]
+	var text := "Your corps has %d left and has lost %d. %d are in the air, %d are set aside for what is planned, and there are %d more flights today." % [of.left, of.lost, of.in_the_air, of.planned, of.can_fly]
+	return text + (" %d wait at another airfield until theirs is open." % of.elsewhere if of.elsewhere else "")
 
 
 static func clock(unix_time: int) -> String:

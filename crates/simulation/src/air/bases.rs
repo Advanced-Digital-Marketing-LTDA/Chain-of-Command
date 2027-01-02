@@ -36,6 +36,28 @@ pub(super) struct Move {
     has_flown: bool,
 }
 
+/// Aircraft of a corps that stand at another airfield, because theirs was closed when they landed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Guests {
+    /// The division that answers for them, as for a flight.
+    pub(super) division: usize,
+    pub(super) aircraft: Aircraft,
+    pub(super) many: usize,
+    /// The airfield that they belong to, and the one where they stand.
+    pub(super) from: Place,
+    pub(super) at: Place,
+}
+
+/// The aircraft of one kind that stand at an airfield and came with the same division.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Parked {
+    pub(super) division: usize,
+    pub(super) aircraft: Aircraft,
+    pub(super) many: usize,
+    /// Which guests they are, if they don't belong there.
+    guests: Option<usize>,
+}
+
 /// Where the aircraft of one kind stand that came with a division.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Station {
@@ -108,7 +130,143 @@ impl AirForce {
         its.filter(|it| it.base == airfield).map(|it| it.left).sum()
     }
 
-    /// How many aircraft of this corps that belong to this airfield are in the air, or have an Order to fly.
+    /// The aircraft of this corps that don't stand where they belong, and where that is: those of the flights that
+    /// count, and those that stand at another airfield.
+    fn are_away<'a>(
+        &'a self,
+        corps: Option<&'a str>,
+        aircraft: Aircraft,
+        counts: impl Fn(&Flight) -> bool + 'a,
+    ) -> impl Iterator<Item = (Place, usize)> + 'a {
+        let of_the_corps = move |it: usize| self.corps[it].as_deref() == corps;
+        let flights = self.flights.iter().filter(move |it| counts(it));
+        let flights = flights.filter(move |it| it.division.is_some_and(of_the_corps));
+        let flights = flights.map(move |it| (it.from, it.of(aircraft)));
+        flights.chain(self.guests_of(corps, aircraft))
+    }
+
+    /// The aircraft of this corps that stand at another airfield than theirs, and where they belong.
+    fn guests_of<'a>(
+        &'a self,
+        corps: Option<&'a str>,
+        aircraft: Aircraft,
+    ) -> impl Iterator<Item = (Place, usize)> + 'a {
+        let all = self.guests.iter().filter(move |it| {
+            it.aircraft == aircraft && self.corps[it.division].as_deref() == corps
+        });
+        all.map(|it| (it.from, it.many))
+    }
+
+    /// How many aircraft of this kind the corps of this division has in the air or at another airfield than theirs.
+    pub(super) fn away(&self, division: usize, aircraft: Aircraft) -> usize {
+        let corps = self.corps[division].as_deref();
+        let all = self.are_away(corps, aircraft, |_| true);
+        all.map(|it| it.1).sum()
+    }
+
+    /// How many aircraft of this corps stand at another airfield, because this one was closed when they landed.
+    fn guests_from(&self, corps: Option<&str>, aircraft: Aircraft, airfield: usize) -> usize {
+        let from = self.airfields[airfield].place();
+        let its = self.guests_of(corps, aircraft).filter(|it| it.0 == from);
+        its.map(|it| it.1).sum()
+    }
+
+    /// Why none of this corps can leave from this airfield, though it has some who belong there.
+    pub(super) fn why_all_are_away(
+        &self,
+        corps: Option<&str>,
+        aircraft: Aircraft,
+        airfield: usize,
+    ) -> Refusal {
+        if self.guests_from(corps, aircraft, airfield) > 0 {
+            Refusal::Elsewhere
+        } else {
+            Refusal::InTheAir
+        }
+    }
+
+    /// Those who have landed at another airfield than theirs stand there from now on.
+    pub(super) fn stays_where_it_landed(&mut self, flight: &Flight) {
+        let Some(division) = flight.division.filter(|_| flight.home != flight.from) else {
+            return;
+        };
+        let all = Aircraft::ALL.map(|aircraft| Guests {
+            division,
+            aircraft,
+            many: flight.of(aircraft),
+            from: flight.from,
+            at: flight.home,
+        });
+        self.guests.extend(all.into_iter().filter(|it| it.many > 0));
+    }
+
+    /// Those who stand at another airfield fly to theirs once it is open, if the one where they stand and the weather
+    /// let them.
+    pub(super) fn guests_fly_back(&mut self, now: u64, sectors: &[&mut Sector]) {
+        for index in 0..self.guests.len() {
+            let Guests {
+                division,
+                aircraft,
+                from,
+                ..
+            } = self.guests[index];
+            // The others of their corps may all have gone to another airfield or another corps.
+            let belongs_to = |base: usize| self.belong_to(division, aircraft, base) > 0;
+            if !belongs_to(self.airfield_at(from)) {
+                let base = self.squadrons[division][aircraft as usize].base;
+                self.guests[index].from = self.airfields[base].place();
+            }
+        }
+        let guests = std::mem::take(&mut self.guests);
+        let stay = guests.into_iter().filter(|it| {
+            let (from, at) = (self.airfield_at(it.from), self.airfield_at(it.at));
+            let (from, at) = (&self.airfields[from], &self.airfields[at]);
+            let land = sectors[it.division].land;
+            let is_bad = |it: &Airfield| never_flies_in(land.weather(it.at(), now));
+            let can_go = from.is_open() && at.can_be_left() && !is_bad(from) && !is_bad(at);
+            it.from != it.at && !can_go
+        });
+        self.guests = stay.collect();
+    }
+
+    /// The number of the airfield at this place.
+    pub(super) fn airfield_at(&self, place: Place) -> usize {
+        let is_it = |it: &Airfield| it.place() == place;
+        let number = self.airfields.iter().position(is_it);
+        number.expect("aircraft only stand at airfields")
+    }
+
+    /// Everyone who still belongs to this airfield, but has nobody left there, belongs to the other one.
+    pub(super) fn guests_go_along(
+        &mut self,
+        division: usize,
+        aircraft: Aircraft,
+        (old, new): (usize, usize),
+    ) {
+        let corps = self.corps[division].clone();
+        let away = self.flying_from(corps.as_deref(), aircraft, old);
+        let mut go = away.saturating_sub(self.belong_to(division, aircraft, old));
+        let (old, new) = (self.airfields[old].place(), self.airfields[new].place());
+        for index in 0..self.guests.len() {
+            let it = self.guests[index];
+            if it.aircraft != aircraft || it.from != old || self.corps[it.division] != corps {
+                continue;
+            }
+            let many = it.many.min(go);
+            go -= many;
+            self.guests[index].many -= many;
+            let goes = Guests {
+                many,
+                from: new,
+                ..it
+            };
+            self.guests.push(goes);
+        }
+        self.guests.retain(|it| it.many > 0);
+    }
+
+    /// How many aircraft of this corps that belong to this airfield are in the air, have an Order to fly, or stand at
+    /// another airfield.
     pub(super) fn flying_from(
         &self,
         corps: Option<&str>,
@@ -116,16 +274,13 @@ impl AirForce {
         airfield: usize,
     ) -> usize {
         let from = self.airfields[airfield].place();
-        let its = self.flights.iter().filter(|it| {
-            let of_the_corps = |it: usize| self.corps[it].as_deref() == corps;
-            it.from == from && it.division.is_some_and(of_the_corps)
-        });
-        its.map(|it| it.of(aircraft)).sum()
+        let all = self.are_away(corps, aircraft, |_| true);
+        all.filter(|it| it.0 == from).map(|it| it.1).sum()
     }
 
     /// How many aircraft of this corps that belong to this airfield are on the ground. A division that came from
     /// another corps may have brought some that are in the air from elsewhere, so the corps never has more on the ground
-    /// than it has left without all of its flights. `counts` says which flights still are in the air.
+    /// than it has left without all who are away. `counts` says which flights still are in the air.
     pub(super) fn on_the_ground(
         &self,
         corps: Option<&str>,
@@ -134,14 +289,11 @@ impl AirForce {
         counts: impl Fn(&Flight) -> bool,
     ) -> usize {
         let place = self.airfields[airfield].place();
-        let of_the_corps = |it: usize| self.corps[it].as_deref() == corps;
-        let flights = self.flights.iter();
-        let its = flights.filter(|it| it.division.is_some_and(of_the_corps) && counts(it));
         let (mut from_here, mut all) = (0, 0);
-        for flight in its {
-            all += flight.of(aircraft);
-            if flight.from == place {
-                from_here += flight.of(aircraft);
+        for (from, many) in self.are_away(corps, aircraft, counts) {
+            all += many;
+            if from == place {
+                from_here += many;
             }
         }
         let squadrons = self.corps.iter().zip(&self.squadrons);
@@ -153,9 +305,19 @@ impl AirForce {
     }
 
     /// The aircraft of each division that stand at this airfield, of each kind. Those that wait for their takeoff
-    /// stand there too.
-    pub(super) fn parked_at(&self, airfield: usize, now: u64) -> Vec<(usize, Aircraft, usize)> {
-        let mut parked = Vec::new();
+    /// stand there too, and so do those of other airfields that have landed here.
+    pub(super) fn parked_at(&self, airfield: usize, now: u64) -> Vec<Parked> {
+        let place = self.airfields[airfield].place();
+        let guests = self.guests.iter().enumerate();
+        let guests = guests.filter(|(_, it)| it.at == place);
+        let mut parked: Vec<Parked> = guests
+            .map(|(number, it)| Parked {
+                division: it.division,
+                aircraft: it.aircraft,
+                many: it.many,
+                guests: Some(number),
+            })
+            .collect();
         for aircraft in Aircraft::ALL {
             let mut counted = Vec::new();
             for (division, all) in self.squadrons.iter().enumerate() {
@@ -179,10 +341,28 @@ impl AirForce {
                 let flying = &mut counted[known].1;
                 let gone = it.left.min(*flying);
                 *flying -= gone;
-                parked.push((division, aircraft, it.left - gone));
+                parked.push(Parked {
+                    division,
+                    aircraft,
+                    many: it.left - gone,
+                    guests: None,
+                });
             }
         }
         parked
+    }
+
+    /// One of those who stand there is destroyed.
+    pub(super) fn one_is_destroyed(&mut self, which: &mut Parked) {
+        which.many -= 1;
+        if let Some(number) = which.guests {
+            self.guests[number].many -= 1;
+            self.corps_loses(which.division, self.guests[number].from, which.aircraft, 1);
+            return;
+        }
+        let squadron = &mut self.squadrons[which.division][which.aircraft as usize];
+        squadron.left -= 1;
+        squadron.lost += 1;
     }
 
     /// The airfield of the corps from which the most of these aircraft can go, up to as many as are wanted, and of
@@ -309,7 +489,7 @@ impl AirForce {
     }
 
     /// Whoever moves flies over as soon as both airfields and the weather let them, and everyone who belongs to the
-    /// old one is back.
+    /// old one is back. Those who stand at a third airfield fly on to the new one later.
     pub(super) fn moves_go_on(&mut self, now: u64, sectors: &[&mut Sector]) {
         for division in 0..self.squadrons.len() {
             for aircraft in Aircraft::ALL {
@@ -329,10 +509,12 @@ impl AirForce {
                         && to.is_open()
                         && !is_bad(from)
                         && !is_bad(to)
-                        && self.flying_from(corps, aircraft, squadron.base) <= others
+                        && self.flying_from(corps, aircraft, squadron.base)
+                            <= others + self.guests_from(corps, aircraft, squadron.base)
                     {
                         moves.has_flown = true;
                         self.squadrons[division][aircraft as usize].base = moves.to;
+                        self.guests_go_along(division, aircraft, (squadron.base, moves.to));
                     }
                 }
                 if !moves.has_flown {

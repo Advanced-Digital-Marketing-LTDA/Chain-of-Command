@@ -227,7 +227,7 @@ impl AirForce {
         let is_away = |it: &Flight| it.lands_at() >= from;
         let there = self.on_the_ground(Some(corps), aircraft, (base, there), is_away);
         match there.saturating_sub(set_aside) {
-            0 => Err(Refusal::InTheAir),
+            0 => Err(self.why_all_are_away(Some(corps), aircraft, base)),
             there => Ok(there.min(fuelled)),
         }
     }
@@ -819,7 +819,7 @@ mod tests {
                 let it = squadron(&corps);
                 prop_assert!(it.base == moved.at || it.base == to);
                 prop_assert_eq!(free_at(&corps, to), others(&corps));
-                let parked: usize = (0..9).flat_map(|it| corps.force.parked_at(it, corps.now)).filter(|it| it.0 == moved.division && it.1 == kind).map(|it| it.2).sum();
+                let parked: usize = (0..9).flat_map(|it| corps.force.parked_at(it, corps.now)).filter(|it| it.division == moved.division && it.aircraft == kind).map(|it| it.many).sum();
                 prop_assert!(parked <= it.left);
                 prop_assert_eq!(everyone(&corps), all);
                 corps.waits(10);

@@ -561,6 +561,7 @@ fn words(sector: &Sector, what: What) -> String {
                 Refusal::OthersFirst => "the last ones are kept for other generals",
                 Refusal::CorpsRefuses => "its general said no",
                 Refusal::OnTheMove => "all of them are moving to another airfield",
+                Refusal::Elsewhere => "they wait at another airfield until theirs is open",
                 Refusal::NoAirfield => "their airfield is closed or has no fuel and bombs",
             }
         ),

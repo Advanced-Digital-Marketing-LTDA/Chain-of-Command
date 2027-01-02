@@ -118,6 +118,7 @@ Andrew asked for this on 2 January 2027: aircraft move from one airfield to anot
 - **The Corps General moves them** in the Air tab, under "Where they stand": the fighters, bombers or reconnaissance aircraft that came with one division, to any Finnish airfield that can be used.
 - **How long it takes:** the ground crew loads its trucks for 2 hours, drives at 30 km/h on a road that is 1.3 times as long as the straight way, and unloads for 2 hours. From Immola to Suur-Merijoki that is about 6.5 hours. The list names the time before the choice is made.
 - **They can't fly until then.** The aircraft fly over after the loading, as soon as the weather lets them, both airfields are without craters, and everyone is back.
+- **If their airfield is closed when they come back,** they land at the closest open one and stand there, where a raid can hit them. They can't be sent from there, and fly back once theirs is open and the weather lets them.
 - **They leave by themselves** once the enemy is within 5 km.
 - **The AI's Corps General** moves aircraft to an airfield that is at least 30 km closer to their division than theirs, or if theirs has no ice any more.
 - **Real squadrons moved often.** In the War, the flights of the fighter squadron LeLv 24 [changed airfields every few days](https://www.oocities.org/finnmilpge/fmp_faf_lelv24.html).

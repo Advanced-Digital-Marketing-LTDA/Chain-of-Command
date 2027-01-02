@@ -67,6 +67,7 @@ pub(crate) fn refusal_name(refusal: Refusal) -> &'static str {
         Refusal::OthersFirst => "others_first",
         Refusal::CorpsRefuses => "corps_refuses",
         Refusal::OnTheMove => "on_the_move",
+        Refusal::Elsewhere => "elsewhere",
         Refusal::NoAirfield => "no_airfield",
     }
 }
@@ -561,6 +562,7 @@ fn describe_fleet(aircraft: Aircraft, fleet: Fleet) -> VarDictionary {
         "aircraft" => aircraft_name(aircraft),
         "left" => count(fleet.left),
         "in_the_air" => count(fleet.in_the_air),
+        "elsewhere" => count(fleet.elsewhere),
         "planned" => count(fleet.planned),
         "can_fly" => count(fleet.can_fly),
         "lost" => count(fleet.lost),
