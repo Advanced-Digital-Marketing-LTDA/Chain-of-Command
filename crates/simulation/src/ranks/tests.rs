@@ -774,7 +774,7 @@ proptest! {
     fn whoever_falls_before_an_attack_is_not_there_after_it(
         men in 1usize..50,
         shots in prop::collection::vec(any::<prop::sample::Index>(), 0..8),
-        is_overrun: bool,
+        gets_away: bool,
     ) {
         let mut front = with_soviets(350.0, men);
         let (unit, index) = front.platoon;
@@ -784,13 +784,23 @@ proptest! {
         front.met = Some(0);
         front.war.is_attacked_by(soviets, false);
         prop_assert!(front.awaits_a_wave());
-        let shots = &shots[..shots.len().min(men)];
+        // Nobody has to get away from a group of which nobody is left.
+        let shots = &shots[..shots.len().min(men - usize::from(gets_away))];
         for shot in shots {
             let its = of_the_soviets(&front);
             front.others_lose(its.hit(shot.index(its.men)));
         }
-        let parted = if is_overrun { Parted::Overrun } else { Parted::GotAway };
-        front.parts_from_them(parted, &mut Vec::new());
+        let parted = if gets_away {
+            for man in &mut front.war.battle.fighters {
+                man.spot = Spot::new(2.0 * WITHIN, 0.0);
+            }
+            front.platoon_fights_on();
+            front.war.parted()
+        } else {
+            Some(Parted::Overrun)
+        };
+        prop_assert_eq!(parted.is_some_and(|it| it == Parted::GotAway), gets_away);
+        front.parts_from_them(parted.expect("they part"), &mut Vec::new());
         prop_assert_eq!(front.sector.soviets()[0].men, men - shots.len());
     }
 
