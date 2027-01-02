@@ -173,11 +173,15 @@ impl WarSession {
             let near = self.near_with_strides(around, within);
             let near = near.filter(|it| it.formation.side == side);
             men.extend(near.flat_map(|it| in_formation(&it)));
-            let dead = self.session.front().others_dead().iter().enumerate();
-            let dead = dead.filter(|(_, it)| it.side == side);
-            men.extend(dead.map(|(index, it)| {
+            let dead = self.session.front().others_dead().iter();
+            let here = point_under(around.x, around.y);
+            // There are hundreds of them, and this is asked several times for each frame.
+            let dead = dead.filter(|it| it.side == side && it.at.distance(here) <= within);
+            men.extend(dead.map(|it| {
                 let turned = it.at.east * 7.0 + it.at.north * 3.0;
-                Man::dead(drawn(it.at, 0.0), turned, who(index, 5))
+                // Whoever lies here looks the same when others have gone.
+                let who = (it.at.east * 0.618_034 + it.at.north * 0.414_214).rem_euclid(1.0);
+                Man::dead(drawn(it.at, 0.0), turned, who)
             }));
         }
         men

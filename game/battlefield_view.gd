@@ -8,7 +8,7 @@ const WIRE := Color(0.12, 0.1, 0.1)
 const CUT := Color(0.9, 0.1, 0.1)
 
 ## Pieces of ground this close to where the camera looks are there at once, in metres. Those up to
-## `LOADS_WITHIN` come one by one, and go again beyond `KEEPS_WITHIN`.
+## `LOADS_WITHIN` come one by one once the war has begun, and go again beyond `KEEPS_WITHIN`.
 const AT_ONCE_WITHIN := 160.0
 const LOADS_WITHIN := 500.0
 const KEEPS_WITHIN := 700.0
@@ -26,14 +26,13 @@ const SNOW_REACHES := 2400.0
 ## It lies this deep, in metres, so that it doesn't fill what is dug.
 const BELOW_ALL_HOLES := 1.5
 ## Trees this close to someone's eyes have all their branches. From above, all of them do.
-const BRANCHES_WITHIN := 130.0
+const BRANCHES_WITHIN := 300.0
 const FROM_ABOVE := 2000.0
 ## Numbers for each copy in a buffer.
 const PLACE := 12
 const KINDS: Array[String] = ["finn", "soviet", "runner", "leader"]
 
-## The nearby and the distant model of each kind of tree, spruces first.
-var _tree_models: Array[Mesh] = [Models.tree("spruce"), Models.tree("spruce_far"), Models.tree("pine"), Models.tree("pine_far")]
+var _tree_models := LandMesh.tree_models()
 var _branches_within := BRANCHES_WITHIN
 var _wire := MeshInstance3D.new()
 var _cuts := MultiMeshInstance3D.new()
@@ -84,6 +83,7 @@ var _craters := Craters.new()
 
 
 func _ready() -> void:
+	_craters.name = "Craters"
 	add_child(_craters)
 	for kind in KINDS:
 		_people[kind] = Men.new(kind)
@@ -174,6 +174,8 @@ func _begin_on_the_isthmus(war: WarSession) -> void:
 		fields.append(WarSession.place_under(Vector2(part.origin.x, part.origin.z)))
 	_isthmus.leave_to_others(fields)
 	_works_of = -1
+	_show_fieldworks(war)
+	_isthmus.load_everything_around(walk.place())
 
 
 ## Numbers far from zero are too coarse to draw with, so on the Isthmus everything is measured from somewhere
@@ -212,6 +214,7 @@ func show_ground(around: Vector2) -> void:
 		if _from_piece(corner, here) > KEEPS_WITHIN:
 			_pieces[corner].queue_free()
 			_pieces.erase(corner)
+	var at_once := LOADS_WITHIN if _pieces.is_empty() else AT_ONCE_WITHIN
 	var next := Vector2i.MAX
 	var closest := LOADS_WITHIN
 	var size := Vector2i(WarSession.map_bounds().size)
@@ -223,7 +226,7 @@ func show_ground(around: Vector2) -> void:
 			if corner in _pieces:
 				continue
 			var far := _from_piece(corner, here)
-			if far <= AT_ONCE_WITHIN:
+			if far <= at_once:
 				_load_piece(corner)
 			elif far < closest:
 				closest = far
@@ -232,16 +235,31 @@ func show_ground(around: Vector2) -> void:
 		_load_piece(next)
 
 
+## What changes only now and then around this place: what was dug, built, destroyed or left behind.
+func show_still(war: WarSession, around: Vector2) -> void:
+	if walk != null:
+		_show_fieldworks(war)
+	_show_barbed_wire(war.gaps(), around)
+	_draw_lines(_wire, war.wire(), 0.6)
+	if _craters.show_craters(war.craters(around, PEOPLE_WITHIN), around):
+		_craters.show_felled_trees(war.felled_trees(around, PEOPLE_WITHIN))
+	_place(_bunkers.multimesh, war.bunker_transforms(false))
+	_place(_ruins.multimesh, war.bunker_transforms(true))
+	_place(_tank_guns.multimesh, war.tank_gun_transforms(false))
+	_fill(_blood.multimesh, war.blood(around, PEOPLE_WITHIN))
+	var cuts: Array[Transform3D] = []
+	for cut in war.wire_cuts():
+		cuts.append(Transform3D(Basis.IDENTITY, _on_the_ground(Vector3(cut.x, 0.0, cut.y), 0.4)))
+	_place(_cuts.multimesh, cuts)
+
+
 ## Everyone who moves, for a camera that shows this many metres. In first person the player isn't there to
 ## see, and neither are the rings around their squads.
 func show_moving(war: WarSession, chosen_squads: Array[int], around: Vector2, shown: float, in_first_person: bool) -> void:
 	_show_branches(BRANCHES_WITHIN if in_first_person else FROM_ABOVE)
 	show_ground(around)
 	if walk != null:
-		_show_fieldworks(war, around)
-	_show_barbed_wire(war.gaps(), around)
-	_draw_lines(_wire, war.wire(), 0.6)
-	_craters.show_craters(war.crater_transforms())
+		_house_fires.show_fires(_isthmus.burning_houses(), around, war.seconds())
 	bursts = war.bursts()
 	_bursts.show_bursts(bursts)
 	for engine in engines:
@@ -263,14 +281,10 @@ func show_moving(war: WarSession, chosen_squads: Array[int], around: Vector2, sh
 		_fill(_aircraft[kind].multimesh, aircraft)
 		engines["plane"].append_array(_places(aircraft))
 	_fill(_bombs.multimesh, war.falling_bombs(around, within, highest))
-	_place(_bunkers.multimesh, war.bunker_transforms(false))
-	_place(_ruins.multimesh, war.bunker_transforms(true))
-	_place(_tank_guns.multimesh, war.tank_gun_transforms(false))
 	var close := maxf(Men.DETAILED_WITHIN, minf(shown, 2.0 * Men.DETAILED_WITHIN))
 	for kind in KINDS:
 		_people[kind].show_men(_who_is_seen(war, kind, around, [0.0, close], in_first_person), _who_is_seen(war, kind, around, [close, PEOPLE_WITHIN], in_first_person), war.seconds())
 	_people["leader"].visible = not (in_first_person and war.post() == "platoon_leader")
-	_fill(_blood.multimesh, war.blood(around, PEOPLE_WITHIN))
 	var chosen: Array[Transform3D] = []
 	for squad: int in [] if in_first_person else chosen_squads:
 		for man in war.squad_transforms(squad):
@@ -278,19 +292,14 @@ func show_moving(war: WarSession, chosen_squads: Array[int], around: Vector2, sh
 	_place(_chosen.multimesh, chosen)
 	gunfire = war.gunfire(around, PEOPLE_WITHIN, in_first_person)
 	_gunfire.show_shots(gunfire, war.landings(around, PEOPLE_WITHIN), shown)
-	var cuts: Array[Transform3D] = []
-	for cut in war.wire_cuts():
-		cuts.append(Transform3D(Basis.IDENTITY, _on_the_ground(Vector3(cut.x, 0.0, cut.y), 0.4)))
-	_place(_cuts.multimesh, cuts)
 
 
 ## Nobody digs or burns anything faster than from one minute to the next.
-func _show_fieldworks(war: WarSession, around: Vector2) -> void:
+func _show_fieldworks(war: WarSession) -> void:
 	var minute := war.unix_time() / 60
 	if minute != _works_of:
 		_works_of = minute
 		_isthmus.show_fieldworks(war.fieldworks())
-	_house_fires.show_fires(_isthmus.burning_houses(), around, war.seconds())
 
 
 ## How far a place on the map is from the middle of a piece.
@@ -305,26 +314,14 @@ func _load_piece(corner: Vector2i) -> void:
 	for index in _tree_models.size():
 		var trees := MultiMeshInstance3D.new()
 		trees.multimesh = _many(_tree_models[index])
-		_fill(trees.multimesh, WarSession.trees(corner, LandMesh.SIDE, index >= 2))
-		_limit(trees, _is_distant(index))
+		_fill(trees.multimesh, WarSession.trees(corner, LandMesh.SIDE, LandMesh.is_a_pine(index)))
+		LandMesh.limit(trees, index, _branches_within)
 		piece.add_child(trees)
 	var lying := WarSession.lying(corner, LandMesh.SIDE)
 	for kind in LandMesh.LYING.size():
 		piece.add_child(LandMesh.lying(kind, lying[kind]))
 	_pieces[corner] = piece
 	_trees.add_child(piece)
-
-
-func _is_distant(tree_model: int) -> bool:
-	return tree_model % 2 == 1
-
-
-## Every tree is there twice, and only one of them is drawn, by how far off it is.
-func _limit(trees: MultiMeshInstance3D, is_distant: bool) -> void:
-	if is_distant:
-		trees.visibility_range_begin = _branches_within
-	else:
-		trees.visibility_range_end = _branches_within
 
 
 func _show_branches(within: float) -> void:
@@ -335,7 +332,7 @@ func _show_branches(within: float) -> void:
 		_isthmus.branches_within = within
 	for piece: MeshInstance3D in _pieces.values():
 		for index in _tree_models.size():
-			_limit(piece.get_child(index) as MultiMeshInstance3D, _is_distant(index))
+			LandMesh.limit(piece.get_child(index) as MultiMeshInstance3D, index, within)
 
 
 ## Builds the barbed wire of the strongpoints that come close, and again where tanks have driven over it.

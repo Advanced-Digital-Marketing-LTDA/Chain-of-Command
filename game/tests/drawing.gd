@@ -18,6 +18,7 @@ func _run() -> void:
 	var game: Node3D = (load("res://main.tscn") as PackedScene).instantiate()
 	game.save_path = SAVE
 	game.war_time_per_frame = INF
+	game.screens_rest_for = 0.0
 	game.war = WarSession.start(7, "platoon_leader", true)
 	root.add_child(game)
 	_battlefield = game.get_node("Battlefield")
@@ -99,7 +100,7 @@ func _trees_drawn() -> int:
 
 ## Spruces and pines, without the simpler ones that stand in for them far away.
 func _trees_on(piece: MeshInstance3D) -> int:
-	return piece.get_child(0).multimesh.instance_count + piece.get_child(2).multimesh.instance_count
+	return piece.get_child(0).multimesh.instance_count + piece.get_child(LandMesh.TREES_A_KIND).multimesh.instance_count
 
 
 func _check(held: bool, what: String) -> void:

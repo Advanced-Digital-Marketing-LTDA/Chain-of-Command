@@ -22,10 +22,33 @@ const GROUNDS: Array[Color] = [
 	Color(0.0, 1.0, 0.0),
 ]
 
+## Each kind of tree close by, a little further off and as a picture far away. Up to so many metres each needle branch
+## of it is there.
+const TREES: Array[String] = ["spruce", "spruce_mid", "spruce_far", "pine", "pine_mid", "pine_far"]
+const TREES_A_KIND := 3
+const ALL_BRANCHES_WITHIN := 60.0
 ## What lies on the ground, in the order that it comes in, and from how far off it is seen, in metres.
 const LYING: Array[String] = ["boulder", "stump", "fallen_trunk"]
 const LYING_SEEN_WITHIN := 300.0
 static var _lying_models: Array[Mesh] = []
+
+
+static func tree_models() -> Array[Mesh]:
+	var models: Array[Mesh] = []
+	models.assign(TREES.map(Models.tree))
+	return models
+
+
+static func is_a_pine(tree_model: int) -> bool:
+	return tree_model >= TREES_A_KIND
+
+
+## Every tree is there as each model of its kind, and only one of them is drawn, by how far off it is. Beyond
+## `branches_within` metres that is the picture.
+static func limit(trees: MultiMeshInstance3D, tree_model: int, branches_within: float) -> void:
+	var ends: Array[float] = [0.0, ALL_BRANCHES_WITHIN, branches_within, 0.0]
+	trees.visibility_range_begin = ends[tree_model % TREES_A_KIND]
+	trees.visibility_range_end = ends[tree_model % TREES_A_KIND + 1]
 
 
 ## All boulders, all stumps or all fallen trunks of a piece.

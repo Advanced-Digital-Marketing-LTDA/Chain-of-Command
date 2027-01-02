@@ -18,6 +18,7 @@ use crate::platoon::{ATTACK_BREAKS_AT, Outcome, Underway, Watched};
 use crate::ranks::Placed;
 use crate::ranks::left_in;
 use crate::scene::Wreck;
+use crate::sight::{Eyes, Shown};
 use crate::skill::{FINNS_SHOOT, SOVIETS_SHOOT};
 use crate::tank::{Tank, TankState};
 use crate::terrain::Point;
@@ -37,8 +38,8 @@ const GIVES_UP_AFTER: u64 = steps_in(30 * 60);
 /// left or it has shot for this long. Then it goes in.
 const SHOOTS_FROM: f32 = 55.0;
 /// At night they have to come closer to see anyone.
-const SHOOTS_FROM_AT_NIGHT: f32 = 35.0;
-const STORMS_AGAINST: f32 = 0.45;
+const SHOOTS_FROM_AT_NIGHT: f32 = 45.0;
+const STORMS_AGAINST: f32 = 0.3;
 const SHOOTS_FOR: u64 = steps_in(5 * 60);
 /// The leader of a platoon that attacks stays this far behind the place it goes for.
 const LEADS_FROM: f32 = 20.0;
@@ -60,10 +61,23 @@ pub(crate) struct Stranger {
     pub exposed: f32,
     /// How far above the ground his feet and his head are.
     pub reaches: (f32, f32),
+    /// How much higher he stands than the ground was before anyone dug there.
+    pub floor: f32,
     /// Whether he is in a trench or a bunker.
     pub is_dug_in: bool,
     /// How good he is hand to hand.
     pub wrestles: f32,
+}
+
+impl Stranger {
+    /// What others can see of him.
+    pub(crate) fn shows(&self) -> Shown {
+        Shown {
+            spot: self.spot,
+            tall: self.reaches.1 - self.reaches.0,
+            stands_at: Some(self.floor),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -78,6 +92,7 @@ impl Stranger {
             seen_within: f32::INFINITY,
             exposed: 1.0,
             reaches: (0.0, 1.75),
+            floor: 0.0,
             is_dug_in: false,
             wrestles: 1.0,
         }
@@ -187,11 +202,12 @@ impl Battle {
     pub(crate) fn nearest_stranger(
         &self,
         for_a_soviet: bool,
-        from: Spot,
+        from: impl Into<Eyes>,
         in_reach: impl Fn(Spot) -> bool,
     ) -> Option<(usize, f32)> {
+        let eyes = from.into();
         let strangers = &self.crossfire.strangers;
-        let away = |index: usize| strangers[index].spot.distance(from);
+        let away = |index: usize| strangers[index].spot.distance(eyes.spot);
         let close = (0..strangers.len()).filter(|index| {
             let (it, away) = (&strangers[*index], away(*index));
             let is_near = away <= it.seen_within && (!it.keeps_down || away <= FINDS_HIDDEN_WITHIN);
@@ -199,7 +215,7 @@ impl Battle {
         });
         let is_seen = |index: &usize| {
             let it = &strangers[*index];
-            in_reach(it.spot) && self.sees(from, it.spot, it.reaches.1)
+            in_reach(it.spot) && self.sees(eyes, it.shows())
         };
         nearest_where(close, away, is_seen).map(|index| (index, away(index)))
     }
@@ -223,12 +239,12 @@ impl Battle {
         let is_closer = |(_, away): &(usize, f32)| own.is_none_or(|own| *away < own);
         let is_clear = |spot| self.has_a_clear_shot(muzzle, spot);
         let is_soviet = man.role.is_soviet();
-        let nearest = self.nearest_stranger(is_soviet, man.spot, |_| true);
+        let nearest = self.nearest_stranger(is_soviet, self.eyes_of(man), |_| true);
         let nearest = nearest.filter(is_closer)?;
         if is_clear(self.crossfire.strangers[nearest.0].spot) {
             return Some(nearest);
         }
-        self.nearest_stranger(is_soviet, man.spot, is_clear)
+        self.nearest_stranger(is_soviet, self.eyes_of(man), is_clear)
             .filter(is_closer)
     }
 
@@ -371,6 +387,7 @@ impl Battle {
                 seen_within: self.is_seen_within(man),
                 exposed: self.exposed(man, now),
                 reaches: self.reaches_from_to(man),
+                floor: self.floor(man.spot),
                 is_dug_in: self.works.is_dug_in(man.spot),
                 wrestles: man.wrestles(),
             })
@@ -471,6 +488,9 @@ impl Neighbour {
         if self.attacks && !self.storms && self.is_time_to_storm(now) {
             self.storms = true;
             self.battle.squads_attack(self.goes_for());
+        }
+        if self.attacks && !self.storms && now.is_multiple_of(u64::from(War::STEPS_PER_SECOND)) {
+            self.battle.squads_close_in(self.goes_for());
         }
         if !self.attacks && now.is_multiple_of(u64::from(War::STEPS_PER_SECOND)) {
             self.battle.squads_decide();
@@ -629,13 +649,17 @@ impl Front {
 
     /// Whoever and whatever has fallen stays where it is when its fight is over.
     pub(crate) fn leaves_the_fallen(&mut self, battle: &Battle, site: Site) {
+        self.leaves_its_dead(battle, site);
+        self.leaves_wrecks(battle.tanks(), site);
+    }
+
+    pub(crate) fn leaves_its_dead(&mut self, battle: &Battle, site: Site) {
         let fallen = battle.fighters().iter().filter(|man| man.fallen);
         let fallen = fallen.map(|man| {
             let at = site.point(man.spot);
             (man.role.is_soviet(), man.person, at)
         });
         self.sector.lie_where_they_fell(fallen);
-        self.leaves_wrecks(battle.tanks(), site);
     }
 
     /// Whatever is destroyed stays where it is when its fight is over.
@@ -928,7 +952,7 @@ mod tests {
     use crate::Holes;
     use crate::Land;
     use crate::Role;
-    use crate::battle::PLATOON;
+    use crate::battle::{CLOSES_IN_TO, PLATOON};
     use crate::day::NOON;
     use crate::jobs::Craft;
     use crate::morale::Morale;
@@ -937,17 +961,42 @@ mod tests {
     use crate::tactics::FinnishDrill;
     use crate::trace::{What, Who};
     use crate::unit_battle::{ATTACKS_START_AT, Odds};
-    use crate::{Mission, Platoon, Seat, Side};
+    use crate::{Ground, Mission, Platoon, Seat, Side};
 
     const IN_THE_WOODS: Point = Point {
         east: 3_000.0,
         north: 5_000.0,
     };
 
-    /// A platoon by the main road that these Soviets attack, or that attacks them.
+    /// Somewhere in the woods with more of them to the south.
+    fn in_the_woods(random: &mut SeededRandom) -> Point {
+        let ground = &Land::summa().ground;
+        let from =
+            |middle: f32, random: &mut SeededRandom| middle + (random.unit() - 0.5) * 3_000.0;
+        let is_wooded = |at: Point| {
+            let steps = (0..=10_u8).map(|step| Point {
+                north: at.north - 15.0 * f32::from(step),
+                ..at
+            });
+            steps
+                .into_iter()
+                .all(|at| ground.ground(at) == Ground::Woods && !ground.is_entrenched(at))
+        };
+        loop {
+            let at = Point {
+                east: from(3_500.0, random),
+                north: from(3_500.0, random),
+            };
+            if is_wooded(at) {
+                return at;
+            }
+        }
+    }
+
+    /// A platoon by the main road that these Soviets attack, or one in the woods that attacks them.
     fn fights(attacks: bool, soviets: Attackers, random: &mut SeededRandom) -> Platoon {
         let at = if attacks {
-            IN_THE_WOODS
+            in_the_woods(random)
         } else {
             Land::summa().ground.by_the_main_roads()[0]
         };
@@ -1127,6 +1176,8 @@ mod tests {
     #[test]
     fn the_nearest_enemy_comes_first_wherever_he_belongs() {
         let (mut one, ..) = beside(100.0);
+        // Nothing stands between them.
+        one.works = Works::new();
         let from = Spot::new(0.0, LINE);
         let stranger = |z, is_soviet, keeps_down| Stranger {
             who: (Fight::Neighbour(0), 0),
@@ -1137,6 +1188,7 @@ mod tests {
             seen_within: f32::INFINITY,
             exposed: 1.0,
             reaches: (0.0, 1.75),
+            floor: 0.0,
             is_dug_in: false,
             wrestles: 1.0,
         };
@@ -1347,13 +1399,17 @@ mod tests {
             spots in prop::collection::vec((-90.0..90.0_f32, -90.0..90.0_f32), 1..5),
         ) {
             let mut front = A_NEIGHBOUR.clone();
-            let before = front.holes();
+            let mut before = front.holes();
             let mut fell = Vec::new();
             for (x, z) in spots {
                 let spot = Spot::new(x, z);
                 front.war.our_shell_lands(spot);
                 front.war.fight(None, &mut Vec::new());
-                fell.push(front.site.point(spot));
+                // It takes the place of those whose middle lies in it.
+                let (newest, at) = (front.war.craters().last().unwrap().radius, front.site.point(spot));
+                fell.retain(|hole: &Point| hole.distance(at) >= newest);
+                before = before.near(at, f32::INFINITY).filter(|it| it.at.distance(at) >= newest).copied().collect();
+                fell.push(at);
                 front.everyone_knows_the_holes();
                 let holes = front.war.battle.holes.clone();
                 prop_assert_eq!(&holes, &front.holes());
@@ -1669,35 +1725,41 @@ mod tests {
         panic!("nobody was hit");
     }
 
-    #[test]
-    fn a_platoon_that_attacks_shoots_before_it_goes_in() {
-        let mut random = SeededRandom::new(2);
-        let mut platoon = fights(true, Attackers::new(30, 0), &mut random);
-        let men = platoon.men();
-        let site = Site::in_the_country(Land::summa(), platoon.at, SOUTH);
-        let mut it = watched(&mut platoon, site, NOON, &mut random);
-        let there = it.goes_for();
-        let first = |it: &Neighbour| {
-            let men = it.battle.fighters().iter().filter(|man| man.holds());
-            men.map(|man| man.spot.z).fold(f32::MAX, f32::min)
-        };
-        let mut now = NOON;
-        while !it.storms {
-            now += 1;
-            it.step(now, &mut random);
-            assert!(first(&it) > there + SHOOTS_FROM - 1.0);
-        }
-        assert!(it.battle.wave_left().0 <= men / 2 && it.battle.soviet_losses() > 5);
-        while it.outcome.is_none() {
-            now += 1;
-            it.step(now, &mut random);
-        }
-        assert_eq!(it.outcome, Some(Outcome::Won));
-        assert!(first(&it) < there + SHOOTS_FROM - 10.0);
-    }
-
     proptest! {
         #![proptest_config(ProptestConfig { cases: 8, ..Default::default() })]
+
+        #[test]
+        fn a_platoon_that_attacks_shoots_before_it_goes_in(seed: u64, soviets in 10..50_usize) {
+            let mut random = SeededRandom::new(seed);
+            let mut platoon = fights(true, Attackers::new(soviets, 0), &mut random);
+            let site = Site::in_the_country(Land::summa(), platoon.at, SOUTH);
+            let mut it = watched(&mut platoon, site, NOON, &mut random);
+            let there = it.goes_for();
+            // How far apart the men of a squad stand.
+            const DEEP: f32 = 2.0;
+            let is_in = |it: &Neighbour| {
+                let mut men = it.battle.fighters().iter().filter(|man| man.holds());
+                men.any(|man| man.spot.z < there + CLOSES_IN_TO - DEEP)
+            };
+            let (mut goes_in, mut stormed_for) = (false, 0);
+            for now in NOON + 1.. {
+                let left = it.battle.wave_left().0;
+                let men = it.battle.alive();
+                let has_stormed = it.storms;
+                it.step(now, &mut random);
+                if it.outcome.is_some() {
+                    break;
+                }
+                goes_in |= is_in(&it);
+                stormed_for += u64::from(it.storms);
+                prop_assert!(it.storms || !goes_in);
+                if it.storms && !has_stormed {
+                    prop_assert!(now >= NOON + SHOOTS_FOR || left < men);
+                }
+            }
+            // They run there well within a minute.
+            prop_assert!(goes_in || stormed_for < steps_in(60));
+        }
 
         #[test]
         fn whatever_is_destroyed_next_door_stays_on_the_ground(

@@ -4,21 +4,22 @@ use serde::{Deserialize, Serialize};
 
 use crate::battle::{Battle, Fighter, Spot};
 use crate::flight::{FURTHEST, Load};
-use crate::footwork::Stance;
+use crate::footwork::{Stance, height_from_afar};
 use crate::heavy_fire::Hard;
 use crate::land::{Lying, LyingKind, Obstacle};
 use crate::neighbours::Harm;
 use crate::people::Person;
+use crate::sight::Shown;
 use crate::terrain::Point;
 use crate::war::steps_in;
 use crate::wounds::{HitBy, Part};
-use crate::{Cover, Formation, Hit, Holes, SeededRandom, Side, Site, Tank, War};
+use crate::{Cover, Formation, Hit, SeededRandom, Side, Site, Tank, War};
 
 /// How much lower the floor of a trench is.
 pub(crate) const IN_A_TRENCH: f32 = -0.5;
 /// How wide a man is to either side, and how high he reaches on his feet and lying down.
 const HALF_A_MAN: f32 = 0.3;
-const ON_HIS_FEET: f32 = 1.75;
+pub(crate) const ON_HIS_FEET: f32 = 1.75;
 const KNEELING: f32 = 1.1;
 const LYING: f32 = 0.6;
 const HALF_A_TANK: f32 = 1.4;
@@ -304,33 +305,24 @@ impl Battle {
         site.map_or(0.0, |site| self.holes.rise(site.point(spot)))
     }
 
-    /// How high the ground is between two spots, with the holes in it.
-    pub(crate) fn ground_between(
-        &self,
-        site: &Site,
-        from: Spot,
-        to: Spot,
-    ) -> impl Fn(Point) -> f32 {
-        let land = site.land();
-        let (from, to) = (site.point(from), site.point(to));
-        let half = from.distance(to) / 2.0 + Holes::REACH * 2.0;
-        let holes: Holes = self
-            .holes
-            .near(from.towards(to, 0.5), half)
-            .copied()
-            .collect();
-        move |at| land.ground.height(land.ground.within(at)) + holes.rise(at)
-    }
-
     /// How far above everything his feet and his head are.
     pub(crate) fn reaches_from_to(&self, man: &Fighter) -> (f32, f32) {
         let feet = self.height_of(man.spot) + self.floor(man.spot);
-        let height = if self.keeps_down(man) {
+        (feet, feet + self.shows(man).tall)
+    }
+
+    /// What others can see of him.
+    pub(crate) fn shows(&self, man: &Fighter) -> Shown {
+        let tall = if self.keeps_down(man) {
             LYING
         } else {
             height_in(self.stance(man))
         };
-        (feet, feet + height)
+        Shown {
+            spot: man.spot,
+            tall,
+            stands_at: None,
+        }
     }
 
     pub(crate) fn height_of(&self, spot: Spot) -> f32 {
@@ -707,7 +699,7 @@ impl Battle {
             // Also off the map, where the way would otherwise bend along its edge.
             let here = |metres: f32| site.point(line.at(metres));
             let stands = &site.land().ground;
-            let all = stands.stands_between(here(from), here(to), Lying::REACHES);
+            let all = stands.stands_between(&self.holes, (here(from), here(to)), Lying::REACHES);
             let met = all.into_iter().filter_map(|it| {
                 let metres = self.meets_what_stands(site, line, it)?;
                 let what = match it {
@@ -724,19 +716,19 @@ impl Battle {
         let furthest = struck.map_or(to, |(_, metres)| metres);
         let mut steps = (1..=((furthest - from) / STEP).ceil() as u32)
             .map(|step| (from + step as f32 * STEP).min(furthest));
-        let site = self.works.site();
-        let ground = site.map(|site| {
-            (
-                site,
-                self.ground_between(site, line.at(from), line.at(furthest)),
-            )
-        });
-        let height = |spot: Spot| {
-            ground
-                .as_ref()
-                .map_or(0.0, |(site, ground)| ground(site.point(spot)))
+        let is_in_the_ground = |metres: &f32| {
+            /// The ground is never this much higher than it looks from afar.
+            const AT_MOST: f32 = 0.5;
+            let height = line.height(*metres);
+            let Some(site) = self.works.site() else {
+                return height < 0.0;
+            };
+            let at = site.point(line.at(*metres));
+            let (ground, above) = (&site.land().ground, height - self.holes.rise(at));
+            above < height_from_afar(ground, at) + AT_MOST
+                && above < ground.height(ground.within(at))
         };
-        let ground = steps.find(|metres| line.height(*metres) < height(line.at(*metres)));
+        let ground = steps.find(is_in_the_ground);
         ground.map(|metres| (Struck::Ground, metres)).or(struck)
     }
 

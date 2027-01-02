@@ -50,7 +50,7 @@ void fragment() {
 	vec3 woven = color_of(CLOTH, at);
 	// Creases, and dirt on the legs.
 	float creased = bumps(worn.xy * vec2(9.0, 15.0) + worn.z * 7.0);
-	float dirt = smoothstep(0.75, 0.1, worn.y + 0.3 * creased);
+	float dirt = 1.0 - smoothstep(0.1, 0.75, worn.y + 0.3 * creased);
 	ALBEDO = COLOR.rgb * woven * (0.78 + 0.34 * creased) * mix(vec3(1.0), vec3(0.72, 0.67, 0.6), dirt);
 	if (fine_detail) {
 		vec4 shape = shape_of(CLOTH, at);

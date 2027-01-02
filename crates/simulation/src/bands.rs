@@ -364,7 +364,7 @@ impl Battle {
         self.fighters.iter().any(|man| {
             man.can_fight()
                 && self
-                    .nearest_stranger(man.role.is_soviet(), man.spot, |_| true)
+                    .nearest_stranger(man.role.is_soviet(), self.eyes_of(man), |_| true)
                     .is_some()
         })
     }
@@ -379,7 +379,7 @@ impl Battle {
     ) -> Vec<Option<(Spot, f32)>> {
         let way = |man: &Fighter| {
             let is_soviet = man.role.is_soviet();
-            let seen = self.nearest_stranger(is_soviet, man.spot, |_| true);
+            let seen = self.nearest_stranger(is_soviet, self.eyes_of(man), |_| true);
             let seen = seen.map(|(at, _)| self.crossfire.strangers[at]);
             let there = seen.map_or(looks_at, |it| (!it.is_dug_in).then_some(it.spot));
             let there = there.filter(|there| chases && there.distance(man.goal) <= CHASES_WITHIN);
@@ -450,7 +450,8 @@ impl Battle {
             if !soviet.role.is_soviet() || !soviet.can_fight() {
                 continue;
             }
-            let Some((at, away)) = self.nearest_stranger(true, soviet.spot, |_| true) else {
+            let Some((at, away)) = self.nearest_stranger(true, self.eyes_of(&soviet), |_| true)
+            else {
                 continue;
             };
             if away > HAND_TO_HAND || !random.chance(ONE_FALLS * steps as f32) {

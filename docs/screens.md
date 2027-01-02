@@ -4,7 +4,7 @@ Andrew's decision of 1 January 2027: every command level gets a new screen, beca
 
 ## One layout for every Post
 
-- **Top bar:** the time and weather, pause and speeds, how the front stands, all six Posts, each leader's with the military sign of what they lead, and the Menu. The Menu holds Save, Load, Causes, Automation, sound, colors for color blindness and the frame rate.
+- **Top bar:** the time and weather, pause and speeds, how the front stands, all six Posts, each leader's with the military sign of what they lead, and the Menu. The Menu holds Save, Load, Causes, Automation, sound, and colors for color blindness. The frame rate is always next to the clock.
 - **Top left:** who the player is, their Order, and what others think of them.
 - **Middle:** the map or the battlefield. It gets all the room that is left.
 - **Right:** details.

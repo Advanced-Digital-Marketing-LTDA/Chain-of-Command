@@ -121,7 +121,13 @@ type Patch = OnceLock<Vec<Obstacle>>;
 struct Block {
     houses: Vec<Point>,
     trees: Vec<Patch>,
+    heights: Vec<OnceLock<Heights>>,
 }
+
+/// The height of the ground at each corner of the squares in a patch that are this wide, in metres.
+const HEIGHTS_APART: i32 = 2;
+const HEIGHTS: usize = (PATCH / HEIGHTS_APART) as usize + 1;
+type Heights = [[f32; HEIGHTS]; HEIGHTS];
 
 /// Trunks and houses, which are worked out once someone comes close to them.
 #[derive(Debug, Default)]
@@ -161,6 +167,7 @@ fn block(ground: &Terrain, column: i32, row: i32) -> &Block {
         Block {
             houses: ground.houses(corner, BLOCK),
             trees: (0..PATCHES * PATCHES).map(|_| Patch::new()).collect(),
+            heights: (0..PATCHES * PATCHES).map(|_| OnceLock::new()).collect(),
         }
     })
 }
@@ -187,6 +194,47 @@ fn patch(ground: &Terrain, column: i32, row: i32) -> &[Obstacle] {
         };
         ground.what_stands(corner, PATCH)
     })
+}
+
+/// How high the ground is here, as someone sees it from afar. That takes much less time than `Terrain::height`, from
+/// which it is never off by more than a few centimetres.
+pub(crate) fn height_from_afar(ground: &Terrain, at: Point) -> f32 {
+    let all = ground.obstacles();
+    let (x, y) = (
+        at.east - all.corner.east as f32,
+        at.north - all.corner.north as f32,
+    );
+    let patch = |metres: f32| (metres / PATCH as f32).floor() as i32;
+    let (column, row) = (patch(x), patch(y));
+    let is_known =
+        (0..all.columns * PATCHES).contains(&column) && (0..all.rows * PATCHES).contains(&row);
+    if !is_known {
+        return ground.height(ground.within(at));
+    }
+    let its_block = block(ground, column / PATCHES, row / PATCHES);
+    let number = row % PATCHES * PATCHES + column % PATCHES;
+    let heights = its_block.heights[number as usize].get_or_init(|| {
+        let corner = |from: i32, patch: i32, step: usize| {
+            (from + patch * PATCH + step as i32 * HEIGHTS_APART) as f32
+        };
+        std::array::from_fn(|up| {
+            std::array::from_fn(|right| {
+                ground.height(Point {
+                    east: corner(all.corner.east, column, right),
+                    north: corner(all.corner.north, row, up),
+                })
+            })
+        })
+    });
+    let square = |metres: f32, patch: i32| {
+        let from = (metres - (patch * PATCH) as f32) / HEIGHTS_APART as f32;
+        let square = (from as usize).min(HEIGHTS - 2);
+        (square, from - square as f32)
+    };
+    let ((right, part), (up, above)) = (square(x, column), square(y, row));
+    let along = |row: &[f32; HEIGHTS]| row[right] + (row[right + 1] - row[right]) * part;
+    let (low, high) = (along(&heights[up]), along(&heights[up + 1]));
+    low + (high - low) * above
 }
 
 /// What stands and lies this close to a place, by its middle.
@@ -289,7 +337,7 @@ pub(crate) fn cover_near(
     let hole = holes
         .near(at, within + Holes::REACH)
         .map(|hole| (hole.lies_in(enemy, who), Stance::Lies));
-    let around = what_stands_near(ground, at, within + Lying::REACHES + BEHIND_A_TRUNK);
+    let around = holes.what_is_left_near(ground, at, within + Lying::REACHES + BEHIND_A_TRUNK);
     let thing = around.filter_map(|it| match it {
         // Nobody hides behind a trunk as thin as a young tree's.
         Obstacle::Tree(tree) if tree.height < *Battlefield::TREE_HEIGHTS.start() => None,

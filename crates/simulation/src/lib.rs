@@ -34,6 +34,7 @@ mod drawn;
 mod elsewhere;
 mod engineers;
 mod expected;
+mod felled;
 mod fieldworks;
 mod flight;
 mod footing;
@@ -141,6 +142,7 @@ pub use dispatches::{
 };
 pub use engineers::{Broken, Harm, Progress, Repair, WaitsFor};
 pub use expected::{Expected, Level, Status, Times, expected, followed, unexpected};
+pub use felled::Felled;
 pub use fieldworks::{Dug, Fieldworks};
 pub use footwork::Stance;
 pub use front::{Front, Seat};

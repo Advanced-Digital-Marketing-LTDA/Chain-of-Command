@@ -34,7 +34,7 @@ var branches_within := BattlefieldView.BRANCHES_WITHIN:
 		branches_within = within
 		for piece: MeshInstance3D in _pieces.values():
 			for model in _tree_models.size():
-				_limit(piece.get_child(model), model)
+				LandMesh.limit(piece.get_child(model), model, branches_within)
 ## How far there is ground without single trees around someone, in metres, if there is any.
 var reaches_far := 0.0
 ## The middles of the fields where someone else draws the barbed wire and the bunkers, on the map.
@@ -42,7 +42,7 @@ var drawn_by_others: PackedVector2Array = []
 
 var _walk: IsthmusWalk
 var _drifts := NoiseShapes.texture(512, 7.0, true)
-var _tree_models: Array[Mesh] = [Models.tree("spruce"), Models.tree("spruce_far"), Models.tree("pine"), Models.tree("pine_far")]
+var _tree_models := LandMesh.tree_models()
 var _house := Models.mesh("house")
 var _burnt_house := WorksMesh.build_burnt_house()
 var _bunker := Models.mesh("bunker")
@@ -183,6 +183,19 @@ func load_around(here: Vector2) -> void:
 		add_child(_built[nearest])
 
 
+## Waits until all of it is there, so that nothing has to be loaded while someone stays here.
+func load_everything_around(here: Vector2) -> void:
+	_looked_at = Vector2.INF
+	load_around(here)
+	while not _to_build.is_empty() or not _missing_pieces(here).is_empty():
+		OS.delay_msec(1)
+		load_around(here)
+
+
+func _missing_pieces(here: Vector2) -> PackedVector2Array:
+	return _missing(_pieces, IsthmusWalk.side(), here, LOADS_WITHIN, func(corner: Vector2) -> bool: return IsthmusWalk.region_around(corner).has_point(corner))
+
+
 func _load_far(here: Vector2) -> void:
 	var far := _walk.next_far()
 	var far_side := IsthmusWalk.far_side()
@@ -198,8 +211,7 @@ func _from_square(corner: Vector2i, side: int, here: Vector2) -> float:
 func _ask_for_ground(here: Vector2) -> void:
 	var side := IsthmusWalk.side()
 	_leave_behind(_pieces, side, here, KEEPS_WITHIN)
-	var is_on_the_map := func(corner: Vector2) -> bool: return IsthmusWalk.region_around(corner).has_point(corner)
-	_walk.ask_for(_missing(_pieces, side, here, LOADS_WITHIN, is_on_the_map), _colors)
+	_walk.ask_for(_missing_pieces(here), _colors)
 	if reaches_far == 0.0:
 		return
 	var far_side := IsthmusWalk.far_side()
@@ -291,7 +303,7 @@ func _add_piece(made: Dictionary) -> void:
 	var corner: Vector2i = made.corner
 	var piece := _ground(made, _uvs, _indices, LandMesh.material(made.picture))
 	for index in _tree_models.size():
-		piece.add_child(_trees(index, made.pines if index >= 2 else made.spruces))
+		piece.add_child(_trees(index, made.pines if LandMesh.is_a_pine(index) else made.spruces))
 	for kind in LandMesh.LYING.size():
 		piece.add_child(LandMesh.lying(kind, made.lying[kind]))
 	var from := _walk.measured_from()
@@ -310,7 +322,7 @@ func _add_piece(made: Dictionary) -> void:
 	add_child(piece)
 
 
-## Every tree is there twice, and only one of them is drawn, by how far off it is.
+## Every tree is there three times, and only one of them is drawn, by how far off it is.
 func _trees(model: int, buffer: PackedFloat32Array) -> MultiMeshInstance3D:
 	var copies := MultiMesh.new()
 	copies.transform_format = MultiMesh.TRANSFORM_3D
@@ -320,16 +332,8 @@ func _trees(model: int, buffer: PackedFloat32Array) -> MultiMeshInstance3D:
 		copies.buffer = buffer
 	var trees := MultiMeshInstance3D.new()
 	trees.multimesh = copies
-	_limit(trees, model)
+	LandMesh.limit(trees, model, branches_within)
 	return trees
-
-
-## The simpler trees stand in for the others far away.
-func _limit(trees: MultiMeshInstance3D, model: int) -> void:
-	if model % 2 == 1:
-		trees.visibility_range_begin = branches_within
-	else:
-		trees.visibility_range_end = branches_within
 
 
 func _standing(mesh: Mesh, at: Transform3D) -> MeshInstance3D:

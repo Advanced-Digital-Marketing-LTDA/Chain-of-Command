@@ -6,7 +6,11 @@ render_mode cull_disabled, depth_prepass_alpha;
 #include "res://surfaces.gdshaderinc"
 
 uniform sampler2D leaves : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+// Where snow lies on them in red, and how light it is in green.
 uniform sampler2D snow : filter_linear_mipmap, repeat_disable;
+// White where a tree has been broken, as `Craters` says. What is left of it is drawn by others.
+global uniform sampler2D felled : filter_nearest, repeat_disable, hint_default_black;
+global uniform vec3 craters_from;
 // Whether these are pictures of whole trees, which show already what snow one sees from the side.
 uniform bool whole;
 uniform float bark = 12.0;
@@ -23,6 +27,11 @@ void vertex() {
 	own = vec2(hash(NODE_POSITION_WORLD.xz + MODEL_MATRIX[3].xz), hash(MODEL_MATRIX[3].zx + 7.0));
 	up_from = mat3(MODEL_MATRIX) * NORMAL;
 	tall = VERTEX.y;
+	bool stands = MODEL_MATRIX[1].y > 0.9 * length(MODEL_MATRIX[1].xyz);
+	vec2 on_craters = (MODEL_MATRIX[3].xz - craters_from.xy) / craters_from.z;
+	if (stands && on_craters == clamp(on_craters, 0.0, 1.0) && textureLod(felled, on_craters, 0.0).r > 0.5) {
+		VERTEX = vec3(0.0);
+	}
 }
 
 void fragment() {
@@ -36,12 +45,13 @@ void fragment() {
 		SPECULAR = 0.25;
 	} else {
 		vec4 leaf = texture(leaves, UV);
-		float lies = texture(snow, UV).r;
+		vec2 covered = texture(snow, UV).rg;
+		float lies = covered.r;
 		// From below, one sees the twigs and not the snow on them.
 		lies *= FRONT_FACING || whole ? 1.0 : 0.3;
 		lies = smoothstep(0.25, 0.75, lies * (0.75 + 0.5 * own.x));
 		vec3 needles = leaf.rgb * (0.7 + 0.4 * own.y);
-		ALBEDO = mix(needles, FRESH, lies) * COLOR.r;
+		ALBEDO = mix(needles, FRESH * covered.g, lies) * COLOR.r;
 		BACKLIGHT = needles * 0.25 * (1.0 - lies);
 		// In smaller copies of the picture the twigs grow thinner, so that trees would be bare from afar.
 		float smaller = textureQueryLod(leaves, UV).y;

@@ -5,6 +5,7 @@ use crate::bullet::TURRET;
 use crate::ground::hit_by_shells;
 use crate::neighbours::Fight;
 use crate::sector::{PART_OF_A_TRENCH, Sector};
+use crate::sight::{Eyes, Shown};
 use crate::tank::{CANNON_MISSES_BY, CANNON_RELOAD, Model, SMALL_SHELL};
 use crate::terrain::Point;
 use crate::trace::{EventId, Thing, Who};
@@ -109,23 +110,20 @@ impl Battle {
                 && man.role.is_soviet() != for_a_soviet
                 && !self.keeps_down(man)
         });
-        let own = own.map(|man| {
-            (
-                man.spot,
-                self.is_seen_within(man),
-                self.reaches_from_to(man).1,
-            )
-        });
+        let own = own.map(|man| (man.spot, self.is_seen_within(man), self.shows(man)));
         let others = self.crossfire.strangers.iter();
         let others = others.filter(|it| it.is_soviet != for_a_soviet && !it.keeps_down);
-        let all = own.chain(others.map(|it| (it.spot, it.seen_within, it.reaches.1)));
+        let all = own.chain(others.map(|it| (it.spot, it.seen_within, it.shows())));
         let close = all.filter(|(spot, seen_within, _)| {
             let away = spot.distance(from);
             within.contains(&away) && away <= *seen_within
         });
-        let close: Vec<(Spot, f32, f32)> = close.collect();
-        let is_seen =
-            |index: &usize| self.sees_from(from, TURRET, close[*index].0, close[*index].2);
+        let close: Vec<(Spot, f32, Shown)> = close.collect();
+        let turret = Eyes {
+            spot: from,
+            high: TURRET,
+        };
+        let is_seen = |index: &usize| self.sees(turret, close[*index].2);
         let away = |index: usize| close[index].0.distance(from);
         nearest_where(0..close.len(), away, is_seen).map(|index| close[index].0)
     }

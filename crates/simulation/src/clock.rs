@@ -16,7 +16,7 @@ pub enum Speed {
     Fast,
     Faster,
     VeryFast,
-    /// Gets through a quiet day in a minute and a half.
+    /// Gets through a quiet day in three minutes.
     Fastest,
 }
 
@@ -36,7 +36,7 @@ impl Speed {
             Self::Fast => 10,
             Self::Faster => 60,
             Self::VeryFast => 240,
-            Self::Fastest => 960,
+            Self::Fastest => 480,
         }
     }
 }

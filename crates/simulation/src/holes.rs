@@ -1,5 +1,7 @@
 //! The holes that shells leave in the ground. Men lie in them, and only what reaches over the edge can be seen and hit.
 
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 
 use crate::Point;
@@ -51,13 +53,39 @@ impl Hole {
 
 /// All holes around a fight, from west to east.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Holes(Vec<Hole>);
+#[serde(from = "Vec<Hole>", into = "Vec<Hole>")]
+pub struct Holes {
+    all: Arc<[Hole]>,
+    /// Another number for other holes.
+    mark: u64,
+}
+
+impl From<Vec<Hole>> for Holes {
+    fn from(all: Vec<Hole>) -> Self {
+        all.into_iter().collect()
+    }
+}
+
+impl From<Holes> for Vec<Hole> {
+    fn from(holes: Holes) -> Self {
+        holes.all.to_vec()
+    }
+}
 
 impl FromIterator<Hole> for Holes {
     fn from_iter<T: IntoIterator<Item = Hole>>(all: T) -> Self {
         let mut all: Vec<Hole> = all.into_iter().collect();
         all.sort_by(|a, b| a.at.east.total_cmp(&b.at.east));
-        Self(all)
+        let numbers = all
+            .iter()
+            .flat_map(|it| [it.at.east, it.at.north, it.radius]);
+        let mark = numbers.fold(0, |mark: u64, it| {
+            (mark.rotate_left(5) ^ u64::from(it.to_bits())).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        });
+        Self {
+            all: all.into(),
+            mark,
+        }
     }
 }
 
@@ -65,10 +93,15 @@ impl Holes {
     /// Nobody in a hole is further from its middle than this, in metres.
     pub(crate) const REACH: f32 = 2.5;
 
+    /// A number that other holes don't have.
+    pub(crate) fn mark(&self) -> u64 {
+        self.mark
+    }
+
     /// Those whose middle is this close to a place.
     pub(crate) fn near(&self, at: Point, within: f32) -> impl Iterator<Item = &Hole> {
-        let first = self.0.partition_point(|it| it.at.east < at.east - within);
-        let those = self.0[first..].iter();
+        let first = self.all.partition_point(|it| it.at.east < at.east - within);
+        let those = self.all[first..].iter();
         those
             .take_while(move |it| it.at.east <= at.east + within)
             .filter(move |it| it.at.distance(at) <= within)

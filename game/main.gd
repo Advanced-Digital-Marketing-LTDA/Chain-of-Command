@@ -113,6 +113,11 @@ const HEARS_FROM := 0.35
 const SILENT_BEFORE_THE_END := 0.15
 ## How much lower messages stand there, in pixels.
 const BELOW_THE_COMPASS := 48.0
+## More frames in a second would only heat the computer.
+const FRAMES := 60
+const FRAMES_IN_THE_BACKGROUND := 10
+## The test of the graphics card looks at the trenches of Summa.
+const TEST_SEED := 1939
 const RUN_KEYS: Dictionary[Key, Vector2] = {
 	KEY_W: Vector2.UP,
 	KEY_A: Vector2.LEFT,
@@ -148,6 +153,9 @@ const SCREEN_TO_GROUND := -PI / 4.0
 @export var history_path := ""
 ## In seconds. A War that needs longer than this in a frame for its speed goes slower.
 @export var war_time_per_frame := 0.008
+## What the player reads, the maps and the light are brought up to date so often, in seconds of real time. A key,
+## a click or news does it at once. Men and the player's eyes move in every frame.
+@export var screens_rest_for := 0.05
 
 ## Nothing until the player has chosen a Post.
 var war: WarSession
@@ -157,6 +165,11 @@ var _ahead := Vector2(0.0, -LOOK_AHEAD)
 ## Whether the camera stays with the Platoon Leader, and where it looks otherwise, as x and z.
 var _follows := true
 var _looks_at := Vector2.ZERO
+## How long the screens have rested, and whether something has happened that the player must see at once.
+var _rested := 0.0
+var _has_news := true
+## Whether the war goes on by itself once the game's window is in front again.
+var _waits_for_the_player := false
 ## Whether the Platoon Leader sees through their own eyes. A Squad Leader always does.
 var _leads_in_person := false
 ## What a soldier was last told that the squad is to do.
@@ -189,10 +202,36 @@ var _isthmus: IsthmusView
 @onready var _post_choice: PostChoice = $PostChoice
 
 
-## Leaving the game is no way back either.
 func _notification(what: int) -> void:
-	if what != NOTIFICATION_WM_CLOSE_REQUEST:
-		return
+	match what:
+		NOTIFICATION_APPLICATION_FOCUS_OUT:
+			rest_in_the_background(true)
+		NOTIFICATION_APPLICATION_FOCUS_IN:
+			rest_in_the_background(false)
+		NOTIFICATION_WM_CLOSE_REQUEST:
+			_leave_the_game()
+
+
+## While another window is in front, the war waits and hardly anything is drawn.
+func rest_in_the_background(rests: bool) -> void:
+	Engine.max_fps = FRAMES_IN_THE_BACKGROUND if rests else FRAMES
+	if rests and _is_playing():
+		toggle_pause()
+		_waits_for_the_player = true
+	elif not rests and _waits_for_the_player:
+		_waits_for_the_player = false
+		if not _is_playing():
+			toggle_pause()
+
+
+func _is_playing() -> bool:
+	if _isthmus != null:
+		return not _isthmus.is_paused
+	return _can_play() and not war.is_paused()
+
+
+## Leaving the game is no way back either.
+func _leave_the_game() -> void:
 	if war != null and not war.reloads():
 		_save_over_this_war()
 	_write_the_history()
@@ -238,10 +277,30 @@ func _ready() -> void:
 		var here := OS.get_executable_path().get_base_dir()
 		log_path = here.path_join("play-log.txt")
 		history_path = here.path_join("history.txt")
+		await _choose_the_graphics()
 	if war == null:
 		_choose_post()
 	else:
 		_begin()
+
+
+## Before the first war, because the test needs a battlefield to look at.
+func _choose_the_graphics() -> void:
+	var graphics := Graphics.new(_daylight)
+	add_child(graphics)
+	var card := RenderingServer.get_video_adapter_name()
+	if graphics.remember(card):
+		return
+	graphics.told.connect(_hud.announce)
+	var somewhere := WarSession.start(TEST_SEED, "soldier", true)
+	_battlefield.begin(somewhere)
+	_eyes.begin(somewhere)
+	_eyes.show_war(somewhere, 0.0)
+	_daylight.show_haze(true)
+	_daylight.cast_shadows_up_to(SHADOWS_IN_PERSON)
+	_battlefield.show_still(somewhere, somewhere.player_spot())
+	_battlefield.show_moving(somewhere, [], somewhere.player_spot(), SHOWN_IN_PERSON, true)
+	await graphics.test(card, _eyes)
 
 
 func _process(delta: float) -> void:
@@ -257,6 +316,7 @@ func _process(delta: float) -> void:
 		_lead()
 		_pan(delta)
 	for alert in war.advance_within(delta, war_time_per_frame):
+		_has_news = true
 		if alert in FELL:
 			_start_over(FELL[alert])
 			continue
@@ -366,6 +426,8 @@ func _note(message: String) -> void:
 
 ## In first person the mouse belongs to the player's eyes and rifle, whatever is under it.
 func _input(event: InputEvent) -> void:
+	if not event is InputEventMouseMotion:
+		_has_news = true
 	if not _holds_the_mouse or not event is InputEventMouse:
 		return
 	get_viewport().set_input_as_handled()
@@ -956,6 +1018,7 @@ func _begin() -> void:
 		_leader.begin(war, _battlefield.walk)
 	_choose_the_view()
 	_sounds.begin(war)
+	_has_news = true
 	_show_war(0.0)
 	if war.ending():
 		_day_end.show_result(war)
@@ -1062,6 +1125,18 @@ func _ahead_of_the_player() -> Vector2:
 
 
 func _show_war(delta: float) -> void:
+	if not _is_at_headquarters():
+		_measure_from_closer(war.player_spot() if _in_first_person() or _follows else _looks_at)
+	_rested += delta
+	if _has_news or _rested >= screens_rest_for:
+		_has_news = false
+		_rested = 0.0
+		_bring_the_screens_up_to_date()
+	if not _is_at_headquarters():
+		_show_the_battlefield(delta)
+
+
+func _bring_the_screens_up_to_date() -> void:
 	var time := war.unix_time()
 	var weather := war.weather()
 	_daylight.show_weather(war.daylight(), weather)
@@ -1088,15 +1163,18 @@ func _show_war(delta: float) -> void:
 		_army.show_war()
 		_hud.place_messages(_army.map_from() - Ui.BAR, Desk.DOCK_WIDTH)
 		return
+	_leader.show_war(_in_first_person())
+	_battlefield.show_still(war, war.player_spot() if _in_first_person() or _follows else _looks_at)
+
+
+func _show_the_battlefield(delta: float) -> void:
 	var in_person := _in_first_person()
-	_measure_from_closer(war.player_spot() if in_person or _follows else _looks_at)
-	_leader.show_war(in_person)
 	if in_person:
 		_eyes.show_war(war, delta)
 		_eye_level.show_war(war, _eyes)
 		_battlefield.show_moving(war, _present_chosen_squads(), war.player_spot(), SHOWN_IN_PERSON, true)
 		_daylight.cast_shadows_up_to(SHADOWS_IN_PERSON)
-		_snow.fall(_eyes.position, _daylight.on_everything(), war.is_paused(), weather)
+		_snow.fall(_eyes.position, _daylight.on_everything(), war.is_paused(), war.weather())
 		_sounds.listen(_eyes.global_transform)
 		_sounds.hear(war, _battlefield, delta)
 		return
@@ -1118,6 +1196,8 @@ func _measure_from_closer(looked_at: Vector2) -> void:
 		_looks_at += by
 		_eyes.move_along(by)
 		_snow.restart()
+		# What stands still has to be drawn in its new place at once.
+		_has_news = true
 
 
 func _aim_the_camera() -> void:

@@ -2,6 +2,8 @@
 
 On 2 January 2027 Andrew moved this up to now, and [said how it should look](look.md). On 31 December 2026 Andrew asked how War Thunder looks so good on computers that aren't, and how this game can do the same. This page has the answer and the steps. It says how to build the [better graphics and battle effects](pilot-plan.md#later-better-graphics-and-battle-effects) and the [more detailed map](pilot-plan.md#later-a-more-detailed-map), which no longer wait for [phase 4](command-levels.md#when-each-level-comes).
 
+[A game that runs fast and stays cool](performance.md) has Andrew's answers on speed and what is built of steps 1 to 3. Where the two pages differ, that one counts.
+
 ## How War Thunder does it
 
 No single trick does it. War Thunder draws little at a time, reuses work, and leaves its expensive effects to strong computers. Its engine, Dagor, is Gaijin's own, and its documentation is public.
@@ -20,14 +22,14 @@ No single trick does it. War Thunder draws little at a time, reuses work, and le
 
 | War Thunder | This game today | What to do |
 | --- | --- | --- |
-| Settings for weak and strong computers | None | Add them, with a test that picks |
-| Several versions of each model | Two for men (change at 70 m) and trees (at 130 m in first person). Godot also makes simpler trees, houses and vehicles by itself. | A third for men and trees |
+| Settings for weak and strong computers | Four levels, and a test that picks one | Keep |
+| Several versions of each model | Two for men (change at 70 m) and trees (at 300 m in first person). Godot also makes simpler trees, houses and vehicles by itself. | A third for men and trees |
 | Pictures of distant trees | None. Every tree is a model, up to about 500 m at Summa and 660 m on the Isthmus. | Make them with a script |
 | Skips what is hidden | Only what is outside the view | Try it in villages and behind hills |
 | Many copies drawn at once | Yes, for men, trees, tanks and trucks | Keep |
 | Stored shadows | Shadows are redrawn, up to 130 m in first person | Fewer and simpler shadows |
 | Detailed textures, loaded as needed | Almost no textures: models have painted corners | Add textures, and load them by distance |
-| Draws at a lower resolution and sharpens | No | Turn it on |
+| Draws at a lower resolution and sharpens | Yes, with FSR | Keep |
 
 **What is harder here:** War Thunder shows a few dozen vehicles. This game shows hundreds of men on foot, along with the smoke of whole barrages, while it also calculates the war. So men, smoke and the processor need the most care.
 
@@ -75,9 +77,9 @@ Each step ends with a build and starts only when Andrew says so. Speed comes bef
 
 ### 3. Settings
 
-- Low, Medium, High and Ultra, for shadows, trees, smoke, lights, textures and resolution.
+- Four levels, for shadows, resolution and smoothed edges. There is no menu for them.
 - [FSR](https://docs.godotengine.org/en/stable/tutorials/3d/resolution_scaling.html), which comes with Godot, draws fewer pixels and sharpens the result.
-- A short test on the first start picks the settings for 60 frames per second. The player can change them.
+- A short test on the first start picks the level for 60 frames per second.
 
 **Done when:** each setting is clearly faster than the next one up, and the test picks one that holds 60.
 

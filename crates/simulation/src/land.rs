@@ -59,7 +59,7 @@ impl Lying {
     const HALF_A_TRUNK: f32 = 0.2;
     const BOULDERS: [f32; 2] = [0.5, 1.4];
     /// Half the length of fallen trunks.
-    const TRUNKS: [f32; 2] = [2.5, 4.5];
+    pub(crate) const TRUNKS: [f32; 2] = [2.5, 4.5];
     /// No part of any of them is further from its middle than this.
     pub(crate) const REACHES: f32 = Self::TRUNKS[1] + Self::HALF_A_TRUNK;
 

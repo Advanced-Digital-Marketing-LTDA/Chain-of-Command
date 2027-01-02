@@ -104,7 +104,7 @@ func frames(count: int) -> void:
 
 ## Plays at the fastest speed until this holds, for at most a day. A slower speed doesn't miss what is
 ## over in a minute.
-func fast_forward_until(done: Callable, speed := 960) -> void:
+func fast_forward_until(done: Callable, speed := WarSession.speeds()[-1]) -> void:
 	for _frame in 60000:
 		if done.call():
 			return
@@ -181,6 +181,8 @@ func _run() -> void:
 	game = (load("res://main.tscn") as PackedScene).instantiate()
 	# The War goes the same way however fast the machine is.
 	game.war_time_per_frame = INF
+	# What the checks do to the War directly is on the screens in the next frame.
+	game.screens_rest_for = 0.0
 	root.add_child(game)
 	# After the game is loaded, because the engine takes random numbers for that.
 	seed(war_seed)

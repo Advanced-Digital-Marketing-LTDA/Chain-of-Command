@@ -11,6 +11,7 @@ use crate::ground::LINE;
 use crate::heavy_fire::{Blow, FURTHEST_SHELL, Hard, takes_longer};
 use crate::neighbours::Fight;
 use crate::people::Person;
+use crate::sight::Eyes;
 use crate::tank_gun::{AGAINST_A_MEDIUM_TANK, THROWS, stops_at};
 use crate::war::steps_in;
 use crate::{SeededRandom, Side, Site, Spot, TankGun};
@@ -641,9 +642,13 @@ impl Battle {
             };
             (BLIND_WITHIN..=sees_within).contains(&away(*index))
         });
+        let turret = Eyes {
+            spot: tank.spot,
+            high: TURRET,
+        };
         nearest_where(close, away, |index| {
             let man = &self.fighters[*index];
-            self.sees_from(tank.spot, TURRET, man.spot, self.reaches_from_to(man).1)
+            self.sees(turret, self.shows(man))
         })
     }
 
