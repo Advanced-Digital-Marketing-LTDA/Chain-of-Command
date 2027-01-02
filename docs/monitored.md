@@ -808,6 +808,7 @@ What it counts is noted itself.
 - `sector.convoys.closed[]`
 - `sector.convoys.closed_elsewhere[]`
 - `sector.convoys.cut_by_raiders`
+- `sector.convoys.cut_off[]`
 - `sector.convoys.depots[].lent`
 - `sector.convoys.depots[].men`
 - `sector.convoys.losses`
