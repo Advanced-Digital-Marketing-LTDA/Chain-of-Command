@@ -425,7 +425,7 @@ impl AirForce {
             })
     }
 
-    /// Whoever was planned for now sets out. A general hears of it if they don't.
+    /// Whoever is due sets out. A general hears of it if they don't.
     pub(super) fn plans_go_on(&mut self, sectors: &mut [&mut Sector], now: u64) {
         // Those who wait on the ground set out only once somebody comes.
         let is_due = |it: &Planned| it.from < now + MEETS_EVERY && !it.waits_at(now);

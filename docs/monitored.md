@@ -805,6 +805,8 @@ What it counts is noted itself.
 - `sector.contacts[].unit`
 - `sector.convoys.books`
 - `sector.convoys.came`
+- `sector.convoys.closed[]`
+- `sector.convoys.closed_elsewhere[]`
 - `sector.convoys.cut_by_raiders`
 - `sector.convoys.depots[].lent`
 - `sector.convoys.depots[].men`
