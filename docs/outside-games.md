@@ -10,23 +10,25 @@ Air and sea battles go to outside games. Tanks and infantry stay in our own.
 
 | War | Air | Ships | Submarines |
 | --- | --- | --- | --- |
-| World War I | [IL-2 Flying Circus](https://store.steampowered.com/app/2731420) | [Rule the Waves 3 with Expanded Battles](https://www.slitherine.com/game/rule-the-waves-3-expanded-battles) | No finished game was found |
-| World War II | [IL-2 1946](il-2.md) | [War on the Sea](war-on-the-sea.md) | [Silent Hunter III and 4](war-on-the-sea.md#submarines-and-destroyers-in-the-atlantic) |
-| Korea | [IL-2 Korea](https://store.steampowered.com/app/247970) | [Command: Modern Operations](https://store.steampowered.com/app/1076160) | Command: Modern Operations |
-| Vietnam | [DCS](https://store.steampowered.com/app/223750/DCS_World_Steam_Edition), on a [stand-in map](https://forum.dcs.world/topic/380376-vietnam-map-stand-in/) | [Sea Power](https://store.steampowered.com/app/1286220/Sea_Power/) | [Cold Waters](https://store.steampowered.com/app/541210/) |
-| Modern | DCS | Sea Power to the 1980s, then Command: Modern Operations | Cold Waters |
+| World War I | **IL-2 Flying Circus** | None proven. Rule the Waves 3 is the closest | None |
+| World War II | [IL-2 1946](il-2.md) | [War on the Sea](war-on-the-sea.md) | **[Silent Hunter III](war-on-the-sea.md#submarines-and-destroyers-in-the-atlantic)**, German U-boats only |
+| Korea | **IL-2 Korea** | **Command: Modern Operations** | **Command: Modern Operations** |
+| Vietnam | **DCS**, on a [stand-in map](https://forum.dcs.world/topic/380376-vietnam-map-stand-in/) | **Sea Power** | **Sea Power** |
+| Modern | **DCS** | **Sea Power** to the 1980s, then **Command: Modern Operations** | The same two |
+
+Bold means both halves are documented: a mission file goes in, and a result comes out.
 
 ## What is known
 
-| Game | Can this game write a mission? | Can it read the result? |
+| Game | Mission in | Result out |
 | --- | --- | --- |
-| DCS | Yes, as [pydcs](https://pypi.org/project/pydcs/) does | Yes, as [DCS Liberation](https://github.com/dcs-liberation/dcs_liberation/wiki/Getting-started) does |
-| IL-2 Flying Circus | Yes, [text files](https://sites.google.com/view/il2-great-battles-emg) | Yes, [a text log](https://forum.il2sturmovik.com/topic/92528-pwcg-for-flying-circus/) |
-| IL-2 Korea | Yes, [text files](https://forum.il2-series.com/topic/4675-resaver-function-question/) | To be tested |
-| Sea Power | Yes, [.ini files](https://steamcommunity.com/app/1286220/discussions/0/592885093126668472) | To be tested |
-| Cold Waters | Yes, [three text files a mission](https://combatace.com/forums/topic/91455-modding-guide-creating-custom-content-for-cold-waters-by-killerfish-games-cold-waters/) | To be tested |
-| Rule the Waves 3 | To be tested: a scenario is four files | To be tested |
-| Command: Modern Operations | Yes, with [Lua scripts](https://commandlua.github.io/oldsite/index.html) | To be tested |
+| DCS | [pydcs](https://pypi.org/project/pydcs/) writes the file | [DCS Liberation](https://github.com/dcs-liberation/dcs_liberation/wiki/Getting-started) records the events |
+| IL-2 Flying Circus | [Text files](https://sites.google.com/view/il2-great-battles-emg) | [A text log](https://forum.il2sturmovik.com/topic/92528-pwcg-for-flying-circus/) |
+| IL-2 Korea | [CDG](https://github.com/luftmanu123-tech/CDG2) writes single-player missions | CDG reads kills, ground targets and losses from the game's text log |
+| Sea Power | [.ini files](https://steamcommunity.com/app/1286220/discussions/0/592885093126668472), loaded by [sp-cli](https://github.com/SEARATS/sp-cli) | sp-cli gives every unit and whether it is destroyed, through a mod in the game |
+| Command: Modern Operations | [Lua scripts](https://commandlua.github.io/oldsite/index.html) or unit files | The player saves the log as text and the surviving units as a file, as [the manual](https://ftp.matrixgames.com/pub/CommandModernOperations/CMO%20manual%20EBOOK.pdf) describes |
+| Rule the Waves 3 | A scenario is four files; the format of the main one is unknown | [Battles are saved as text](https://steamcommunity.com/app/2008100/discussions/0/596285421871371304/), one player says |
+| Cold Waters | [Three text files a mission](https://combatace.com/forums/topic/91455-modding-guide-creating-custom-content-for-cold-waters-by-killerfish-games-cold-waters/) | None found |
 
 ## Why tanks stay here
 
