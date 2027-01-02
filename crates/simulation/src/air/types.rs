@@ -193,7 +193,7 @@ impl Mix {
     }
 
     /// How many of them can fly, without those that are being repaired.
-    pub(super) fn fit(self) -> f64 {
+    pub(super) fn able_to_fly(self) -> f64 {
         let fit = self.each().map(|(it, many)| it.record().fit * many as f64);
         fit.sum()
     }
@@ -202,17 +202,17 @@ impl Mix {
     pub(super) fn draws(mut self, wanted: usize, random: &mut SeededRandom) -> Self {
         let mut drawn = Self::default();
         for _ in 0..wanted.min(self.all()) {
-            let mut picked = random.unit() * self.fit() as f32;
+            let mut picked = random.unit() * self.able_to_fly() as f32;
             let mut all = self.each();
             let first = all.next().expect("some are left").0;
             let mut one = first;
-            picked -= Self::only(first, self.of(first)).fit() as f32;
+            picked -= Self::only(first, self.of(first)).able_to_fly() as f32;
             for (model, many) in all {
                 if picked < 0.0 {
                     break;
                 }
                 one = model;
-                picked -= Self::only(model, many).fit() as f32;
+                picked -= Self::only(model, many).able_to_fly() as f32;
             }
             self -= Self::only(one, 1);
             drawn += Self::only(one, 1);
@@ -329,10 +329,10 @@ mod tests {
             let with = |it: AircraftType| {
                 let mut all = all.of_kind(kind);
                 all += Mix::only(it, more);
-                (all.fit(), sorties_on(Day(day), kind, all))
+                (all.able_to_fly(), sorties_on(Day(day), kind, all))
             };
             let before = all.of_kind(kind);
-            prop_assert!(with(one).0 > before.fit() && with(one).0 <= (before.all() + more) as f64);
+            prop_assert!(with(one).0 > before.able_to_fly() && with(one).0 <= (before.all() + more) as f64);
             prop_assert!(with(one).1 + 1 >= sorties_on(Day(day), kind, before));
             if one.record().fit > other.record().fit {
                 prop_assert!(with(one).0 > with(other).0);
