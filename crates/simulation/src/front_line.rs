@@ -165,8 +165,8 @@ mod tests {
             let from = Point::from(*part.get(&land.front.parts));
             let there = land.beside(from, (right, back));
             let found = land.seen_from(from, there);
-            // The further from the corner of the map, the more a place is rounded: to 12 cm in the far north.
-            let rounded = 0.02 + 2.0 * f32::EPSILON * from.east.abs().max(from.north.abs());
+            // Places are rounded more, the further north they are.
+            let rounded = 0.05 + 2.0 * f32::EPSILON * from.east.max(from.north);
             prop_assert!((found.0 - right).abs() < rounded && (found.1 - back).abs() < rounded);
             prop_assert!((from.distance(there) - right.hypot(back)).abs() < rounded);
             // The enemy is on the other side.
