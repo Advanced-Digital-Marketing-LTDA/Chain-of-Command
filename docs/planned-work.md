@@ -102,6 +102,7 @@ Andrew named this phase on 1 January 2027. It comes after phase 4.
 | A [playable air force](command-levels.md#air-force-and-navy) general, who decides which Air Missions are flown | COC-26 |
 | All of Europe, then Asia and the rest of the world | COC-73 |
 | A playable navy, where a Theater needs it | COC-31 |
+| [Ship battles](war-on-the-sea.md) that the player fights in War on the Sea, with their result counted in the War | COC-129 |
 
 ## Tests and tools
 

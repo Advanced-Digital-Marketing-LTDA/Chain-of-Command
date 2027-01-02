@@ -89,7 +89,7 @@ Logistics has to be modeled very well, at every level. [Logistics](logistics.md)
 ## Air force and navy
 
 - **Air force:** comes in phase 2. It has no generals of its own at first. It is a tool for the army's generals, who request [Air Missions](../CONTEXT.md). [Air and weather](#air-and-weather) has the rules. In phase 5, each general picks [targets of their own](phase-5.md#air-command).
-- **Navy:** not in the game yet, so it has no generals either.
+- **Navy:** not in the game yet, so it has no generals either. In the wider war, the player can fight [ship battles in War on the Sea](war-on-the-sea.md).
 
 ## Air and weather
 
