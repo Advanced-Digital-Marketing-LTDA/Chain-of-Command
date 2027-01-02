@@ -52,6 +52,8 @@ def runs(draw, least=0):
     named = sorted(mutants.keys(every).values())
     return {"kind": kind, "every": every, "changed": [name for name in every if name in changed],
             "survivors": some_of(draw, named), "once_caught": some_of(draw, named) if kind == "changed" else set(),
+            "fields": {name: (line, line + draw(st.integers(0, 4))) for name in every if ": delete field " in name
+                       for line in [mutants.line_of(name)[1]]},
             "seed": draw(seeds)}
 
 
@@ -74,7 +76,8 @@ def a_run(made):
                 return made["changed"] if "--in-diff" in arguments else made["every"]
 
             with contextlib.redirect_stdout(io.StringIO()):
-                mutants.plan(folder, made["kind"], made["seed"], RUN, made["survivors"], made["once_caught"], listed)
+                mutants.plan(folder, made["kind"], made["seed"], RUN, made["survivors"], made["once_caught"], listed,
+                             lambda: made["fields"])
             yield folder, mutants.load(folder / mutants.SHARES)["shares"]
         finally:
             os.chdir(before)
@@ -141,16 +144,39 @@ class Plan(unittest.TestCase):
 
     @given(runs(least=1))
     def test_no_machine_gets_two_that_may_survive(self, made):
-        with a_run(made) as (folder, shares):
-            must = mutants.load(folder / mutants.SHARES)["must"]
+        for fields in (made["fields"], {}):
+            with a_run({**made, "fields": fields}) as (folder, shares):
+                must = mutants.load(folder / mutants.SHARES)["must"]
             slow = [sum(name not in must for name in share) for share in shares]
-        self.assertLessEqual(max(slow, default=0), 1)
-        # A machine that has one gets less of the others, and only as many as it has time for.
-        quick = [len(share) - count for share, count in zip(shares, slow)]
-        for count, others in zip(slow, quick):
-            self.assertLessEqual(count * mutants.A_SAMPLED_ONE_TAKES + others, mutants.SHARE)
+            self.assertLessEqual(max(slow, default=0), 1)
+            # A machine that has one gets less of the others, and only as many as it has time for.
+            quick = [len(share) - count for share, count in zip(shares, slow)]
+            for count, others in zip(slow, quick):
+                self.assertLessEqual(count * mutants.A_SAMPLED_ONE_TAKES + others, mutants.SHARE)
+        # That it always gets less holds when nothing has to go where another one is, which the last plan shows.
         for (one, its), (other, others) in itertools.permutations(zip(slow, quick), 2):
             self.assertTrue(one <= other or its < others or its == 0)
+
+    @given(runs(least=1))
+    def test_what_is_tested_with_others_anyway_has_its_time_as_well(self, made):
+        with a_run(made) as (folder, shares):
+            must = mutants.load(folder / mutants.SHARES)["must"]
+        cost = {name: 1 if name in must else mutants.A_SAMPLED_ONE_TAKES for name in made["every"]}
+        beside = {name: {field for field, (first, last) in made["fields"].items()
+                         if mutants.line_of(field)[0] == mutants.line_of(name)[0] and first <= mutants.line_of(name)[1] <= last}
+                  for name in made["every"]}
+        for share in shares:
+            tested = {*share, *(field for name in share for field in beside[name])}
+            # Nothing can share the time of one that takes it all with what it brings.
+            self.assertTrue(sum(cost[name] for name in tested) <= mutants.SHARE or len(share) == 1)
+
+    @given(codes(least=1, most=6), st.data())
+    def test_every_machine_gets_something_and_every_mutant_one_machine(self, every, data):
+        fields = {name: (1, 20) for name in every if ": delete field " in name}
+        names, slow = some_of(data.draw, every), some_of(data.draw, every)
+        shares = mutants.share_out(names, slow.__contains__, fields)
+        self.assertTrue(all(shares))
+        self.assertEqual(sorted(name for share in shares for name in share), sorted(names))
 
     @given(runs(least=1))
     def test_everything_critical_or_once_caught_has_to_be_caught_unless_it_is_known_to_survive(self, made):
