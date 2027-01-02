@@ -194,8 +194,9 @@ As the Supreme Commander:
 
 | Key | Does |
 | --- | --- |
-| 1 to 9, or left click on a corps | Choose a corps |
-| H, A | Have it hold or attack the place you click next |
+| 1 to 9 or 0 | Add a corps to those that go after the next objective, or take it away |
+| H, then 1 to 9 or 0 | Have them hold that line |
+| A | Have them attack the place you click next |
 | N | Show the next tab on the right |
 | Esc | Pick no place after all |
 
