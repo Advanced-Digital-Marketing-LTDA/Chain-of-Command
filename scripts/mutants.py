@@ -245,14 +245,15 @@ def share_out(names, is_slow, fields):
     shares = [[] for _ in range(min(MACHINES, -(-taken(names) // SHARE)))]
     for name in sorted(names, key=lambda name: (name not in slow, name not in fields, not beside[name])):
         before = [(taken(share), taken([*share, name]), share) for share in shares]
-        with_room = [it for it in before if it[1] <= SHARE]
+        # One that takes more than there is time for, with what comes along, gets a machine to itself.
+        with_room = [it for it in before if it[1] <= SHARE or not it[2]]
         if with_room:
             min(with_room, key=lambda it: (it[1] - it[0], it[0]))[2].append(name)
         elif len(shares) < MACHINES:
             shares.append([name])
         else:
             min(before, key=lambda it: it[1])[2].append(name)
-    return shares
+    return [share for share in shares if share]
 
 
 def plan(folder, kind, seed, run, survivors, once_caught, listed=listed, fields=fields):

@@ -170,6 +170,14 @@ class Plan(unittest.TestCase):
             # Nothing can share the time of one that takes it all with what it brings.
             self.assertTrue(sum(cost[name] for name in tested) <= mutants.SHARE or len(share) == 1)
 
+    @given(codes(least=1, most=6), st.data())
+    def test_every_machine_gets_something_and_every_mutant_one_machine(self, every, data):
+        fields = {name: (1, 20) for name in every if ": delete field " in name}
+        names, slow = some_of(data.draw, every), some_of(data.draw, every)
+        shares = mutants.share_out(names, slow.__contains__, fields)
+        self.assertTrue(all(shares))
+        self.assertEqual(sorted(name for share in shares for name in share), sorted(names))
+
     @given(runs(least=1))
     def test_everything_critical_or_once_caught_has_to_be_caught_unless_it_is_known_to_survive(self, made):
         with a_run(made) as (folder, shares):
