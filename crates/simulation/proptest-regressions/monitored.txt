@@ -10,3 +10,4 @@ cc 071deac44c5e58ec160e65dad3b88ebc450bc5ca69b0ee4a9c6d0564e951dc6e # shrinks to
 cc dfb319ede9af7e5dcb5542d7454b702368e06dff52fa4e744195a8655fc45241 # shrinks to seed = 764, hour = 14
 cc a99a3b5cb53f0ed20fd8a36d8dc256df5c908bd4f1094c3d9ab808cc1296a18a # shrinks to seed = 692, hour = 11
 cc 37357b0ffc6577c3d668156a75bb2a6be60d55517420bb1b1d6248228443ca26 # shrinks to seed = 319, hour = 10
+cc 22dca64a898dca5acee544cd4d4ac164a306360067464423e7887748dd9d9016 # shrinks to seed = 203, hour = 8, tanks = 28, place = (3070, 3255), goes_back = false, given_back = 218

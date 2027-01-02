@@ -1856,12 +1856,12 @@ impl Front {
 
     /// The player's platoon sees what has just been dug or burnt around it.
     fn finds_what_has_changed(&mut self) {
-        if self
-            .sector
-            .steps()
-            .is_multiple_of(crate::sector::LOOKS_EVERY)
-        {
+        let now = self.sector.steps();
+        // Bunkers fall in fights, which go on this often.
+        if now.is_multiple_of(UnitBattle::PIECE) {
             self.bunkers_are_shared();
+        }
+        if now.is_multiple_of(crate::sector::LOOKS_EVERY) {
             self.repairs_wait_for_the_player();
         }
         let count = self.sector.fieldworks().count();
