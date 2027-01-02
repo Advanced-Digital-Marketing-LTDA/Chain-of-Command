@@ -7,7 +7,9 @@ fn main() {
         .nth(1)
         .map_or(20, |it| it.parse().expect("a number"));
     let hour = u64::from(War::STEPS_PER_SECOND) * 3_600;
-    println!("month  mean  coldest  warmest  snow cm  storms  fog h  lake  vuoksi  sea  light h");
+    println!(
+        "month  mean  coldest  warmest  snow cm  storms  fog h  lake  vuoksi  sea  ocean  light h"
+    );
     for (name, from, to) in [
         ("Dec", 1, 32),
         ("Jan", 32, 63),
@@ -18,7 +20,7 @@ fn main() {
     ] {
         let (mut mean, mut storms, mut fog, mut snow) = (0.0, 0, 0, 0.0);
         let (mut coldest, mut warmest) = (f32::INFINITY, f32::NEG_INFINITY);
-        let mut ice = [0.0; 3];
+        let mut ice = [0.0; Water::ALL.len()];
         let mut light = 0.0;
         for seed in 0..seeds {
             let land = Land::on_the_first_day()[0].in_the_winter_of(seed);
@@ -42,9 +44,9 @@ fn main() {
         }
         let all = seeds as f32;
         let hours = ((to - from) * 24) as f32;
-        let [lake, vuoksi, sea] = ice.map(|it| it / all);
+        let [lake, vuoksi, sea, ocean] = ice.map(|it| it / all);
         println!(
-            "{name}  {:6.1} {coldest:8.1} {warmest:8.1} {:8.0} {:7.1} {:6.0} {lake:5.0} {vuoksi:7.0} {sea:4.0} {light:8.1}",
+            "{name}  {:6.1} {coldest:8.1} {warmest:8.1} {:8.0} {:7.1} {:6.0} {lake:5.0} {vuoksi:7.0} {sea:4.0} {ocean:6.0} {light:8.1}",
             mean / all / hours,
             snow / all,
             storms as f32 / all,
