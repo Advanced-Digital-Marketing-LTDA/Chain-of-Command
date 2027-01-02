@@ -34,7 +34,7 @@ Andrew asked for this on 2 January 2027: the front line and the units on the gro
 - **Attacks move.** Where this game has an attack at that hour, tanks drive at the line in waves and the guns on both sides fire. A quiet sector stays quiet.
 - **What counts:** what the aircraft destroy is lost here too, multiplied by how many each one stands for. What the troops in IL-2 do to each other is only to be seen, because this game decides the battle on the ground. The log names who destroyed what, so the two can be told apart.
 
-Both maps are one to one. Six towns that are on both, from Koivisto to Kuokkala, fit within 1.5 km of each other, so positions from this game can be used in IL-2.
+Both maps are one to one. Six towns that are on both, from Koivisto to Kuokkala, fit within 1.6 km of each other, so positions from this game can be used in IL-2.
 
 ## What comes back
 
