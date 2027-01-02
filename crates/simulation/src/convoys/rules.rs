@@ -436,8 +436,11 @@ proptest! {
                     let way = truck.way.iter().rev().fold((0.0, was.at), |(all, at), to| (all + at.distance(*to), *to));
                     gone += truck.by.uses(way.0);
                     prop_assert!(truck.by == Transport::Truck || way.0 <= HORSES_GO);
+                    // Nobody is faster than on a road, and some of them stand right beside the depot.
+                    let pace = Ground::Road.pace(truck.by.mover(side)).unwrap();
+                    let takes = truck.arrives_at - sector.steps - LOADS_FOR;
+                    prop_assert!((takes + steps_in(1)) as f32 * 1.001 >= way.0 / pace * steps_in(1) as f32);
                     // It is missed only after it could have been there and back.
-                    prop_assert!(truck.arrives_at > sector.steps + LOADS_FOR);
                     prop_assert!(truck.due_back - sector.steps > 2 * (truck.arrives_at - sector.steps));
                     let happened = sector.trace.get(truck.event.unwrap());
                     let loaded = What::TruckIsLoaded { side, by: truck.by, to: truck.is_for(), men: truck.men };
