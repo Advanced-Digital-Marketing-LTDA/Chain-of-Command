@@ -447,7 +447,7 @@ impl General {
                 continue;
             }
             if let Some(unit) = self.nearest_to(sector, place, now) {
-                sector.trace.acts_on(sector.trace.why(at(place)));
+                sector.trace.acts_on(sector.why_it_is_taken_back(place));
                 self.posts[unit] = Some(place);
                 self.send(sector, unit, Task::Attack(place));
             }
@@ -748,6 +748,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::trace::What;
     use crate::{Land, Reason};
 
     const GOOD: FinnishTactics = FinnishTactics {
@@ -841,6 +842,40 @@ mod tests {
             }
             let is_its = |post: &Place| finns.posts.contains(post) || finns.behind.contains(post);
             proptest::prop_assert!(posts.iter().all(is_its));
+        }
+
+        /// A place that cuts companies off is attacked because of every one of them, and not because of those who
+        /// are cut off elsewhere.
+        #[test]
+        fn a_place_is_taken_back_because_of_those_it_cuts_off(
+            places in proptest::collection::vec(proptest::prelude::any::<proptest::sample::Index>(), 1..6), seed: u64,
+        ) {
+            let sector = &mut Sector::new(seed);
+            let mut general = good_general(sector);
+            general.sent_at.fill(None);
+            general.posts.fill(None);
+            general.lost.clear();
+            let points: Vec<Place> = sector.land.points.iter().map(|it| it.place).collect();
+            let by: Vec<Place> = places.iter().map(|it| *it.get(&points)).collect();
+            for (unit, place) in by.iter().enumerate() {
+                sector.cuts_off(unit, *place);
+            }
+            general.strikes_back(sector);
+            for (_, event) in sector.trace.all() {
+                let What::Orders(_, Task::Attack(place)) = event.what else { continue };
+                let mut because: Vec<Who> = event.causes.iter().map(|id| sector.trace.get(*id))
+                    .filter(|it| it.what == What::NoWayThrough).map(|it| it.who).collect();
+                because.sort_by_key(|it| format!("{it:?}"));
+                let cut_off = by.iter().enumerate().filter(|(_, it)| **it == place);
+                let cut_off: Vec<Who> = cut_off.map(|(unit, _)| Who::Company(unit)).collect();
+                proptest::prop_assert!(!cut_off.is_empty());
+                proptest::prop_assert_eq!(because, cut_off);
+            }
+            let is_attacked = |place: &Place| general.posts.contains(&Some(*place));
+            let units = sector.units().iter();
+            let held: Vec<Place> = units.filter_map(|it| middle(&it.believed_at(0))).collect();
+            let free = |place: &&Place| held.iter().all(|it| distance(*it, **place) > AT_ITS_POST);
+            proptest::prop_assert!(by.iter().find(free).is_none_or(is_attacked));
         }
 
         /// The more enemies were seen there, the more companies attack a place, and never too few or too many.

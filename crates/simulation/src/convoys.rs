@@ -14,7 +14,7 @@ use crate::railways::RailNews;
 use crate::soviets::advance;
 use crate::supply::{A_SHELL_WEIGHS, Books, Good, Goods, Priority, RUNS_SHORT_BELOW};
 use crate::terrain::{Mover, Point};
-use crate::trace::{EventId, What, Who};
+use crate::trace::{EventId, Thing, What, Who};
 use crate::unit::{PLATOONS, Unit};
 use crate::war::steps_in;
 use crate::water::Frozen;
@@ -1304,6 +1304,27 @@ impl Sector {
         let by: Vec<Place> = all.filter_map(|it| Some(it.by?.into())).collect();
         let own = self.holders.each().map(|(point, _)| point.place);
         own.filter(|it| by.contains(it)).collect()
+    }
+
+    /// Why the general wants this place back: what happened there, and the companies that it cuts off.
+    pub(crate) fn why_it_is_taken_back(&self, place: Place) -> Vec<EventId> {
+        let is_by_it =
+            |it: &Option<CutOff>| it.is_some_and(|it| it.by.map(Place::from) == Some(place));
+        let all = self.convoys.cut_off.iter().enumerate();
+        let cut_off = all
+            .filter(|(_, it)| is_by_it(it))
+            .map(|(unit, _)| Thing::CutOff(unit));
+        self.trace
+            .why_all(std::iter::once(crate::causes::at(place)).chain(cut_off))
+    }
+
+    /// This company finds out that nothing gets to it because of the enemy at this place.
+    #[cfg(test)]
+    pub(crate) fn cuts_off(&mut self, unit: usize, by: Place) {
+        self.convoys.cut_off[unit] = Some(CutOff {
+            by: Some(by.into()),
+        });
+        self.is_cut_off_from_supply(unit, true);
     }
 
     /// Where the Staff of a side thinks that enemies are, also because trucks don't come back from there.
