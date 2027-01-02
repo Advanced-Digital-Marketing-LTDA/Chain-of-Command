@@ -1224,6 +1224,12 @@ impl Front {
         alerts
     }
 
+    /// The platoon may part from those who wait to attack it, so they are counted right before.
+    pub(crate) fn platoon_fights_on(&mut self) -> Vec<Alert> {
+        self.counts_who_waits();
+        self.with_the_trace(War::step)
+    }
+
     fn forgets_who_fell_today(&mut self) {
         self.fell_today.clear();
         for left in &mut self.elsewhere {
@@ -1300,7 +1306,7 @@ impl Front {
             let others = self.others(1.0).into_iter();
             self.war.battle.others = others.map(|it| it.formation).collect();
         }
-        alerts.extend(self.with_the_trace(War::step));
+        alerts.extend(self.platoon_fights_on());
         self.player_shots_arrive();
         for hit in std::mem::take(&mut self.war.battle.hits_away) {
             self.others_lose(hit);
