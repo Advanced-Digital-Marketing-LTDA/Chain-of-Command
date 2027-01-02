@@ -16,6 +16,7 @@ The pilot is being built one step at a time. So far you can play the war on the 
 - [The air](docs/air.md): aircraft, Air Missions and anti-aircraft guns
 - [Kinds of Air Mission, and enemies on every map](docs/air-and-reconnaissance.md): the plan for interdiction, interception and more, and how every map shows what reconnaissance finds
 - [Flying an Air Mission in IL-2](docs/il-2.md): the plan for flying them in another game and bringing the result back
+- [Playing a special mission in Arma](docs/arma.md): the plan for raids behind the lines in Arma 3, with the result brought back
 - [Ship battles in War on the Sea](docs/war-on-the-sea.md): the same for the navy, in phase 6
 - [Cut-off Supply, and Supply from the air](docs/cut-off-supply.md): the plan for units behind enemy lines, and for dropping Supply to them, with what really happened in the Winter War
 - [Repairs, and guns at airfields](docs/repairs.md): the plan for crews that repair everything by themselves, with real repair times
