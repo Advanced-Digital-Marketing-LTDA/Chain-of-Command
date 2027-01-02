@@ -135,7 +135,7 @@ This is how Supply and new men get to the divisions on the Isthmus. Both sides f
 
 | Cause | How | Repair |
 | --- | --- | --- |
-| Shells | The long Soviet guns reach 15 km behind the front, fire at a track about every 16 hours, and hit it half of the time. Every other fire mission that falls on a track can cut it too. | 3 hours |
+| Shells | The long Soviet guns reach [17.2 km from their positions](guns.md), fire at a track about every 16 hours, and hit it half of the time. Every other fire mission that falls on a track can cut it too. | 3 hours |
 | Bombs | Each bomb of either side that lands within 5 m of a track cuts it. Bombs around a depot destroy some of what lies there. | 3 hours |
 | Raiders | Men within 200 m of an enemy track blow it up with a chance of 10% each minute. Patrols and small groups of Soviets cut roads in the same way, and that stops the lorries that go by there. | 8 hours |
 | Whoever leaves a station | They blow up the tracks to it. | 24 hours |

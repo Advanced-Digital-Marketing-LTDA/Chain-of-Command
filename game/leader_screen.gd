@@ -513,7 +513,7 @@ func _show_map(in_first_person: bool) -> void:
 	for map: SituationMap in [_map, _small_map]:
 		if map.is_visible_in_tree():
 			map.show_platoon(place, _war.ordered_to(), _war.marches_to())
-			map.show_sector([company], enemies, [], {"missions": []}, _war.unix_time())
+			map.show_sector([company], enemies, [], {"missions": [], "positions": []}, _war.unix_time())
 			map.show_tank_guns(_war.tank_guns_here())
 
 
@@ -546,7 +546,7 @@ func _show_the_platoon() -> void:
 			marks.append(_one_mark("Squad %d" % (squad.number + 1), str(squad.number + 1), squad.at))
 	if "job_at" in order:
 		marks.append(_one_mark("Your job", "!", order.job_at))
-	_map.show_sector(marks, _war.enemies_known_here(), [], {"missions": []}, now)
+	_map.show_sector(marks, _war.enemies_known_here(), [], {"missions": [], "positions": []}, now)
 	_map.show_tank_guns(_war.tank_guns_here())
 
 

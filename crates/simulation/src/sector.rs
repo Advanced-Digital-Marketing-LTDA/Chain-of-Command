@@ -814,9 +814,10 @@ impl Sector {
         self.units[unit].dispatches_mut().newest_order_is(id);
     }
 
-    /// The guns fire once the Staff has passed it on and they are done with what came before.
+    /// The guns fire once the Staff has passed it on and they are done with what came before. They don't if the
+    /// place is too far away.
     fn shell(&mut self, at: Place) {
-        if self.guns.shells < Mission::SHELLS {
+        if self.guns.shells < Mission::SHELLS || !self.guns_reach(at) {
             return;
         }
         self.guns.shells -= Mission::SHELLS;
@@ -1606,9 +1607,11 @@ impl Sector {
             self.army.joins_up(attacker);
             self.soviets_join(attacker, &before);
         }
+        let in_reach = self.soviet_guns_reach(self.units[unit].platoons[index].at);
         let group = &mut self.army.groups[attacker];
         group.fights = true;
-        let barrage = std::mem::take(&mut group.has_a_barrage)
+        let barrage = in_reach
+            && std::mem::take(&mut group.has_a_barrage)
             && self.convoys.fires_a_barrage(SHELLS_BEFORE_AN_ATTACK);
         let experience = group.morale.experience();
         let does = (self.army.leaders).soviet_drill(experience, &mut self.random);
@@ -2156,9 +2159,10 @@ impl Sector {
     }
 
     /// A company that sees the enemies the guns are after, and can tell the guns at once, moves the
-    /// shells onto them. It never brings them too close to other Finns.
+    /// shells onto them. It never brings them too close to other Finns, nor further than they reach.
     fn correct_the_fire(&mut self, mission: usize) {
         let aim = Point::from(self.guns.missions[mission].at);
+        let is_in_reach = self.reach_of(self.guns.missions[mission]);
         let sight = self.land.sight(self.steps);
         let everyone = || self.units.iter().flat_map(Unit::platoons);
         let observers = (0..self.units.len()).filter(|unit| self.carrier(*unit) != Carrier::Runner);
@@ -2177,6 +2181,7 @@ impl Sector {
             group.men > 0
                 && !group.fights
                 && group.at.distance(aim) <= CORRECTED_WITHIN
+                && is_in_reach(group.at)
                 && observers
                     .iter()
                     .any(|from| can_see(self.land, *from, group.at, sight, 1.0))
@@ -2193,6 +2198,12 @@ impl Sector {
         let now = self.steps;
         let ended = |mission: &Mission| now >= mission.begins_at + Mission::LASTS;
         self.guns.missions.retain(|mission| !ended(mission));
+        // Guns can lose their reach after the Order, when the enemy comes close to them or the line moves.
+        let missions = std::mem::take(&mut self.guns.missions).into_iter();
+        let is_later = |mission: &Mission| mission.begins_at >= now + UnitBattle::PIECE;
+        let can = |it: &Mission| is_later(it) || self.reach_of(*it)(it.at.into());
+        let left = missions.filter(can).collect();
+        self.guns.missions = left;
         for index in 0..self.guns.missions.len() {
             if self.guns.missions[index].is_firing(now) {
                 self.fires(index);
@@ -3808,6 +3819,36 @@ mod tests {
         sector.won = Some((Side::Soviets, Victory::Surrender));
         midnights(&mut sector, 1);
         assert_eq!(sector.winner(), Some(Side::Soviets));
+    }
+
+    proptest::proptest! {
+        #![proptest_config(ProptestConfig { cases: 32, ..Default::default() })]
+
+        /// An attack on a platoon that the Soviet guns don't reach comes without a barrage, and costs no shells.
+        #[test]
+        fn a_barrage_falls_only_where_the_soviet_guns_reach(
+            division in 0..6_usize, seed in 0..9_u64, back in 0.0..25_000.0_f32,
+        ) {
+            let land = Land::on_the_first_day()[division];
+            proptest::prop_assume!(land.soviets.shells_a_day > 0.0);
+            let mut sector = Sector::at(land, seed);
+            let part = land.front.parts[land.front.parts.len() / 2];
+            let at = land.beside(part.into(), (0.0, back));
+            let mut group = Group::arriving(land, 50, 0, at);
+            (group.doing, group.has_a_barrage) = (Doing::Attacking, true);
+            sector.army.groups = vec![group];
+            let platoon = &mut sector.units[0].platoons[0];
+            (platoon.at, platoon.by_hand) = (at, true);
+            let reaches = sector.soviet_guns_reach(at);
+            let shells = |sector: &Sector| sector.books(Side::Soviets).used[Good::Shells];
+            let before = shells(&sector);
+            sector.defend(0, 0, 0);
+            let (barrage, _) = sector.units[0].platoons[0].fight.as_ref().unwrap().begins_by_hand().unwrap();
+            proptest::prop_assert_eq!(barrage, reaches);
+            proptest::prop_assert_eq!(shells(&sector) > before, reaches);
+            // It can still come in a later attack.
+            proptest::prop_assert_eq!(sector.army.groups[0].has_a_barrage, !reaches);
+        }
     }
 
     #[test]

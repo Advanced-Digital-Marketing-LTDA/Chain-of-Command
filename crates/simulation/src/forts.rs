@@ -44,6 +44,12 @@ impl Battery {
         &Calendar::get().forts[self.fort]
     }
 
+    /// Where the fort with this number stands, and how far it reaches.
+    pub fn stands_at(fort: usize) -> (Vec<Point>, f32) {
+        let fort = &Calendar::get().forts[fort];
+        (vec![fort.at.into()], fort.reach)
+    }
+
     /// Whether it can fire at this place now.
     fn can_fire_at(&self, at: Place, now: u64) -> bool {
         let fort = self.fort();

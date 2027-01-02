@@ -547,7 +547,9 @@ impl General {
                 sector.command(SectorCommand::AskAFort(seen.at));
                 return;
             }
-            sector.command(SectorCommand::Shell(seen.at));
+            if sector.guns_reach(seen.at) {
+                sector.command(SectorCommand::Shell(seen.at));
+            }
         }
     }
 

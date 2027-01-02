@@ -27,6 +27,7 @@ The pilot is being built one step at a time. So far you can play the war on the 
 - [Sectors side by side](docs/sectors.md): how many battles go on at once
 - [The whole border](docs/border.md): who fights north of Lake Ladoga, the lines back to Helsinki, and surrounded Soviets
 - [The long war](docs/long-war.md): what changes from day to day
+- [The guns](docs/guns.md): where the artillery stands and how far it reaches
 - [Weather and daylight](docs/weather.md): what the winter is like, what it does and how the water freezes
 - [Winning the war](docs/winning.md): how a war ends, and what it costs to surrender
 - [Balance](docs/balance.md): how the war compares with the real one, and how to check that
