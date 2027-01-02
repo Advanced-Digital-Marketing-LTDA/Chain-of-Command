@@ -4,7 +4,7 @@
 
 It is part of [phase 3](command-levels.md#when-each-level-comes), because that phase brings the commanders of regiments and battalions, the last sizes of unit that it has to cover.
 
-On this page, an effect is anything that makes a unit better or worse than usual at something: ground, weather, Supply, experience, Morale, or a [Modifier](../CONTEXT.md) from phase 5. Other words in capitals are in the glossary too.
+On this page, an effect is anything that makes a unit better or worse than usual at something: ground, weather, Supply, experience, Morale, or a [Modifier](../CONTEXT.md) from phase 4. Other words in capitals are in the glossary too.
 
 ## How it looks
 
@@ -78,7 +78,7 @@ A battalion or a division stands on many kinds of ground at once.
 - **Only what the player could know:** ground and weather come from the map. What a unit lacks comes from its last Report, with its time, so it can be [old or wrong](orders-and-reports.md). The box never gives away an enemy whom nobody has seen.
 - **Limits are shown:** where one effect replaces another, such as a trench in the woods, only the one that counts is in the list.
 - **Nothing changes in the War:** pointing and choosing only read.
-- **New effects join by themselves:** the [Modifiers of phase 5](phase-5.md#consequences-on-all-eight-levels) become more lines in the same list, with their cause.
+- **New effects join by themselves:** the [Modifiers of phase 4](new-ways-to-fight.md#consequences-on-all-eight-levels) become more lines in the same list, with their cause.
 
 ## What the ground does today
 
