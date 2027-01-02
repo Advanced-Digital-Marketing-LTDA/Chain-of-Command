@@ -34,6 +34,7 @@ The pilot is being built one step at a time. So far you can play the war on the 
 - [Winning the war](docs/winning.md): how a war ends, and what it costs to surrender
 - [Balance](docs/balance.md): how the war compares with the real one, and how to check that
 - [Causes and effects](docs/causes.md): how to see what led to anything in the War, and what came of it
+- [A game that runs fast and stays cool](docs/performance.md): what Andrew wants from the game's speed, how it gets there, and what was measured
 - [Models and sounds](docs/assets.md): every asset, with its source and license
 - [Pilot plan](docs/pilot-plan.md): what gets built first, step by step
 - [The full Winter War](docs/winter-war-plan.md): the steps after the pilot, from Summa to the whole war
@@ -46,7 +47,7 @@ The pilot is being built one step at a time. So far you can play the war on the 
 | Key | Does |
 | --- | --- |
 | Space | Pause or carry on |
-| `-`, `=` | Slow down or speed up time, from 1× to 960× |
+| `-`, `=` | Slow down or speed up time, from 1× to 480× |
 | F5 | Save |
 | F9 | Load, but not an earlier save of a war in which death is permanent |
 | F6 | Show everything that has happened, and why |

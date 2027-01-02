@@ -18,7 +18,7 @@ from mathutils.bvhtree import BVHTree
 
 MODELS = Path(__file__).parent.parent / "game" / "models"
 
-# The order of the frames. crowd.gdshader and crowd.rs count on it.
+# The order of the frames: these, walking, running and digging. crowd.gdshader and crowd.rs count on it.
 CYCLE = 8
 POSES = ["ready", "aims", "in_trench", "crouches", "prone", "dead_0", "dead_1", "dead_2", "dead_3"]
 
@@ -263,6 +263,7 @@ def build(kind, detailed):
             body.box((-0.02, 1.23, z), (0.045, 0.52, 0.012), LEATHER, one("chest"), lies)
 
     add_a_rifle(body, detailed, is_finn)
+    add_a_spade(body)
     return body
 
 
@@ -360,11 +361,19 @@ def add_a_rifle(body, detailed, is_finn):
         body.box((0.014, 0.018, muzzle - 0.2), (0.009, 0.009, 0.42), (0.4, 0.42, 0.45), rifle)
 
 
+def add_a_spade(body):
+    """It stands on the tip of its blade, which is the origin."""
+    spade = one("spade")
+    body.box((0, 0.13, 0), (0.17, 0.26, 0.014), STEEL, spade)
+    body.box((0, 0.58, 0), (0.034, 0.68, 0.034), BIRCH, spade)
+    body.box((0, 0.93, 0), (0.13, 0.034, 0.034), BIRCH, spade)
+
+
 def darken_the_corners(body):
     """Bakes how much sky each corner sees into its color."""
     points = [Vector(point) for point in body.points]
     # The rifle moves about, and the coat doesn't always hide the thighs under it.
-    moves_about = [set(weights) <= {"rifle", "thigh_l", "thigh_r"} for weights in body.weights]
+    moves_about = [set(weights) <= {"rifle", "spade", "thigh_l", "thigh_r"} for weights in body.weights]
     faces = [face for face in body.faces if not moves_about[face[0]]]
     tree = BVHTree.FromPolygons(points, faces)
     rays = sphere(64)
@@ -397,8 +406,10 @@ class Pose:
         pelvis = np.array(pelvis, float)
         self.rests = {
             "pelvis": np.array([0, HIP, 0.0]), "chest": np.array([0, WAIST, 0.0]), "head": np.array([0, NECK, 0.0]),
-            "rifle": np.zeros(3),
+            "rifle": np.zeros(3), "spade": np.zeros(3),
         }
+        # Nobody shows his spade until he digs.
+        self.bones["spade"] = (np.zeros((3, 3)), np.array(pelvis, float))
         self.bones["pelvis"] = (tilt, pelvis)
         upright = tilt @ chest
         waist = pelvis + tilt @ (self.rests["chest"] - self.rests["pelvis"])
@@ -423,6 +434,18 @@ class Pose:
             self.limb(("arm_" + name, "forearm_" + name), (UPPER_ARM, FOREARM + 0.045), shoulder, hand, upright @ np.array(elbow, float), upright @ [0, 0, -1.0])
             for bone, y in (("arm_", SHOULDER), ("forearm_", SHOULDER - UPPER_ARM)):
                 self.rests[bone + name] = np.array([0.205 * side, y, 0])
+
+    def digs_with(self, tip, along):
+        """Both hands on a spade with its tip there and its handle that way, and his rifle on his back."""
+        tip, up = np.array(tip, float), unit(np.array(along, float))
+        across = unit(np.cross(up, [0, 0, 1.0]) if abs(up[2]) < 0.9 else np.array([1.0, 0, 0]))
+        points = np.stack([across, up, np.cross(across, up)], axis=1)
+        self.bones["spade"] = (points, tip)
+        upright, waist = self.bones["chest"]
+        slung = upright @ turn((0, 0, 1), 0.5) @ turn((1, 0, 0), np.pi / 2)
+        self.bones["rifle"] = (slung, waist + upright @ np.array([0.08, 0.1, 0.17]))
+        self.reach(-1, tip + up * 0.45, (-1, -0.4, 0.2))
+        return self.reach(1, tip + up * 0.9, (1, -0.2, 0.5))
 
     def reach(self, side, hand, elbow):
         """Moves one hand somewhere else."""
@@ -462,7 +485,7 @@ class Pose:
         return placed, turned / np.maximum(np.linalg.norm(turned, axis=1), 1e-9)[:, None]
 
 
-BONES = ["pelvis", "chest", "head", "rifle"] + [part + side for part in ("thigh_", "shin_", "foot_", "arm_", "forearm_") for side in "lr"]
+BONES = ["pelvis", "chest", "head", "rifle", "spade"] + [part + side for part in ("thigh_", "shin_", "foot_", "arm_", "forearm_") for side in "lr"]
 
 LEVEL = np.eye(3)
 FORWARD = (0, 0, -1)
@@ -514,6 +537,8 @@ def poses():
         all_poses[f"walk_{step}"] = strides(step / CYCLE, 0.33, 0.13, 0.9, 0.09, across)
     for step in range(CYCLE):
         all_poses[f"run_{step}"] = strides(step / CYCLE, 0.46, 0.34, 0.86, 0.3, across)
+    for step in range(CYCLE):
+        all_poses[f"dig_{step}"] = digs(step)
     return all_poses
 
 
@@ -544,6 +569,25 @@ def the_dead(down):
             ((-0.6, 0.03, -0.2), turns(-0.2) @ lies_flat),
         ).reach(-1, (-0.16, 0.27, 0.22), (-1, 0.3, 0)).reach(1, (0.72, 0.05, 0.5), (1, 0.1, 0)),
     }
+
+
+def digs(step):
+    """One moment of digging: he drives the spade in, bends it loose, lifts the earth and throws it aside."""
+    tip, along, lean, aside = [
+        ((0.0, 0.16, -0.5), (0.12, 0.9, 0.3), 0.42, 0.0),
+        ((0.0, -0.1, -0.46), (0.1, 0.9, 0.3), 0.62, 0.0),
+        ((0.0, -0.13, -0.46), (0.08, 0.72, 0.6), 0.72, 0.0),
+        ((0.0, 0.05, -0.56), (0.05, 0.5, 0.8), 0.68, 0.0),
+        ((0.2, 0.45, -0.62), (-0.1, 0.45, 0.8), 0.46, -0.25),
+        ((0.62, 0.85, -0.5), (-0.55, 0.3, 0.6), 0.24, -0.6),
+        ((0.85, 1.05, -0.3), (-0.8, 0.15, 0.4), 0.16, -0.85),
+        ((0.4, 0.55, -0.5), (-0.3, 0.65, 0.5), 0.26, -0.35),
+    ][step]
+    return Pose(
+        (0, 0.82 - 0.12 * lean, 0.12 + 0.1 * lean), turns(aside * 0.3), leans(lean) @ turns(aside * 0.6), leans(-0.1),
+        [((-0.17, ANKLE, -0.22), 0), ((0.18, ANKLE, 0.2), 0.2, turns(-0.4))], [(-0.2, 0.1, -1), (0.3, 0, -1)],
+        ((0, 0, 0), LEVEL),
+    ).digs_with(tip, along)
 
 
 def strides(part, reach, lift, height, lean, rifle):

@@ -18,7 +18,7 @@ use crate::day::{DAY, HOUR};
 use crate::directives::{Directive, Judged};
 use crate::engineers::{CutWire, Engineers, Ruin};
 use crate::fieldworks::Fieldworks;
-use crate::footing::Footing;
+use crate::footing::{Digging, Footing};
 use crate::forts::{self, Battery};
 use crate::ground::hit_by_shells;
 use crate::heavy_fire::FarShell;
@@ -98,6 +98,8 @@ const COUNTS_TOO_MANY: f32 = 0.5;
 pub(crate) const ON_THE_MAP_FOR: u64 = steps_in(60 * 60);
 /// Fewer enemies than this are not worth a Report.
 const WORTH_WRITING: usize = 20;
+/// Nobody begins a hole with enemies this close, in metres.
+const DIGS_AWAY_FROM: f32 = 400.0;
 /// Machine guns in the bunkers of a prepared trench, for each platoon's part of it, and how far that
 /// part reaches to either side.
 const BUNKERS: usize = 2;
@@ -418,6 +420,11 @@ pub(crate) struct Morning {
 pub struct Arrivals {
     pub shells: usize,
     pub men: usize,
+}
+
+/// Whether nobody is around who could keep men from digging. Only those who haven't finished their holes look.
+fn is_quiet(at: Point, digging: Digging, enemies: &[Point]) -> bool {
+    digging.is_done() || enemies.iter().all(|it| it.distance(at) > DIGS_AWAY_FROM)
 }
 
 impl Sector {
@@ -1279,6 +1286,8 @@ impl Sector {
     }
 
     pub(crate) fn move_the_finns(&mut self, seconds: f32) {
+        let groups = self.army.groups.iter().filter(|it| it.is_there());
+        let enemies: Vec<Point> = groups.map(|it| it.at).collect();
         for index in 0..self.units.len() {
             self.may_go_back(index);
             let waits = self.wait_for_the_others(index);
@@ -1289,7 +1298,10 @@ impl Sector {
                         seconds * self.holders.haste(Side::Finns, platoon.at),
                     );
                 }
-                platoon.digs(UnitBattle::PIECE);
+                platoon.digs(
+                    is_quiet(platoon.at, platoon.digging, &enemies),
+                    UnitBattle::PIECE,
+                );
                 if !platoon.by_hand {
                     let fights = platoon.is_fighting();
                     platoon.gunners.go_on(platoon.men, fights, seconds);
@@ -1425,6 +1437,9 @@ impl Sector {
 
     fn move_the_soviets(&mut self, seconds: f32) {
         let finns = self.around_the_finns();
+        let platoons = self.units.iter().flat_map(|unit| &unit.platoons);
+        let enemies = platoons.filter(|it| it.men > 0).map(|it| it.at);
+        let enemies: Vec<Point> = enemies.collect();
         for index in 0..self.army.groups.len() {
             let group = &mut self.army.groups[index];
             group.gunners.go_on(group.men, group.fights, seconds);
@@ -1468,7 +1483,10 @@ impl Sector {
                 }
             }
             let group = &mut self.army.groups[index];
-            group.digging.goes_on(group.at == was_at, UnitBattle::PIECE);
+            let quiet = !is_close || is_quiet(group.at, group.digging, &enemies);
+            let stays = group.at == was_at;
+            let digging = &mut group.digging;
+            digging.goes_on_if_quiet(stays, quiet, UnitBattle::PIECE);
             if self.army.groups.len() > there {
                 self.tanks_go_on(index, &[]);
             }
@@ -2770,8 +2788,9 @@ impl Sector {
     /// This fight is fought man by man from now on.
     pub(crate) fn watches(&mut self, (unit, index): (usize, usize)) -> Underway {
         let platoon = &mut self.units[unit].platoons[index];
+        let dug = platoon.digging.foxholes(self.land, platoon.at);
         let fight = platoon.fight.as_mut().expect("it fights");
-        fight.is_watched(platoon.men)
+        fight.is_watched(platoon.men, dug)
     }
 
     pub(crate) fn whom_it_fights(&self, which: (usize, usize)) -> usize {

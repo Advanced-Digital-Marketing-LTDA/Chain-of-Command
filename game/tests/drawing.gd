@@ -18,6 +18,7 @@ func _run() -> void:
 	var game: Node3D = (load("res://main.tscn") as PackedScene).instantiate()
 	game.save_path = SAVE
 	game.war_time_per_frame = INF
+	game.screens_rest_for = 0.0
 	game.war = WarSession.start(7, "platoon_leader", true)
 	root.add_child(game)
 	_battlefield = game.get_node("Battlefield")

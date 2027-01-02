@@ -93,8 +93,9 @@ func kick() -> void:
 	_turns = randf()
 
 
-## Moves it on by this much time. `left` is how long the player still works the bolt or loads.
-func show_it(delta: float, at_the_eye: bool, left: float, sway: Vector2) -> void:
+## Moves it on by this much time. `left` is how long the player still works the bolt or loads, and `points` is
+## how far the barrel is turned to the left and up from where the player looks.
+func show_it(delta: float, at_the_eye: bool, left: float, sway: Vector2, points: Vector2) -> void:
 	_since_fired += delta
 	if left > _left:
 		_works_for = left
@@ -107,14 +108,15 @@ func show_it(delta: float, at_the_eye: bool, left: float, sway: Vector2) -> void
 	var lowered := minf(done * 8.0, (1.0 - done) * 8.0) if loads else 0.0
 	lowered = clampf(lowered, 0.0, 1.0)
 	var bolting := _bolt_at(done, loads) if has_a_bolt() else Vector2.ZERO
-	position = AT_THE_HIP.lerp(AT_THE_EYE, up) + LOWERED * lowered + Vector3(sway.x, sway.y, 0.0) * (1.0 - up)
+	# It turns around the eye that looks over its sights, so that the front sight covers where the bullet goes.
+	var turned := Basis.from_euler(Vector3(points.y, points.x, 0.0))
+	position = AT_THE_HIP.lerp(turned * AT_THE_EYE, up) + LOWERED * lowered + Vector3(sway.x, sway.y, 0.0) * (1.0 - up)
 	# The handle would hide everything if the rifle stayed up.
 	position.y -= BOLT_LOWERS * bolting.x * up
-	rotation = TILTED * lowered + Vector3(0.0, 0.03, 0.05) * (1.0 - up) + Vector3(0.0, 0.0, 0.08) * bolting.y
+	rotation = Vector3(points.y, points.x, 0.0) + TILTED * lowered + Vector3(0.0, 0.0, 0.05) * (1.0 - up) + Vector3(0.0, 0.0, 0.08) * bolting.y
 	if _since_fired < KICKS_FOR:
 		var kicked := (1.0 - _since_fired / KICKS_FOR) ** 2.0
 		position.z += (KICK if has_a_bolt() else AUTOMATIC_KICK) * kicked
-		rotation.x += (0.06 if has_a_bolt() else 0.01) * kicked
 	_show_the_flash()
 	_bolt.rotation.z = BOLT_TURNS * bolting.x
 	_bolt.position.z = 0.13 + BOLT_TRAVELS * bolting.y

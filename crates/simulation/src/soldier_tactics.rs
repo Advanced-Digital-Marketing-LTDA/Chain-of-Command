@@ -79,6 +79,7 @@ impl Battle {
     pub(crate) fn changes_place(&mut self, index: usize, now: u64) {
         let man = self.fighters[index];
         if man.tactics() != SoldierTactics::VeryGood
+            || man.cover.is_some()
             || self.works.dug_in_at(man.spot) == Some(Cover::Bunker)
         {
             return;

@@ -2,8 +2,8 @@
 
 use godot::prelude::*;
 use simulation::{
-    Arm, Command, JobKind, Kit, Look, Post, Seat, Session, Spot, SquadPost, SquadReport, SquadTask,
-    Trade, War,
+    Arm, Command, Hold, JobKind, Kit, Look, Post, Seat, Session, Spot, SquadPost, SquadReport,
+    SquadTask, Trade, War,
 };
 
 use crate::{WarSession, claim_name, count, land, map, mood_name, seasoning_name, whole};
@@ -100,6 +100,12 @@ impl WarSession {
         self.session.war().battle().player_eyes()
     }
 
+    /// How much bullets and shells that only just missed the player trouble them, from 0 to 1.
+    #[func]
+    fn startled(&self) -> f32 {
+        self.session.war().battle().player().startled()
+    }
+
     /// Which way the player faces, in radians to the left of -z.
     #[func]
     fn player_heading(&self) -> f32 {
@@ -143,16 +149,12 @@ impl WarSession {
         }
     }
 
-    /// Fires where the player looks, from their eyes. Returns whether a bullet has left the barrel. It
+    /// Fires where the player's barrel points, from their eyes. Returns whether a bullet has left the barrel. It
     /// hasn't if the weapon wasn't ready or the player threw a charge instead.
     #[func]
-    fn fire(&mut self, heading: f32, pitch: f32, sights: bool) -> bool {
+    fn fire(&mut self, heading: f32, pitch: f32) -> bool {
         let heading = heading - self.session.front().site().turn();
-        let look = Look {
-            heading,
-            pitch,
-            sights,
-        };
+        let look = Look { heading, pitch };
         let shots = |session: &Session| session.war().battle().bullets_in_the_air();
         let before = shots(&self.session);
         self.session.fires(look);
@@ -225,7 +227,6 @@ impl WarSession {
         let look = Look {
             heading: heading - self.session.front().site().turn(),
             pitch,
-            sights: false,
         };
         self.session.command(Command::ThrowGrenade(look));
     }
@@ -281,10 +282,23 @@ impl WarSession {
         war.battle().is_ready_in(war.steps()) as f32 / War::STEPS_PER_SECOND as f32
     }
 
-    /// How far the next shot may go astray to any side, in radians.
+    /// How far the player's barrel sways to any side, in radians.
     #[func]
-    fn goes_astray(&self, sights: bool) -> f32 {
-        self.session.war().battle().goes_astray(sights)
+    pub fn sways(&self, sights: bool, rests: bool) -> f32 {
+        self.session.war().battle().sways(Hold { sights, rests })
+    }
+
+    /// How much of a kick the player's stance lets through.
+    #[func]
+    pub fn lets_a_kick_through(&self, sights: bool, rests: bool) -> f32 {
+        let battle = self.session.war().battle();
+        battle.lets_a_kick_through(Hold { sights, rests })
+    }
+
+    /// Whether there is something here to rest the weapon on.
+    #[func]
+    fn can_rest(&self) -> bool {
+        self.session.war().battle().can_rest()
     }
 
     #[func]
@@ -420,7 +434,7 @@ impl WarSession {
         map::vector(land::ground().within(site.point(spot)).into())
     }
 
-    fn kit(&self) -> &Kit {
+    pub fn kit(&self) -> &Kit {
         &self.session.war().battle().player().kit
     }
 

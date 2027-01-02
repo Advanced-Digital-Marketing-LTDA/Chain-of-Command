@@ -76,6 +76,17 @@ impl Load {
         }
     }
 
+    /// How much it pushes the weapon back as it leaves, in kg m/s.
+    pub(crate) fn pushes(self) -> f32 {
+        // In kg.
+        let weighs = match self {
+            Self::Finnish => 0.0130,
+            Self::Soviet => 0.0096,
+            Self::Pistol => 0.0075,
+        };
+        (weighs * self.leaves().0) as f32
+    }
+
     fn flight(self) -> &'static Flight {
         static FLIGHTS: [OnceLock<Flight>; 3] = [const { OnceLock::new() }; 3];
         FLIGHTS[self as usize].get_or_init(|| Flight::of(self))

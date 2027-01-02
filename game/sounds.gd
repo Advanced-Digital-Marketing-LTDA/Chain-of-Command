@@ -6,6 +6,8 @@ extends Node3D
 ## The engine has stopped playing anything, which it can't start again. It does so when the sound output that
 ## was in use goes away.
 signal lost
+## A shell or a grenade has burst close to the player, where 1 is right next to them.
+signal burst_beside(near: float)
 
 const FOLDER := "res://sounds/%s.ogg"
 ## In metres a second.
@@ -28,6 +30,14 @@ const VERSIONS := 3
 ## How loud the loudest of them are, in decibels, so that many can sound at once.
 const LOUDEST := -3.0
 const STEPS := 5
+## Up to how many metres off a shell and a grenade shake whoever hears them.
+const SHAKES_WITHIN: Dictionary[String, float] = {"explosion": 45.0, "grenade": 18.0}
+## Ears ring after that, and everything else sounds dull until they have stopped: how long at most, in seconds,
+## and the highest note that is heard at first and in the end.
+const EARS := "Ears"
+const RINGS_FOR := 7.0
+const DULL := 350.0
+const CLEAR := 20500.0
 ## The engine mixes sound many times a second, unless it has stopped for good. In seconds.
 const LOST_AFTER := 3.0
 ## In seconds.
@@ -44,7 +54,7 @@ const ALWAYS: Dictionary[String, float] = {"wind": -21.0, "front": -17.0}
 ## How loud the player's own things are, in decibels.
 const OWN: Dictionary[String, float] = {
 	"rifle": -5.0, "round": -6.0, "bolt": -13.0, "clip": -13.0, "one_round": -13.0, "magazine": -13.0, "step": -21.0,
-	"telephone": -14.0,
+	"telephone": -14.0, "ringing": -16.0,
 }
 
 ## How many have been heard since the start, by name.
@@ -59,9 +69,13 @@ var _own := AudioStreamPlayer.new()
 var _under_way: Array[Dictionary] = []
 var _heard_until := 0.0
 var _is_lost := false
+## From 1 right after a shell to 0.
+var _deaf := 0.0
+var _dulls := AudioEffectLowPassFilter.new()
 
 
 func _init() -> void:
+	_have_ears()
 	add_child(_ears)
 	for _index in VOICES:
 		_voices.append(_voice())
@@ -74,6 +88,7 @@ func _init() -> void:
 			_engines[engine].append(voice)
 	for name_ in ALWAYS:
 		var always := AudioStreamPlayer.new()
+		always.bus = EARS
 		always.stream = _loop(name_)
 		always.volume_db = ALWAYS[name_]
 		_always.append(always)
@@ -88,7 +103,34 @@ func _ready() -> void:
 		AudioServer.add_bus_effect(0, AudioEffectHardLimiter.new())
 
 
-func _process(_delta: float) -> void:
+## Whatever can be dulled goes through here.
+func _have_ears() -> void:
+	var bus := AudioServer.get_bus_index(EARS)
+	if bus == -1:
+		bus = AudioServer.bus_count
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(bus, EARS)
+	else:
+		AudioServer.remove_bus_effect(bus, 0)
+	AudioServer.add_bus_effect(bus, _dulls)
+	_hears_again(0.0)
+
+
+func _hears_again(passed: float) -> void:
+	_deaf = move_toward(_deaf, 0.0, passed / RINGS_FOR)
+	_dulls.cutoff_hz = CLEAR * pow(DULL / CLEAR, _deaf)
+
+
+## The ears of the player ring, where 1 is the worst.
+func ring(near: float) -> void:
+	if near > _deaf:
+		_own.get_stream_playback().play_stream(load(FOLDER % "ringing"), 0.0, OWN["ringing"] + linear_to_db(near))
+		_count("ringing")
+	_deaf = maxf(_deaf, near)
+
+
+func _process(delta: float) -> void:
+	_hears_again(delta)
 	_notice_silence(AudioServer.get_time_since_last_mix())
 
 
@@ -132,6 +174,7 @@ func begin_a_walk() -> void:
 
 
 func fall_silent() -> void:
+	_deaf = 0.0
 	_under_way.clear()
 	for voice in _voices:
 		voice.stop()
@@ -219,6 +262,8 @@ func _sound(name_: String, at: Vector3) -> void:
 		if free == null or _loudness(voice, here) < _loudness(free, here):
 			free = voice
 	var distance := at.distance_to(here)
+	if name_ in SHAKES_WITHIN and distance < SHAKES_WITHIN[name_]:
+		burst_beside.emit(1.0 - distance / SHAKES_WITHIN[name_])
 	if free.playing and _loudness(free, here) >= CARRIES[name_] / maxf(distance, 1.0):
 		return
 	var is_far := name_ in FROM_FAR and distance > FAR
@@ -257,6 +302,7 @@ func _count(name_: String) -> void:
 
 func _voice() -> AudioStreamPlayer3D:
 	var voice := AudioStreamPlayer3D.new()
+	voice.bus = EARS
 	voice.attenuation_filter_cutoff_hz = 20500.0
 	voice.volume_db = LOUDEST
 	voice.max_db = LOUDEST

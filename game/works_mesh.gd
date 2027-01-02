@@ -1,18 +1,18 @@
 class_name WorksMesh
 ## What was dug and built along the lines of the map: the trenches and the barbed wire.
 
-const EARTH := Color(0.27, 0.22, 0.18)
-const DUG := Color(0.17, 0.14, 0.12)
-const SNOW := Color(0.86, 0.89, 0.94)
-const LOG := Color(0.32, 0.23, 0.15)
-const DARK_LOG := Color(0.21, 0.15, 0.1)
-const CHARRED := Color(0.07, 0.06, 0.06)
-const ASH := Color(0.33, 0.32, 0.32)
-const BRICK := Color(0.4, 0.2, 0.15)
+static var EARTH := LowPoly.paint(Color(0.27, 0.22, 0.18), 9)
+static var DUG := LowPoly.paint(Color(0.17, 0.14, 0.12), 9)
+static var SNOW := LowPoly.paint(Color(0.86, 0.89, 0.94), 7)
+static var LOG := LowPoly.paint(Color(0.32, 0.23, 0.15), 3)
+static var DARK_LOG := LowPoly.paint(Color(0.21, 0.15, 0.1), 3)
+static var CHARRED := LowPoly.paint(Color(0.07, 0.06, 0.06), 2)
+static var ASH := LowPoly.paint(Color(0.33, 0.32, 0.32), 9)
+static var BRICK := LowPoly.paint(Color(0.4, 0.2, 0.15), 6)
 const POSTS_APART := 3.0
 ## A trench from its front to its rear: how far each edge is from the middle, how high it is, and the
 ## color of the ground up to the next one.
-const TRENCH: Array[Array] = [
+static var TRENCH: Array[Array] = [
 	[4.0, -0.05, SNOW], [3.1, 0.42, SNOW], [2.6, 0.54, SNOW], [2.12, 0.5, EARTH],
 	[2.0, 0.46, LOG], [1.97, 0.32, DARK_LOG], [1.93, 0.29, LOG], [1.9, 0.16, DARK_LOG], [1.86, 0.13, LOG], [1.82, 0.03, DUG],
 	[-1.82, 0.03, LOG], [-1.86, 0.13, DARK_LOG], [-1.9, 0.16, LOG], [-1.93, 0.29, DARK_LOG], [-1.97, 0.32, LOG], [-2.0, 0.46, EARTH],
@@ -44,8 +44,12 @@ static func build_piece(middles: PackedVector2Array, first: int, height := WarSe
 		var after := _across(middles, index, height)
 		for edge in TRENCH.size() - 1:
 			surface.set_color(TRENCH[edge][2])
-			for corner: Vector3 in [before[edge], after[edge + 1], after[edge], before[edge], before[edge + 1], after[edge + 1]]:
-				surface.add_vertex(corner)
+			# Logs have edges, and snow has none.
+			surface.set_smooth_group(0 if TRENCH[edge][2] == SNOW else -1)
+			for corner: Vector2i in [Vector2i(0, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1)]:
+				var side := edge + corner.x
+				surface.set_uv(Vector2(TRENCH[side][0] + TRENCH[side][1], (index + corner.y) * STEP))
+				surface.add_vertex(after[side] if corner.y else before[side])
 		before = after
 	return LowPoly.finish(surface)
 

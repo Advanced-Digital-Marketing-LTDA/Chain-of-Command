@@ -2104,8 +2104,15 @@ impl War {
         self.ending
     }
 
+    /// Every crater that has been left so far, the newest last.
     pub fn craters(&self) -> &[Crater] {
         self.shelling.craters()
+    }
+
+    /// It begins on ground where others have fought before, and they measured it from there.
+    pub(crate) fn finds_the_craters_of(&mut self, last: &Self, from: &Site, to: &Site) {
+        self.shelling.has_craters(last.craters().to_vec());
+        self.shelling.is_measured_from(from, to);
     }
 }
 

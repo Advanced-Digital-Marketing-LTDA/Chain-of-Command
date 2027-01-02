@@ -2,9 +2,6 @@ use proptest::prelude::*;
 use simulation::{Alert, Battlefield, Post, War};
 
 const HOUR: u64 = 60 * 60 * War::STEPS_PER_SECOND as u64;
-/// 24 barrages of 30 shells, since barrages are at least an hour apart and snow hides craters after a
-/// day, and 40 more before each of the three attacks.
-const MOST_CRATERS: usize = 840;
 
 /// Steps at which barrages began and shells fell over this many steps.
 fn watch(war: &mut War, steps: u64) -> (Vec<u64>, Vec<u64>) {
@@ -18,7 +15,6 @@ fn watch(war: &mut War, steps: u64) -> (Vec<u64>, Vec<u64>) {
         if newest.is_some() && newest != last {
             shells.push(war.steps());
         }
-        assert!(war.craters().len() <= MOST_CRATERS);
         last = newest;
     }
     (barrages, shells)
@@ -74,26 +70,22 @@ proptest! {
     }
 
     #[test]
-    fn craters_stay_on_the_battlefield_for_a_day(seed: u64) {
+    fn a_crater_stays_until_another_shell_lands_around_its_middle(seed: u64) {
         let mut war = War::new(seed, Post::PlatoonLeader);
-        for _ in 0..HOUR {
+        let edge = Battlefield::SIDE / 2.0;
+        let mut before = Vec::new();
+        for _ in 0..60 * HOUR {
             war.step();
-            if !war.craters().is_empty() {
-                break;
+            if war.craters() != before {
+                let newest = *war.craters().last().unwrap();
+                prop_assert!(newest.x.abs() <= edge && newest.z.abs() <= edge);
+                prop_assert!((1.0..=2.5).contains(&newest.radius));
+                before.retain(|it: &simulation::Crater| (it.x - newest.x).hypot(it.z - newest.z) >= newest.radius);
+                before.push(newest);
+                prop_assert_eq!(war.craters(), &before);
             }
         }
-        let first = war.craters()[0];
-        let edge = Battlefield::SIDE / 2.0;
-        for _ in 1..24 * HOUR {
-            war.step();
-        }
-        prop_assert_eq!(war.craters()[0], first);
-        for crater in war.craters() {
-            prop_assert!(crater.x.abs() <= edge && crater.z.abs() <= edge);
-            prop_assert!((1.0..=2.5).contains(&crater.radius));
-        }
-        war.step();
-        prop_assert!(war.craters().iter().all(|crater| *crater != first));
+        prop_assert!(!before.is_empty());
     }
 }
 
@@ -115,7 +107,6 @@ fn shelling_reaches_every_edge_and_leaves_long_quiet_spells() {
             longest_quiet = longest_quiet.max(war.steps() - last_shell);
             last_shell = war.steps();
         }
-        assert!(war.craters().len() <= MOST_CRATERS);
         last = newest;
     }
     assert!(west && east && north && south);

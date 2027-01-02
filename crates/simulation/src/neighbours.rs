@@ -19,6 +19,7 @@ use crate::ranks::Placed;
 use crate::ranks::left_in;
 use crate::scene::Wreck;
 use crate::skill::{FINNS_SHOOT, SOVIETS_SHOOT};
+use crate::suppression::Scare;
 use crate::tank::{Tank, TankState};
 use crate::terrain::Point;
 use crate::trace::{EventId, Thing, Who};
@@ -108,6 +109,8 @@ pub(crate) struct Crossfire {
     pub strangers: Vec<Stranger>,
     /// Shots at them, by their place in that list.
     pub away: Vec<(usize, Harm)>,
+    /// Those of them whom bullets have only just missed.
+    pub scares: Vec<(usize, Scare)>,
     /// Shots from there at this fight's own men, until its next step.
     pub comes: Vec<(usize, Harm)>,
     /// Tanks and guns in other fights, for whoever can harm them.
@@ -431,6 +434,7 @@ impl Neighbour {
             let closes_in = (there.z + shoots_from(battle.sight(now))).min(LINE);
             battle.squads_attack(closes_in);
         } else {
+            battle.has_dug(underway.dug);
             battle.will_be_attacked(now, underway.soviets);
         }
         battle.step(now, random);
@@ -626,13 +630,17 @@ impl Front {
 
     /// Whoever and whatever has fallen stays where it is when its fight is over.
     pub(crate) fn leaves_the_fallen(&mut self, battle: &Battle, site: Site) {
+        self.leaves_its_dead(battle, site);
+        self.leaves_wrecks(battle.tanks(), site);
+    }
+
+    pub(crate) fn leaves_its_dead(&mut self, battle: &Battle, site: Site) {
         let fallen = battle.fighters().iter().filter(|man| man.fallen);
         let fallen = fallen.map(|man| {
             let at = site.point(man.spot);
             (man.role.is_soviet(), man.person, at)
         });
         self.sector.lie_where_they_fell(fallen);
-        self.leaves_wrecks(battle.tanks(), site);
     }
 
     /// Whatever is destroyed stays where it is when its fight is over.
@@ -754,6 +762,14 @@ impl Front {
     pub(crate) fn shots_arrive(&mut self, from: Fight) {
         let crossfire = &mut self.fight_mut(from).crossfire;
         let strangers = std::mem::take(&mut crossfire.strangers);
+        for (at, scare) in std::mem::take(&mut crossfire.scares) {
+            let (there, man) = strangers[at].who;
+            let (here, its) = (*self.fight(from).1, *self.fight(there).1);
+            let from = here.moved(scare.from, &its);
+            let battle = self.fight_mut(there);
+            battle.is_startled(man, Scare { from, ..scare });
+        }
+        let crossfire = &mut self.fight_mut(from).crossfire;
         for (at, harm) in std::mem::take(&mut crossfire.away) {
             let (there, man) = strangers[at].who;
             self.fight_mut(there).crossfire.comes.push((man, harm));
@@ -982,7 +998,8 @@ mod tests {
         random: &mut SeededRandom,
     ) -> Neighbour {
         let men = platoon.men();
-        let underway = platoon.fight.as_mut().unwrap().is_watched(men);
+        let dug = platoon.digging.foxholes(Land::summa(), platoon.at);
+        let underway = platoon.fight.as_mut().unwrap().is_watched(men, dug);
         let nerves = Nerves::new(platoon.morale, 0);
         let battle = Battle::in_the_sector(men, platoon.morale, nerves, random);
         let its = ((0, 0), 0, site);
@@ -1289,6 +1306,25 @@ mod tests {
         assert_eq!((hit, whole), (1, 0));
     }
 
+    proptest! {
+        #![proptest_config(ProptestConfig { cases: 32, ..Default::default() })]
+
+        /// Whoever attacks has left his behind.
+        #[test]
+        fn a_platoon_has_the_foxholes_it_dug_when_someone_comes_to_watch(dug in 0.1..1.0_f32, attacks: bool, seed: u64) {
+            let mut random = SeededRandom::new(seed);
+            let mut platoon = fights(attacks, Attackers::new(30, 0), &mut random);
+            let men = platoon.men();
+            let underway = platoon.fight.as_mut().unwrap().is_watched(men, dug);
+            let battle = Battle::in_the_sector(men, platoon.morale, Nerves::new(platoon.morale, 0), &mut random);
+            let site = Site::in_the_country(Land::summa(), platoon.at, SOUTH);
+            let it = Neighbour::begins(((0, 0), 0, site), Works::on(site), (battle, underway), NOON, &mut random);
+            let holes = it.battle.works().foxholes();
+            prop_assert_eq!(holes.len(), if attacks { 0 } else { men });
+            prop_assert!(holes.iter().all(|hole| hole.dug == dug));
+        }
+    }
+
     #[test]
     fn a_fight_goes_on_from_where_it_was_when_someone_comes_to_watch() {
         let mut random = SeededRandom::new(5);
@@ -1297,7 +1333,8 @@ mod tests {
             platoon.fights_on(piece * UnitBattle::PIECE, Odds::EVEN, &mut random);
         }
         let men = platoon.men();
-        let underway = platoon.fight.as_mut().unwrap().is_watched(men);
+        let dug = platoon.digging.foxholes(Land::summa(), platoon.at);
+        let underway = platoon.fight.as_mut().unwrap().is_watched(men, dug);
         assert!(underway.distance < ATTACKS_START_AT - 10.0);
         let morale = platoon.morale;
         let battle = Battle::in_the_sector(men, morale, Nerves::new(morale, 0), &mut random);
@@ -1348,7 +1385,10 @@ mod tests {
                 let spot = Spot::new(x, z);
                 front.war.our_shell_lands(spot);
                 front.war.fight(None, &mut Vec::new());
-                holes.push(front.site.point(spot));
+                // It takes the place of those whose middle lies in it.
+                let (newest, at) = (front.war.craters().last().unwrap().radius, front.site.point(spot));
+                holes.retain(|hole| hole.distance(at) >= newest);
+                holes.push(at);
                 front.everyone_knows_the_holes();
                 prop_assert_eq!(&front.war.battle.holes, &holes);
                 for it in &front.neighbours {

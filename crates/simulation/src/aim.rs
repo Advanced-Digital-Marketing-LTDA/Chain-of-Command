@@ -9,21 +9,37 @@ use serde::{Deserialize, Serialize};
 /// Where the player's eyes are above the ground, in metres.
 const STANDS: f32 = 1.6;
 const CROUCHES: f32 = 1.0;
-/// How far the shots of someone average go astray on their feet, in radians, and what crouching, moving
-/// and not using the sights do to that.
-const ASTRAY: f32 = 0.008;
+/// How far the barrel of someone average sways on their feet, in radians, and what crouching, resting it on
+/// something, moving, having no breath left and not using the sights do to that.
+const SWAYS: f32 = 0.008;
 const STEADIER: f32 = 0.6;
+const RESTED: f32 = 0.3;
 const ON_THE_MOVE: f32 = 3.0;
-const FROM_THE_HIP: f32 = 4.0;
+const WINDED: f32 = 2.0;
+const FROM_THE_HIP: f32 = 2.0;
+/// How far off a bullet is at most from where the barrel points, in radians. No rifle is exact.
+const SPREAD: f32 = 0.0005;
+/// How close a trunk has to be to rest a weapon on it, in metres.
+const TRUNK_WITHIN: f32 = 1.2;
+/// How much of a kick is left for someone who crouches, and with the weapon on something.
+const KICKS_LESS: f32 = 0.8;
+const KICKS_LEAST: f32 = 0.55;
 /// A charge can be thrown at a tank this far from where the player looks, in radians.
 const AHEAD: f32 = 0.5;
 
-/// Where someone looks, in radians to the left of -z and up from the level, and whether over the sights.
+/// Where someone looks or their barrel points, in radians to the left of -z and up from the level.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Look {
     pub heading: f32,
     pub pitch: f32,
+}
+
+/// How the player holds their weapon.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Hold {
     pub sights: bool,
+    /// Whether it lies on something. That only helps where there is something.
+    pub rests: bool,
 }
 
 impl Battle {
@@ -33,10 +49,10 @@ impl Battle {
         above + self.floor(self.player().spot)
     }
 
-    /// The player fires where they look, or throws a charge at a tank there that is close enough. The bullet
+    /// The player fires where their barrel points, or throws a charge at a tank there that is close enough. The bullet
     /// flies from now on.
     pub(crate) fn player_fires(&mut self, look: Look, now: u64, random: &mut SeededRandom) {
-        let Look { heading, pitch, .. } = look;
+        let Look { heading, pitch } = look;
         let index = self.player_index();
         let player = self.fighters[index];
         if player.fallen || player.ready_at > now {
@@ -51,10 +67,9 @@ impl Battle {
             return;
         }
         self.fires(index, now, None);
-        let astray = self.goes_astray(look.sights);
         let ways = (
-            heading + random.between(-astray, astray),
-            pitch + random.between(-astray, astray),
+            heading + random.between(-SPREAD, SPREAD),
+            pitch + random.between(-SPREAD, SPREAD),
         );
         let eye = self.height_of(player.spot) + self.player_eyes();
         let sight = player.kit.sight as f32;
@@ -89,19 +104,44 @@ impl Battle {
         tanks.find(|it| is_ahead(self.tanks[*it].spot) && self.can_throw(index, *it, now))
     }
 
-    /// How far the player's next shot may go astray to any side, in radians. Better shots with steady
-    /// nerves keep closer to where they aim.
-    pub fn goes_astray(&self, sights: bool) -> f32 {
+    /// Whether the player has something to rest their weapon on: the edge of a trench, the loophole of a
+    /// bunker or a trunk. Nobody does that on the move.
+    pub fn can_rest(&self) -> bool {
+        let player = self.player();
+        player.spot == player.was
+            && (self.works.is_dug_in(player.spot) || self.is_by_a_trunk(player.spot, TRUNK_WITHIN))
+    }
+
+    fn is_rested(&self, hold: Hold) -> bool {
+        hold.rests && self.can_rest()
+    }
+
+    /// How far the player's barrel sways to any side, in radians. Better shots with steady nerves hold it
+    /// closer to where they aim.
+    pub fn sways(&self, hold: Hold) -> f32 {
         let player = self.player();
         let stance = if self.crouches() { STEADIER } else { 1.0 };
+        let rests = if self.is_rested(hold) { RESTED } else { 1.0 };
         let moves = if player.spot == player.was {
             1.0
         } else {
             ON_THE_MOVE
         };
-        let aims = if sights { 1.0 } else { FROM_THE_HIP };
-        ASTRAY * player.kit.arm.kicks() * stance * moves * aims
+        let winded = 1.0 + (WINDED - 1.0) * (1.0 - player.breath);
+        let aims = if hold.sights { 1.0 } else { FROM_THE_HIP };
+        SWAYS * stance * rests * moves * winded * aims
             / (player.shoots() * player.morale.steadiness())
+    }
+
+    /// How much of a kick the player's stance lets through.
+    pub fn lets_a_kick_through(&self, hold: Hold) -> f32 {
+        if self.is_rested(hold) {
+            KICKS_LEAST
+        } else if self.crouches() {
+            KICKS_LESS
+        } else {
+            1.0
+        }
     }
 }
 
@@ -137,39 +177,62 @@ pub(crate) mod tests {
         ])
     }
 
+    /// Two places by `z`, one in the trench and one in front of it with nothing around.
+    const IN_THE_TRENCH: f32 = 29.0;
+    const OUT_OF_IT: f32 = -10.0;
+
     fn looks(heading: f32, pitch: f32) -> Look {
-        Look {
-            heading,
-            pitch,
-            sights: true,
-        }
+        Look { heading, pitch }
     }
 
     proptest! {
         #[test]
-        fn whatever_steadies_the_player_keeps_their_shots_closer(
+        fn whatever_steadies_the_player_makes_their_barrel_sway_less(
             shooting in 0.5..1.5_f32,
             better in 1.05..1.5_f32,
-            crouches in any::<bool>(),
-            runs in any::<bool>(),
-            sights in any::<bool>(),
-            arm in any_arm(),
+            breath in 0.0..0.9_f32,
+            (crouches, runs, sights, rests) in any::<(bool, bool, bool, bool)>(),
+            in_a_trench in any::<bool>(),
         ) {
-            let astray = |shooting: f32, crouches: bool, runs: bool, sights: bool| {
+            let sways = |shooting: f32, breath: f32, crouches: bool, runs: bool, hold: Hold| {
                 let mut battle = alone();
                 battle.crouch(crouches);
                 let player = &mut battle.fighters[0];
-                player.kit = Kit::with(arm);
+                player.spot.z = if in_a_trench { IN_THE_TRENCH } else { OUT_OF_IT };
                 player.skills = Skills { shooting, ..Skills::AVERAGE };
+                player.breath = breath;
+                player.was = player.spot;
                 player.was.x += if runs { 0.1 } else { 0.0 };
-                battle.goes_astray(sights)
+                battle.sways(hold)
             };
-            let usual = astray(shooting, crouches, runs, sights);
-            prop_assert!(astray(shooting * better, crouches, runs, sights) < usual);
-            prop_assert!(astray(shooting, true, runs, sights) <= usual);
-            prop_assert!(astray(shooting, true, runs, sights) < astray(shooting, false, runs, sights));
-            prop_assert!(astray(shooting, crouches, false, sights) < astray(shooting, crouches, true, sights));
-            prop_assert!(astray(shooting, crouches, runs, true) < astray(shooting, crouches, runs, false));
+            let hold = Hold { sights, rests };
+            let usual = sways(shooting, breath, crouches, runs, hold);
+            prop_assert!(usual > 0.0);
+            prop_assert!(sways(shooting * better, breath, crouches, runs, hold) < usual);
+            prop_assert!(sways(shooting, 1.0, crouches, runs, hold) < usual);
+            prop_assert!(sways(shooting, breath, true, runs, hold) < sways(shooting, breath, false, runs, hold));
+            prop_assert!(sways(shooting, breath, crouches, false, hold) < sways(shooting, breath, crouches, true, hold));
+            let with = |sights: bool, rests: bool| sways(shooting, breath, crouches, runs, Hold { sights, rests });
+            prop_assert!(with(true, rests) < with(false, rests));
+            // Resting it helps where there is something to rest it on, and nobody rests it on the run.
+            prop_assert_eq!(with(sights, true) < with(sights, false), in_a_trench && !runs);
+        }
+
+        #[test]
+        fn a_steadier_stance_lets_less_of_a_kick_through(in_a_trench in any::<bool>()) {
+            let kicks = |crouches: bool, rests: bool| {
+                let mut battle = alone();
+                battle.crouch(crouches);
+                let player = &mut battle.fighters[0];
+                player.spot.z = if in_a_trench { IN_THE_TRENCH } else { OUT_OF_IT };
+                player.was = player.spot;
+                battle.lets_a_kick_through(Hold { sights: true, rests })
+            };
+            prop_assert!(kicks(true, false) < kicks(false, false));
+            for crouches in [false, true] {
+                prop_assert_eq!(kicks(crouches, true) < kicks(crouches, false), in_a_trench);
+                prop_assert!(kicks(crouches, true) > 0.0);
+            }
         }
 
         #[test]
@@ -197,7 +260,7 @@ pub(crate) mod tests {
             prop_assert_eq!(had - left, fired);
             for shot in &battle.shots {
                 let off = shot.from.heading_to(shot.to) - heading;
-                prop_assert!(off.sin().abs() <= battle.goes_astray(true) + 0.001);
+                prop_assert!(off.sin().abs() <= SPREAD + 0.001);
                 prop_assert!(off.cos() > 0.0);
             }
         }

@@ -201,7 +201,7 @@ func _lies_in_a_report() -> void:
 
 
 ## Plays until this holds. An Order that arrives in between stops time until it is answered.
-func _obeys_until(done: Callable, speed := 960) -> void:
+func _obeys_until(done: Callable, speed := WarSession.speeds()[-1]) -> void:
 	var obeys := func() -> bool:
 		if game.get_node("LeaderScreen").waits_for_an_answer():
 			press_button("Obey")

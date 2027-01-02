@@ -7,6 +7,7 @@ mod corps;
 mod crowd;
 mod divisions;
 mod enemies;
+mod handling;
 mod isthmus;
 mod land;
 mod map;
@@ -806,17 +807,13 @@ impl WarSession {
         count(self.session.war().battle().soviet_losses())
     }
 
-    /// One transform per crater, for a mesh one metre in radius.
+    /// The craters this close to a drawn x and z, for a mesh one metre in radius. They are the buffer of a MultiMesh.
     #[func]
-    fn crater_transforms(&self) -> Array<Transform3D> {
-        let craters = self.session.war().craters();
-        craters
-            .iter()
-            .map(|crater| {
-                let place = self.drawn(Spot::new(crater.x, crater.z));
-                standing_at(place.x, place.y, crater.radius)
-            })
-            .collect()
+    fn craters(&self, around: Vector2, within: f32) -> PackedFloat32Array {
+        let craters = self.session.war().craters().iter();
+        let drawn = craters.map(|it| (self.drawn(Spot::new(it.x, it.z)), it.radius));
+        let near = drawn.filter(|(place, _)| place.distance_to(around) <= within);
+        buffer(near.map(|(place, radius)| standing_at(place.x, place.y, radius)))
     }
 
     /// The shells that landed a moment ago, with how many seconds ago as w.
@@ -825,12 +822,13 @@ impl WarSession {
         const SEEN_FOR: f32 = 6.0;
         let war = self.session.war();
         let part = self.session.part_of_step();
-        let bursts = war.craters().iter().map(|crater| {
+        // The newest is the last.
+        let bursts = war.craters().iter().rev().map(|crater| {
             let steps = crater.age(war.steps()) as f32 + part;
             let at = on_the_ground(self.drawn(Spot::new(crater.x, crater.z)), 0.0);
             Vector4::new(at.x, at.y, at.z, steps / War::STEPS_PER_SECOND as f32)
         });
-        bursts.filter(|burst| burst.w < SEEN_FOR).collect()
+        bursts.take_while(|burst| burst.w < SEEN_FOR).collect()
     }
 }
 

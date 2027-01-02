@@ -141,6 +141,7 @@ impl Band {
             was_at: formation.at,
         };
         band.fills_up(formation, (morale, gunners), random);
+        band.battle.has_dug(formation.digs);
         band
     }
 
@@ -167,6 +168,7 @@ impl Band {
             man.spot = band.site.spot(at);
             (man.was, man.goal) = (man.spot, man.spot);
         }
+        band.battle.has_dug(formation.digs);
         band
     }
 
@@ -312,6 +314,7 @@ impl Band {
     /// Everyone goes on by one step.
     fn step(&mut self, now: u64, random: &mut SeededRandom) {
         self.battle.sees_the_clock(now);
+        self.battle.everyone_calms_down();
         self.battle.bullets_fly(now, random);
         self.battle.own_men_were_hit(&mut Vec::new());
         self.battle.shots_fade(now);
@@ -319,6 +322,7 @@ impl Band {
             self.sees_who_is_there(now, random);
         }
         self.battle.a_band_moves(&self.ways, now);
+        self.battle.everyone_digs(now);
         if self.looks_around(now) {
             let battle = &mut self.battle;
             battle.everyone_shoots(now, random);
@@ -419,6 +423,7 @@ impl Battle {
                     man.stops = gets_down(own(man.rhythm as usize, index));
                     (there, MARCH)
                 }
+                Some(way) if let Some(hides) = self.goes_under_fire(&man, way) => hides,
                 Some((there, pace)) if pace == ATTACK => {
                     self.finds_a_way(&mut man, there, pace, now)
                 }
@@ -944,7 +949,6 @@ mod tests {
         let up = Look {
             heading: 0.0,
             pitch: 1.0,
-            sights: true,
         };
         front.fires(up);
         assert!(is_seen(&mut front));
@@ -1000,7 +1004,6 @@ mod tests {
         let up = Look {
             heading: 0.0,
             pitch: 1.0,
-            sights: true,
         };
         front.fires(up);
         for _ in 0..MINUTE {
@@ -1020,7 +1023,6 @@ mod tests {
             let high = Look {
                 heading: 0.0,
                 pitch: 0.75,
-                sights: false,
             };
             front.war.battle.holds_fire.fill(true);
             front.war.battle.player_throws(high, front.war.steps());
