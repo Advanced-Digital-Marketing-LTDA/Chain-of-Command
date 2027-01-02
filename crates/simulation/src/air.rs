@@ -3326,6 +3326,8 @@ mod tests {
             meets(&mut force, now, &mut sectors);
             let ours = force.flights.iter().filter(|it| it.side == Side::Finns);
             let ours: Vec<_> = ours.map(|it| it.id).collect();
+            // Nobody flies if they only asked for drops, for which the Finns have no aircraft.
+            prop_assume!(!ours.is_empty());
             let flight = ours[which.index(ours.len())];
             let mut before = force.clone();
             before.loses(flight, falls, false);
