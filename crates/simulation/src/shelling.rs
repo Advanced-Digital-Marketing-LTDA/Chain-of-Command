@@ -178,3 +178,29 @@ fn land_shell(now: u64, on_the_line: bool, random: &mut SeededRandom) -> Crater 
     );
     Crater::new(now, spot, random)
 }
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    proptest! {
+        /// However long the guns fire at the same place, there is no room for more craters than these.
+        #[test]
+        fn a_place_holds_only_so_many_craters(
+            side in 2.0..15.0_f32, shells in 500..1_500_u64, seed: u64,
+        ) {
+            let random = &mut SeededRandom::new(seed);
+            let mut shelling = Shelling::new(random);
+            for now in 0..shells {
+                let spot = Spot::new(random.between(0.0, side), random.between(0.0, side));
+                shelling.is_joined_by(now, spot, random);
+            }
+            // None of them lies within a metre of another.
+            let room = (side + 2.0).powi(2);
+            prop_assert!(!shelling.craters.is_empty());
+            prop_assert!(shelling.craters.len() as f32 <= room, "{} in {room}", shelling.craters.len());
+        }
+    }
+}

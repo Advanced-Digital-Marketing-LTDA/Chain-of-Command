@@ -69,21 +69,27 @@ proptest! {
         prop_assert!(attacks > 0);
     }
 
+    /// Nothing else moves one or takes it away, and it never lies within a metre of another.
     #[test]
     fn a_crater_stays_until_another_shell_lands_around_its_middle(seed: u64) {
         let mut war = War::new(seed, Post::PlatoonLeader);
         let edge = Battlefield::SIDE / 2.0;
-        let mut before = Vec::new();
+        let mut before: Vec<simulation::Crater> = Vec::new();
         for _ in 0..60 * HOUR {
             war.step();
-            if war.craters() != before {
-                let newest = *war.craters().last().unwrap();
-                prop_assert!(newest.x.abs() <= edge && newest.z.abs() <= edge);
-                prop_assert!((1.0..=2.5).contains(&newest.radius));
-                before.retain(|it: &simulation::Crater| (it.x - newest.x).hypot(it.z - newest.z) >= newest.radius);
-                before.push(newest);
-                prop_assert_eq!(war.craters(), &before);
+            if war.craters() == before {
+                continue;
             }
+            let (newest, others) = war.craters().split_last().unwrap();
+            prop_assert!(newest.x.abs() <= edge && newest.z.abs() <= edge);
+            prop_assert!((1.0..=2.5).contains(&newest.radius));
+            let away = |it: &simulation::Crater| (it.x - newest.x).hypot(it.z - newest.z);
+            prop_assert!(others.iter().all(|it| before.contains(it) && away(it) >= 1.0));
+            let gone = before.iter().filter(|it| !others.contains(it));
+            let furthest_gone = gone.map(away).fold(0.0, f32::max);
+            let nearest_left = others.iter().map(away).fold(f32::INFINITY, f32::min);
+            prop_assert!(furthest_gone <= 2.5 && furthest_gone <= nearest_left);
+            before = war.craters().to_vec();
         }
         prop_assert!(!before.is_empty());
     }

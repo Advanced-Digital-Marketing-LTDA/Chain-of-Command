@@ -257,6 +257,7 @@ impl Battle {
 #[cfg(test)]
 mod tests {
     use std::f32::consts::PI;
+    use std::sync::LazyLock;
 
     use proptest::prelude::*;
 
@@ -266,7 +267,7 @@ mod tests {
     use crate::flight::Load;
     use crate::foxholes::Foxhole;
     use crate::people::Person;
-    use crate::terrain::Point;
+    use crate::terrain::{Place, Point, Terrain};
     use crate::{Land, SeededRandom, Works};
 
     const FROM: Spot = Spot::new(0.0, 0.0);
@@ -295,6 +296,62 @@ mod tests {
         };
         battle.works = Works::on(Site::in_the_country(Land::summa(), at, 0.0));
         battle
+    }
+
+    /// The houses of the Sector that have no trees around them.
+    static HOUSES: LazyLock<Vec<Point>> = LazyLock::new(|| {
+        let ground = &Land::summa().ground;
+        let mut houses = ground.houses(Place::default(), Terrain::WIDTH);
+        houses.retain(|house| {
+            trees_around(*house)
+                .iter()
+                .all(|it| it.distance(*house) > 20.0)
+        });
+        houses
+    });
+
+    fn trees_around(at: Point) -> Vec<Point> {
+        let corner = |metres: f32| (metres as i32).div_euclid(4) * 4 - 20;
+        let corner = Place {
+            east: corner(at.east),
+            north: corner(at.north),
+        };
+        let trees = Land::summa().ground.trees(corner, 44).into_iter();
+        let on_the_map = trees.map(|tree| Point {
+            east: -tree.x,
+            north: tree.z,
+        });
+        on_the_map.collect()
+    }
+
+    /// Somewhere a man can hide from someone who fires along this bearing, and where he is then: in front of
+    /// a tree, or beside a house.
+    fn beside_cover() -> impl Strategy<Value = (Point, Point)> {
+        let anywhere = (500..3_500_i32, 500..3_500_i32);
+        let tree = anywhere.prop_filter_map("no trees there", |(east, north)| {
+            let at = Point {
+                east: east as f32,
+                north: north as f32,
+            };
+            trees_around(at).first().copied()
+        });
+        let tree = (tree, 0.5..6.5_f32, -1.5..1.5_f32);
+        let side = prop::sample::select(vec![-1.0, 1.0_f32]);
+        let house = prop::sample::select(HOUSES.clone());
+        let house = (house, -2.0..3.0_f32, (5.0..6.0_f32, side));
+        let house = house.prop_map(|(house, before, (aside, side))| (house, before, aside * side));
+        let cover = prop_oneof![tree, house];
+        (cover, -PI..PI).prop_map(|((cover, before, aside), bearing)| {
+            let man = Point {
+                east: cover.east + before * bearing.sin() + aside * bearing.cos(),
+                north: cover.north + before * bearing.cos() - aside * bearing.sin(),
+            };
+            let enemy = Point {
+                east: man.east + 100.0 * bearing.sin(),
+                north: man.north + 100.0 * bearing.cos(),
+            };
+            (man, enemy)
+        })
     }
 
     /// A level bullet flies along -z until it meets something.
@@ -419,32 +476,37 @@ mod tests {
             prop_assert_eq!(battle.exposed(&man, 0) < calm, lies);
         }
 
-        /// Wherever he finds cover, it is close to him, nobody else's, and on the other side from the enemy.
+        /// Whoever has a tree behind him or a house beside him finds cover there. It is close to him, nobody
+        /// else's, and on the other side from the enemy.
         #[test]
         fn whoever_is_shot_at_near_cover_goes_behind_it(
-            (east, north) in (500..3_500_i32, 500..3_500_i32), heading in -PI..PI, is_soviet: bool, by_hand: bool,
+            (at, fires_from) in beside_cover(), is_soviet: bool, by_hand: bool,
         ) {
-            let enemy = Spot::new(-100.0 * heading.sin(), -100.0 * heading.cos());
-            let mut battle = in_the_country(is_soviet, east, north);
+            let site = Site::in_the_country(Land::summa(), at, 0.0);
+            let (here, enemy) = (site.spot(at), site.spot(fires_from));
+            let mut battle = stands(is_soviet, here);
+            battle.works = Works::on(site);
             battle.fighters[MAN].by_hand = by_hand;
             let mut next = battle.fighters[MAN];
             next.by_hand = false;
             battle.is_startled(MAN, scare(GETS_DOWN / 2.0, enemy));
             prop_assert_eq!(battle.fighters[MAN].cover, None);
             battle.is_startled(MAN, scare(GETS_DOWN, enemy));
-            let Some((cover, _)) = battle.fighters[MAN].cover else {
+            let found = battle.fighters[MAN].cover;
+            // Whoever is in one of the Sector's trenches is behind cover already.
+            prop_assert_eq!(found.is_some(), !by_hand && !battle.works.is_dug_in(here));
+            let Some((cover, _)) = found else {
                 return Ok(());
             };
-            prop_assert!(!by_hand);
-            prop_assert!(cover.distance(FROM) <= COVER_WITHIN + 0.01);
-            prop_assert!(cover.distance(enemy) >= FROM.distance(enemy) - 0.01);
+            prop_assert!(cover.distance(here) <= COVER_WITHIN + 0.01);
+            prop_assert!(cover.distance(enemy) >= here.distance(enemy) - 0.01);
             let behind = cover.between(enemy, 0.8 / cover.distance(enemy));
             prop_assert!(battle.is_by_a_trunk(behind, 0.1) || !battle.is_by_a_trunk(cover, 1.0));
             // Once he is there, he keeps behind it, and the next man has to find another place.
             battle.fighters[MAN].spot = cover;
             battle.fighters[MAN].was = cover;
             prop_assert!(battle.gets_low(&battle.fighters[MAN]).is_some());
-            next.spot = FROM;
+            next.spot = here;
             battle.fighters.push(next);
             battle.is_startled(MAN + 1, scare(GETS_DOWN, enemy));
             let other = battle.fighters[MAN + 1].cover;
