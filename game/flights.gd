@@ -1,7 +1,7 @@
 class_name Flights
 extends Control
-## Every flight over the front, on top of a map. They move all the time, so the map below isn't drawn again for
-## them.
+## Every flight over the front and every battleship in sight, on top of a map. They move all the time, so the map
+## below isn't drawn again for them.
 
 ## A line shows where a flight goes. It begins and ends this far from the middle of the sign, in pixels.
 const AHEAD := Vector2(18.0, 32.0)
@@ -18,6 +18,7 @@ const SIGNS: Array[Array] = [
 ]
 
 var _flights: Array[Dictionary] = []
+var _ships: Array[Dictionary] = []
 ## Where a place on the ground is on the map.
 var _spot: Callable
 ## What the list of signs covers. It lies on top of everything.
@@ -32,20 +33,35 @@ func _init(spot: Callable, key: Callable) -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 
 
+## The sign of a battleship in the same list.
+static func line_of_ships(on: Control) -> Dictionary:
+	return MapSigns.line("Soviet battleship", func(at: Vector2) -> void: MapSigns.battleship(on, at), 0.7)
+
+
 ## The sign of one of these flights in the list that explains them.
 static func line(on: Control, flight: Array) -> Dictionary:
 	return MapSigns.line(flight[0], func(at: Vector2) -> void: MapSigns.aircraft(on, at - Vector2(3.0, 3.0), flight[1], flight[2]), 0.7)
 
 
-func show_flights(flights: Array[Dictionary]) -> void:
-	if flights or _flights:
+func show_flights(flights: Array[Dictionary], ships: Array[Dictionary] = []) -> void:
+	if flights or _flights or ships != _ships:
 		queue_redraw()
 	_flights = flights
+	_ships = ships
 
 
 func _draw() -> void:
 	var font := get_theme_default_font()
 	var covered: Rect2 = _key.call()
+	for ship in _ships:
+		var at: Vector2 = _spot.call(ship.at)
+		if covered.has_area() and covered.grow(AHEAD.y).has_point(at):
+			continue
+		MapSigns.battleship(self, at)
+		var text := WarText.ship_on_the_map(ship)
+		var left := at + Vector2(-font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, SIZE).x / 2.0, 26.0)
+		draw_string_outline(font, left, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, SIZE, 5, MapSigns.PAPER)
+		draw_string(font, left, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, SIZE, MapSigns.SOVIET)
 	for flight in _flights:
 		var at: Vector2 = _spot.call(flight.at)
 		if covered.has_area() and covered.grow(AHEAD.y).has_point(at):

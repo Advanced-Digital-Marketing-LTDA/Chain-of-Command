@@ -16,6 +16,7 @@ use crate::airfields::{Airfield, ENEMIES_WITHIN, Raid, Record};
 use crate::calendar::Day;
 use crate::corps::Desk;
 use crate::day::{DAY, HOUR};
+use crate::navy::{Navy, ShipStruck};
 use crate::railways::Railways;
 use crate::sector::SAME_ENEMIES;
 use crate::supply::A_SHELL_WEIGHS;
@@ -104,6 +105,8 @@ pub enum AirMission {
     Interdiction,
     /// Bombs on a runway.
     AirfieldAttack,
+    /// Bombs on a warship.
+    ShipAttack,
     /// Fighters who wait over a place for enemy aircraft.
     Patrol,
     /// Fighters who wait on the ground, and take off against enemy aircraft that go to somewhere around a place.
@@ -115,10 +118,11 @@ pub enum AirMission {
 }
 
 impl AirMission {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::CloseSupport,
         Self::Interdiction,
         Self::AirfieldAttack,
+        Self::ShipAttack,
         Self::Patrol,
         Self::Interception,
         Self::Reconnaissance,
@@ -135,7 +139,9 @@ impl AirMission {
     /// Who flies it.
     pub fn aircraft(self) -> Aircraft {
         match self {
-            Self::CloseSupport | Self::Interdiction | Self::AirfieldAttack => Aircraft::Bombers,
+            Self::CloseSupport | Self::Interdiction | Self::AirfieldAttack | Self::ShipAttack => {
+                Aircraft::Bombers
+            }
             Self::Patrol | Self::Interception => Aircraft::Fighters,
             Self::Reconnaissance => Aircraft::Scouts,
             Self::SupplyDrop => Aircraft::Transports,
@@ -333,6 +339,8 @@ pub struct AirReport {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CrewsTell {
     pub deeds: Deeds,
+    /// What they did to a ship, if they were sent for one and have found it.
+    pub ship: Option<ShipStruck>,
     /// Whether they met Soviet aircraft, and how many of those they shot down.
     pub has_fought: bool,
     pub shot_down: usize,
@@ -515,6 +523,8 @@ pub(crate) enum Emplacement {
     BehindTheSoviets(usize),
     /// At an airfield of this side, which counts them itself.
     Airfield(Side),
+    /// On a Soviet ship, which does so too.
+    Ship,
 }
 
 /// Anti-aircraft guns that stand together.
@@ -568,7 +578,7 @@ impl Flak {
 
     pub fn side(&self) -> Side {
         match self.at {
-            Emplacement::BehindTheSoviets(_) => Side::Soviets,
+            Emplacement::BehindTheSoviets(_) | Emplacement::Ship => Side::Soviets,
             Emplacement::Airfield(side) => side,
             Emplacement::Point(_) | Emplacement::Headquarters => Side::Finns,
         }
@@ -599,6 +609,30 @@ impl Flak {
     pub fn hits(&self, shots: usize) -> f32 {
         1.0 - (1.0 - 1.0 / self.gun().shots_for_each_kill).powi(shots as i32)
     }
+}
+
+/// These guns, which stand there, fire at a flight as it was in the minute before now. Returns how many aircraft fall.
+pub(crate) fn flak_fires(
+    guns: &mut [Flak],
+    stands: Point,
+    flight: &Flight,
+    now: u64,
+    random: &mut SeededRandom,
+) -> usize {
+    let mut fallen = 0;
+    for piece in 0..MEETS_EVERY / UnitBattle::PIECE {
+        let then = now.saturating_sub(piece * UnitBattle::PIECE);
+        let Some(at) = flight.is_at(then) else {
+            continue;
+        };
+        let away = stands.distance(at);
+        for flak in guns.iter_mut().filter(|it| it.is_there(then)) {
+            let shots = flak.fires(away, flight.height());
+            let hits = shots > 0 && random.chance(flak.hits(shots) * flight.sees());
+            fallen += usize::from(hits && fallen < flight.aircraft);
+        }
+    }
+    fallen
 }
 
 /// Aircraft that fly together from their airfield to a place and back.
@@ -636,6 +670,8 @@ pub struct Flight {
     /// For how many aircraft it has destroyed the fuel and bombs there.
     pub(crate) burnt: usize,
     pub(crate) craters: usize,
+    /// What it has done to the ship that it went for, if it has found one.
+    pub(crate) ship: Option<ShipStruck>,
     /// The division that it flies for, whose corps has sent it. The Soviets don't say.
     pub division: Option<usize>,
     /// The division on whose ground the Supply that it carries is needed.
@@ -684,6 +720,7 @@ impl Flight {
             destroyed: 0,
             burnt: 0,
             craters: 0,
+            ship: None,
             division: None,
             supplies: None,
             height: kind(side, mission).height as u32,
@@ -800,13 +837,18 @@ impl Flight {
     }
 
     /// Whether all of its bombs have landed since the Sectors met before this time.
-    fn has_just_bombed(&self, now: u64) -> bool {
+    pub(crate) fn has_just_bombed(&self, now: u64) -> bool {
         let last = self.arrives_at() + self.bombs_fall_for();
         last <= now && now < last + MEETS_EVERY
     }
 
     fn is_over(&self, now: u64) -> bool {
         self.all() == 0 || now >= self.lands_at()
+    }
+
+    /// What each of its bombs weighs.
+    pub(crate) fn bomb_kg(&self) -> f32 {
+        self.kind().bomb_kg
     }
 
     /// How many bombs it has for its target.
@@ -1011,6 +1053,7 @@ pub(crate) struct AirForce {
     flights: Vec<Flight>,
     next_id: u32,
     airfields: Vec<Airfield>,
+    pub navy: Navy,
     /// Of each division, and each kind.
     squadrons: Vec<[Squadron; Aircraft::ALL.len()]>,
     /// Those of them that stand at another airfield than theirs.
@@ -1043,8 +1086,10 @@ pub(crate) struct AirForce {
 
 impl AirForce {
     pub fn new(seed: u64) -> Self {
+        let mut random = SeededRandom::new(seed);
         Self {
-            random: SeededRandom::new(seed),
+            navy: Navy::new(random.next_u64()),
+            random,
             flights: Vec::new(),
             next_id: 0,
             airfields: Airfield::all(),
@@ -1089,6 +1134,10 @@ impl AirForce {
         self.aircraft_come(Day::at(now), sectors);
         self.flights_meet(now);
         self.airfields_go_on(now, sectors, desk);
+        let fallen = self.navy.goes_on(now, sectors, &mut self.flights, desk);
+        for (flight, aircraft) in fallen {
+            self.loses(flight, aircraft, false);
+        }
         self.flights_end(now, sectors);
         self.guests_fly_back(now, sectors);
         self.guns_are_moved(now, sectors, desk);
@@ -1180,6 +1229,7 @@ impl AirForce {
                 enemy.goods += flight.burnt as f32 * crate::airfields::LOAD;
                 CrewsTell {
                     deeds,
+                    ship: flight.ship,
                     has_fought: flight.has_fought,
                     shot_down: flight.shot_down,
                 }
@@ -1652,6 +1702,7 @@ impl AirForce {
             if !sectors[first].has_its_aircraft_from_the_player() {
                 self.guards_what_is_bombed(&corps, &its, sectors, now);
                 self.waits_on_the_ground(&corps, &its, sectors, now);
+                self.goes_for_a_ship(&corps, &its, sectors, now);
                 self.goes_for_supplies(&corps, &its, sectors, now);
             }
         }
@@ -1716,6 +1767,46 @@ impl AirForce {
         }
     }
 
+    /// All bombers of the corps that has the coastal fort go for a ship that shells it, with a part of the fighters.
+    fn goes_for_a_ship(
+        &mut self,
+        corps: &str,
+        its: &[usize],
+        sectors: &mut [&mut Sector],
+        now: u64,
+    ) {
+        let ship = self.navy.in_sight(now).find(|it| !it.turns_back);
+        let mut own = its.iter();
+        let has_the_fort = own.find(|it| Navy::is_with(sectors[**it].land));
+        let bombers = self.fleet(corps, Aircraft::Bombers, now);
+        let (Some(ship), Some(&division)) = (ship, has_the_fort) else {
+            return;
+        };
+        if !bombers.is_idle() || !is_flown_in(sectors[division].land, ship.goes_to, now) {
+            return;
+        }
+        let sector = &mut *sectors[division];
+        sector
+            .trace
+            .acts_on(sector.trace.why(Thing::Ship(ship.ship)));
+        let plan = AirPlan {
+            aircraft: bombers.can_fly,
+            escort: self.escorts(corps, now),
+            ..AirPlan::usual(AirMission::ShipAttack, ship.goes_to)
+        };
+        self.corps_sends(division, plan, sectors, now);
+    }
+
+    /// The fighters that go along with the AI's bombers, as long as no division is kept waiting for them.
+    fn escorts(&self, corps: &str, now: u64) -> usize {
+        let fighters = self.fleet(corps, Aircraft::Fighters, now);
+        if 2 * fighters.can_fly > fighters.today {
+            fighters.can_fly / 2
+        } else {
+            0
+        }
+    }
+
     /// Bombers that no division has asked for go for a place that brings the Soviets supplies.
     fn goes_for_supplies(
         &mut self,
@@ -1740,17 +1831,13 @@ impl AirForce {
         };
         let (division, at) = rear[self.random.whole_between(0, last as u64) as usize];
         if is_flown_in(sectors[division].land, at, now) {
-            let fighters = self.fleet(corps, Aircraft::Fighters, now);
+            let escort = self.escorts(corps, now);
             let sector = &mut *sectors[division];
             sector.trace.acts_on(sector.trace.why(Thing::Day));
             // All of them go, with a part of the fighters that no division is kept waiting for.
             let plan = AirPlan {
                 aircraft: bombers.can_fly,
-                escort: if 2 * fighters.can_fly > fighters.today {
-                    fighters.can_fly / 2
-                } else {
-                    0
-                },
+                escort,
                 ..AirPlan::usual(AirMission::Interdiction, at)
             };
             self.corps_sends(division, plan, sectors, now);
@@ -3602,11 +3689,45 @@ mod tests {
                 .collect();
             prop_assert!(!is_late || raids.len() >= all.len(), "a corps without requests goes for the rear");
         }
-
     }
 
     proptest! {
         #![proptest_config(ProptestConfig { cases: 12, ..Default::default() })]
+
+        /// The Staff of the corps with the coastal fort sends its bombers at a ship in front of it, and nobody else
+        /// does, nor without a ship.
+        #[test]
+        fn the_staff_goes_for_a_ship_off_the_fort(
+            seed: u64, which in any::<prop::sample::Index>(), is_automatic: bool, comes: bool, day in 10..40_u64, hour in 10..14_u64,
+        ) {
+            let (mut sectors, mut force) = (front(seed, false), AirForce::new(seed));
+            let now = day * DAY + hour * HOUR;
+            let fort = sectors.iter().position(|it| Navy::is_with(it.land)).unwrap();
+            let led = in_a_corps(&sectors);
+            let led = if which.index(2) == 0 { fort } else { led[which.index(led.len())] };
+            let mut desk = leads_the_corps_of(led, &mut sectors);
+            air_is_automatic(&mut sectors, is_automatic);
+            for sector in &mut sectors {
+                sector.steps = now;
+            }
+            crate::forts::forts_are_shared(&mut sectors.iter_mut().collect::<Vec<_>>());
+            if comes {
+                force.navy.has_a_ship_off_the_fort(now);
+            }
+            meets_with(&mut desk, &mut force, now, &mut sectors);
+            let corps = &sectors[fort].roll.above[0].leads;
+            let fleet = force.fleet(corps, Aircraft::Bombers, now);
+            let has_bombers = fleet.in_the_air > 0 || fleet.ready().is_ok();
+            let is_open = sectors[fort].land.ice_on(crate::Water::Sea, now) <= 0.0;
+            let should = comes && is_open && has_bombers && (is_automatic || !desk.commands(&sectors[fort].roll));
+            let sent = sent_by_a_corps(&force, AirMission::ShipAttack);
+            prop_assert_eq!(sent.len(), usize::from(should));
+            let ship = force.navy.in_sight(now).next();
+            for order in sent {
+                prop_assert_eq!(order.division, fort);
+                prop_assert_eq!(Some(order.answer.at), ship.map(|it| it.goes_to));
+            }
+        }
 
         /// The Soviets fly as many bombers as they had that day, only while it is light, and never to a place
         /// where nobody fights any more.

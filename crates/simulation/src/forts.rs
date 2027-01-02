@@ -20,6 +20,21 @@ pub(crate) struct Battery {
     pub is_held: bool,
     /// Shells that this Sector has asked for since all Sectors last met.
     fired: usize,
+    /// How many of its guns work.
+    guns: usize,
+    /// Shells that it doesn't fire at anything on land.
+    keeps: usize,
+}
+
+/// A coastal fort that the Finns hold, as it is now.
+#[derive(Clone, Copy, Debug)]
+pub struct FortNow {
+    pub fort: &'static Fort,
+    pub shells: usize,
+    /// How many of those are only for ships.
+    pub for_ships: usize,
+    /// How many of its guns work.
+    pub guns: usize,
 }
 
 /// Every fort that reaches any place on the front of this Sector.
@@ -35,6 +50,8 @@ pub(crate) fn at_first(front: impl Iterator<Item = Point> + Clone) -> Vec<Batter
         free_at: 0,
         is_held: true,
         fired: 0,
+        guns: fort.count,
+        keeps: 0,
     });
     new.collect()
 }
@@ -50,22 +67,50 @@ impl Battery {
         (vec![fort.at.into()], fort.reach)
     }
 
+    pub fn is_free(&self, now: u64) -> bool {
+        now >= self.free_at
+    }
+
+    pub fn is_busy_until(&mut self, then: u64) {
+        self.free_at = self.free_at.max(then);
+    }
+
+    pub fn has_guns(&mut self, guns: usize) {
+        self.guns = guns;
+    }
+
+    /// It fires at land targets only with what it has beyond these.
+    pub fn keeps_for_ships(&mut self, shells: usize) {
+        self.keeps = shells;
+    }
+
+    /// For how long one mission keeps it busy. Fewer guns need longer to load and fire as many shells.
+    fn needs(&self) -> u64 {
+        Mission::LASTS * self.fort().count as u64 / self.guns.max(1) as u64
+    }
+
     /// Whether it can fire at this place now.
     fn can_fire_at(&self, at: Place, now: u64) -> bool {
         let fort = self.fort();
         let away = Point::from(fort.at).distance(at.into());
         self.is_held
-            && self.shells >= fort.shells_a_mission
-            && now >= self.free_at
+            && self.guns > 0
+            && self.shells >= fort.shells_a_mission + self.keeps
+            && self.is_free(now)
             && away <= fort.reach
     }
 }
 
 impl Sector {
-    /// The forts that reach this Sector and are still held, and how many shells each has left.
-    pub fn forts(&self) -> impl Iterator<Item = (&'static Fort, usize)> {
+    /// The forts that reach this Sector and are still held.
+    pub fn forts(&self) -> impl Iterator<Item = FortNow> {
         let held = self.forts.iter().filter(|it| it.is_held);
-        held.map(|it| (it.fort(), it.shells))
+        held.map(|it| FortNow {
+            fort: it.fort(),
+            shells: it.shells,
+            for_ships: it.keeps.min(it.shells),
+            guns: it.guns,
+        })
     }
 
     /// The fort with the biggest guns that can fire at this place now, by its number here.
@@ -91,7 +136,7 @@ impl Sector {
         let shells = battery.fort().shells_a_mission;
         battery.shells -= shells;
         battery.fired += shells;
-        battery.free_at = begins_at + Mission::LASTS;
+        battery.free_at = begins_at + battery.needs();
         let fort = battery.fort;
         self.guns.missions.push(Mission {
             at,
@@ -128,14 +173,13 @@ pub(crate) fn forts_are_shared(sectors: &mut [&mut Sector]) {
                 continue;
             };
             let is_refused = it.fired > 0 && index != heard;
-            let was_free_at = it.free_at;
+            let (was_free_at, needs) = (it.free_at, it.needs());
             it.shells = it.shells + it.fired - fired;
             (it.fired, it.free_at) = (0, free_at);
             if is_refused {
                 let missions = &mut sector.guns.missions;
-                missions.retain(|it| {
-                    it.fort != Some(number) || it.begins_at + Mission::LASTS != was_free_at
-                });
+                missions
+                    .retain(|it| it.fort != Some(number) || it.begins_at + needs != was_free_at);
             }
         }
     }

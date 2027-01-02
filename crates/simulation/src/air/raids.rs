@@ -39,6 +39,8 @@ pub enum Target {
     Houses(u32),
     /// A runway, with what stands beside it.
     Airfield,
+    /// A warship, wherever it is when they come.
+    Ship,
     /// Troops, or whatever else is around.
     Ground,
 }
@@ -63,6 +65,8 @@ pub struct AirOutlook {
     pub bombs: usize,
     /// How many of them should land on the runway, if it is an airfield.
     pub craters: Option<f32>,
+    /// How many should hit the ship, if it is one, and how many more land close to it.
+    pub on_the_ship: Option<(f32, f32)>,
     /// Which part of the depot or the village, or of the aircraft and the supplies at an airfield, would be destroyed
     /// if all bombers got there.
     pub destroys: Option<f32>,
@@ -138,10 +142,10 @@ pub(crate) fn reach_of(side: Side, mission: AirMission, target: Target) -> f32 {
 
 impl Target {
     pub(super) fn of(land: Land, plan: AirPlan) -> Self {
-        if plan.mission == AirMission::AirfieldAttack {
-            Self::Airfield
-        } else {
-            Self::at(land, plan.at, plan.goes_for_houses)
+        match plan.mission {
+            AirMission::AirfieldAttack => Self::Airfield,
+            AirMission::ShipAttack => Self::Ship,
+            _ => Self::at(land, plan.at, plan.goes_for_houses),
         }
     }
 
@@ -188,7 +192,7 @@ pub(super) fn destroys(target: Target, bombs: f32, reach: f32) -> Option<f32> {
         // Every aircraft and every store there is hit or spared for itself.
         Target::Airfield => Some(part_hit(bombs, reach, DESTROYS_WITHIN)),
         Target::Houses(_) => Some(houses),
-        Target::Railway | Target::Ground => None,
+        Target::Railway | Target::Ship | Target::Ground => None,
     }
 }
 

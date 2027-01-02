@@ -138,7 +138,7 @@ func show_war() -> void:
 	var army := _war.army()
 	_map.shows_the_army(army, _chosen)
 	_map.shows_the_enemy(_war.enemy_units(), _war.unix_time())
-	_flights.show_flights(_war.flights_in_the_air())
+	_flights.show_flights(_war.flights_in_the_air(), _war.ships_in_sight())
 	_repairs.show_repairs(_war, army.points)
 	var corps: Array = army.corps.map(func(one: Dictionary) -> String: return one.name)
 	# The divisions in the reserve have aircraft of their own.

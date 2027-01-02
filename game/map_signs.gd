@@ -61,6 +61,11 @@ const TRANSPORT: PackedVector2Array = [
 	Vector2(-20, 2), Vector2(-20, -2), Vector2(-14, -3), Vector2(-14, -6), Vector2(-12, -6), Vector2(-12, -3),
 	Vector2(-8, -4), Vector2(-8, -7), Vector2(-6, -7), Vector2(-6, -4), Vector2(-3, -4),
 ]
+const BATTLESHIP: PackedVector2Array = [
+	Vector2(-23, 2), Vector2(-13, 2), Vector2(-13, -2), Vector2(-7, -2), Vector2(-7, 2), Vector2(-4, 2), Vector2(-4, -6),
+	Vector2(-2, -6), Vector2(-2, -13), Vector2(0, -13), Vector2(0, -6), Vector2(2, -6), Vector2(2, -9), Vector2(5, -9),
+	Vector2(5, 2), Vector2(7, 2), Vector2(7, -2), Vector2(13, -2), Vector2(13, 2), Vector2(22, 2), Vector2(19, 9), Vector2(-18, 9),
+]
 const AIRCRAFT: Dictionary[String, PackedVector2Array] = {"bombers": BOMBER, "fighters": FIGHTER, "scouts": SCOUT, "transports": TRANSPORT}
 
 
@@ -316,6 +321,15 @@ static func depot(on: Control, at: Vector2) -> void:
 			foot + Vector2(-2.3, 0.0), foot + Vector2(-2.3, -8.5), foot + Vector2(0.0, -14.0), foot + Vector2(2.3, -8.5), foot + Vector2(2.3, 0.0),
 		], PAPER)
 		on.draw_line(foot + Vector2(-2.3, -2.5), foot + Vector2(2.3, -2.5), FINNISH, 1.0)
+
+
+## A battleship from the side, with its bow to the left.
+static func battleship(on: Control, at: Vector2) -> void:
+	if not _is_near(on, at):
+		return
+	_shape(on, at, BATTLESHIP, SOVIET)
+	for gun: float in [-10.0, 9.0]:
+		on.draw_line(at + Vector2(gun, 0.0), at + Vector2(gun + signf(gun) * 7.0, -4.0), SOVIET, 2.0)
 
 
 ## An aircraft on two runways.

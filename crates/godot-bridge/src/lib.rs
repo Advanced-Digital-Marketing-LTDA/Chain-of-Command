@@ -15,6 +15,7 @@ mod player;
 mod record;
 mod repairs;
 mod sector;
+mod ships;
 mod supplies;
 mod weather;
 
@@ -972,6 +973,9 @@ fn alert_name(alert: Alert) -> GString {
         Alert::ShellingBegan => "shelling_began",
         Alert::BombsFall => "bombs_fall",
         Alert::AirfieldBombed => "airfield_bombed",
+        Alert::BattleshipSighted => "battleship_sighted",
+        Alert::BattleshipDrivenOff => "battleship_driven_off",
+        Alert::BattleshipSunk => "battleship_sunk",
         Alert::AircraftAnswered => "aircraft_answered",
         Alert::AirSupportAskedFor => "air_support_asked_for",
         Alert::GoodToFly => "good_to_fly",

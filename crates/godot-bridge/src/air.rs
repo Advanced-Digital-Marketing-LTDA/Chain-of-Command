@@ -6,7 +6,7 @@ use godot::prelude::*;
 use simulation::{
     AirAnswer, AirCover, AirMission, AirPlan, AirReport, Aircraft, CorpsCommand, CrewsTell, Deeds,
     Fleet, Flight, FlyingWeather, GUARDS_WITHIN, InBadWeather, PlannedMission, Point, Railways,
-    Refusal, Roll, SectorCommand, Side, Site, Station, Target, Toll, War,
+    Refusal, Roll, SectorCommand, Side, Site, Station, Target, Toll, War, WholeFront,
 };
 
 use crate::land::{drawn, facing, point_under};
@@ -24,6 +24,7 @@ pub(crate) fn mission_name(mission: AirMission) -> &'static str {
         AirMission::CloseSupport => "close_support",
         AirMission::Interdiction => "interdiction",
         AirMission::AirfieldAttack => "airfield_attack",
+        AirMission::ShipAttack => "ship_attack",
         AirMission::Patrol => "air_patrol",
         AirMission::Interception => "interception",
         AirMission::Reconnaissance => "reconnaissance",
@@ -54,6 +55,7 @@ fn target_name(target: Target) -> &'static str {
         Target::Railway => "railway",
         Target::Houses(_) => "houses",
         Target::Airfield => "airfield",
+        Target::Ship => "ship",
         Target::Ground => "ground",
     }
 }
@@ -131,6 +133,17 @@ fn describe_told(told: &CrewsTell) -> VarDictionary {
     };
     if let Some(destroyed) = *destroyed {
         all.set("destroyed", destroyed);
+    }
+    if let Some(ship) = told.ship {
+        all.set(
+            "ship",
+            &vdict! {
+                "name" => WholeFront::ship_name(ship.ship),
+                "hits" => count(ship.hits),
+                "near" => count(ship.near),
+                "sank" => ship.sank,
+            },
+        );
     }
     all
 }
@@ -315,6 +328,10 @@ impl WarSession {
         }
         if let Some(craters) = it.craters {
             all.set("craters", craters);
+        }
+        if let Some((hits, near)) = it.on_the_ship {
+            all.set("ship_hits", hits);
+            all.set("ship_near", near);
         }
         if let Some(destroys) = it.destroys {
             all.set("destroys", destroys);

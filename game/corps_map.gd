@@ -127,6 +127,7 @@ func _key_lines() -> Array[Dictionary]:
 	lines.append_array(MapSigns.lines_of_the_enemy(self, _enemy_sizes()))
 	for flight: Array in Flights.SIGNS:
 		lines.append(Flights.line(self, flight))
+	lines.append(Flights.line_of_ships(self))
 	return lines
 
 

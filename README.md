@@ -38,6 +38,7 @@ These are in [pull request 155](https://github.com/Advanced-Digital-Marketing-LT
 - **The look:** photographed surfaces, new trees and natural light instead of the cartoon look.
 - **Speed:** 60 frames per second with much less heat.
 - **Finland's real aircraft,** by type, with the ones that came from abroad.
+- **Soviet battleships** off Koivisto, the coastal fort that fires back, and Air Missions against them.
 
 Still to do before the Winter War is finished: [the balance over whole wars](docs/balance.md) and a playtest of all of it.
 
@@ -47,7 +48,7 @@ Still to do before the Winter War is finished: [the balance over whole wars](doc
 
 | Phase | What it brings |
 | --- | --- |
-| The rest of 2 and 3 | Supply routes chosen by Army and Corps Generals, fire across the borders of divisions, [what helps and hurts a unit](docs/effects.md), strategic bombing, Soviet battleships, and [Air Missions flown in IL-2](docs/il-2.md) |
+| The rest of 2 and 3 | Supply routes chosen by Army and Corps Generals, fire across the borders of divisions, [what helps and hurts a unit](docs/effects.md), strategic bombing, and [Air Missions flown in IL-2](docs/il-2.md) |
 | 4 | [Stealth, special missions, raids, motti, extreme cold](docs/new-ways-to-fight.md), buildings to clear, and a playable air force general |
 | 4.5 | The rest of first person and [graphics](docs/graphics.md), a more detailed map, and a command wheel for the squad |
 | 5 | [The Leader](docs/leader.md), the eighth position: the economy, diplomacy and peace talks |
@@ -70,6 +71,7 @@ Still to do before the Winter War is finished: [the balance over whole wars](doc
 - [First person, closer to a real shooter](docs/first-person-feel.md): the plan for a weapon with weight, a body and hands
 - [The whole front](docs/whole-front.md): the plan for the war beyond Summa, with aircraft and weather
 - [The air](docs/air.md): aircraft, Air Missions and anti-aircraft guns
+- [The battleships and the coastal fort](docs/battleships.md): Soviet battleships off Koivisto, the fort that fires back, and Air Missions against them
 - [Kinds of Air Mission, and enemies on every map](docs/air-and-reconnaissance.md): interdiction, interception and more, and how every map shows what reconnaissance finds
 - [Flying an Air Mission in IL-2](docs/il-2.md): the plan for flying them in another game and bringing the result back
 - [Playing a special mission in Arma](docs/arma.md): the plan for raids behind the lines in Arma 3, with the result brought back
@@ -188,6 +190,7 @@ As the Corps General:
 | H, then 1 to 9 or 0 | Have it hold that line |
 | A, R, W | Have it attack, take over a line, or wait in reserve, at the place you click next |
 | T, V, L | Send bombers, fighters or reconnaissance to the place you click next |
+| B | Send bombers against the battleship you click next |
 | U | Automate air missions, or stop it |
 | N | Show the next tab on the right |
 | Esc | Pick no place after all |

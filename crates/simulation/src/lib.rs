@@ -60,6 +60,7 @@ mod long_war;
 #[cfg(test)]
 mod monitored;
 mod morale;
+mod navy;
 mod neighbours;
 mod nerves;
 mod outcome;
@@ -140,6 +141,7 @@ pub use engineers::{Broken, Harm, Progress, Repair, WaitsFor};
 pub use expected::{Expected, Level, Status, Times, expected, followed, unexpected};
 pub use fieldworks::{Dug, Fieldworks};
 pub use footwork::Stance;
+pub use forts::FortNow;
 pub use front::{Front, Seat};
 pub use general::General;
 pub use ground::{Bunker, Cover, Works};
@@ -150,6 +152,7 @@ pub use isthmus::{
 pub use jobs::Trade;
 pub use links::{Carrier, Location, RadioHelp, wire};
 pub use morale::Mood;
+pub use navy::{SeaFight, SeaFightEnd, ShipInSight, ShipStruck};
 pub use neighbours::Neighbour;
 pub use patrol::Patrol;
 pub use people::{Class, Event, Fault, KEPT, Owner, PIECE, Person, Sample, Seen, Watch};

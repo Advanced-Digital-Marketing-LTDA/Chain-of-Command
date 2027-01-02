@@ -7,10 +7,11 @@ extends RefCounted
 signal planned
 
 ## The buttons of each Air Mission, by their key.
-const KEYS: Dictionary[String, String] = {"interdiction": "T", "airfield_attack": "F", "close_support": "G", "air_patrol": "V", "interception": "I", "reconnaissance": "L", "supply_drop": "S"}
+const KEYS: Dictionary[String, String] = {"interdiction": "T", "airfield_attack": "F", "ship_attack": "B", "close_support": "G", "air_patrol": "V", "interception": "I", "reconnaissance": "L", "supply_drop": "S"}
 const PROMPTS: Dictionary[String, String] = {
 	"interdiction": "Click what the bombers should destroy behind the front: a depot, a station, a railway or a town. Esc cancels.",
 	"airfield_attack": "Click the Soviet airfield that the bombers should attack. Esc cancels.",
+	"ship_attack": "Click the battleship that the bombers should attack. Esc cancels.",
 	"close_support": "Click the troops that the bombers should hit. Esc cancels.",
 	"air_patrol": "Click where the fighters should wait in the air for Soviet aircraft. Esc cancels.",
 	"interception": "Click what the fighters should guard. They take off for every bomb target in the ring, and are there before the bombers inside the blue line. Esc cancels.",
@@ -37,6 +38,7 @@ var _requests: VBoxContainer
 var _flights: VBoxContainer
 var _reports := AirReports.new()
 var _airfields := AirfieldList.new(true)
+var _ships := ShipList.new()
 var _stations := AirStations.new()
 var _orders: VBoxContainer
 ## The last decision, where the player has just pressed a button.
@@ -59,6 +61,7 @@ func _init(tab: VBoxContainer, bottom: VBoxContainer, pick_for: Callable) -> voi
 	_planned = Ui.section(tab, "Planned")
 	_flights = Ui.section(tab, "Air Missions now")
 	Ui.section(tab, "Back from Air Missions").add_child(_reports)
+	Ui.section(tab, "Soviet battleships").add_child(_ships)
 	_fleets = Ui.section(tab, "Aircraft of the corps")
 	Ui.section(tab, "Where they stand").add_child(_stations)
 	Ui.section(tab, "Airfields").add_child(_airfields)
@@ -123,6 +126,7 @@ func show_war(corps: Dictionary) -> Array:
 	_planner.show_war()
 	_automate.set_pressed_no_signal(_war.is_air_automatic())
 	_airfields.show_airfields(_war)
+	_ships.show_ships(_war)
 	_stations.show_stations(_war)
 	if air != _shown:
 		_shown = air

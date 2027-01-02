@@ -147,6 +147,7 @@ fn matter(what: What) -> &'static str {
         | What::OrdersABunker(_)
         | What::OrdersToBurn(_)
         | What::AsksAFort(_)
+        | What::ShipSails(_)
         | What::MovesGuns(..)
         | What::AsksForAircraft(..) => "commands",
         What::IsDirected(_)
@@ -190,6 +191,12 @@ fn matter(what: What) -> &'static str {
         | What::DigsATrench(_)
         | What::HousesBurn(_)
         | What::AircraftBomb(..)
+        | What::ShipShells(_)
+        | What::FortFiresAtAShip(_)
+        | What::FortLosesGuns(..)
+        | What::ShipIsBombed { .. }
+        | What::ShipIsDrivenOff(_)
+        | What::ShipSinks(_)
         | What::AircraftDropSupplies(..)
         | What::FallForAFalseMark(..)
         | What::ShootsDownAircraft(_)
@@ -573,6 +580,18 @@ fn words(sector: &Sector, what: What) -> String {
             format!("{} aircraft fall for a false mark {{place}}", whose(side))
         }
         What::AircraftSpot(side, _) => format!("{} aircraft see enemies {{place}}", whose(side)),
+        What::ShipSails(_) => "sends a battleship {place} to shell a coastal fort".into(),
+        What::ShipShells(_) => "has a battleship shell the coastal fort {place}".into(),
+        What::FortFiresAtAShip(_) => "has the coastal fort fire at a battleship {place}".into(),
+        What::FortLosesGuns(_, number) => {
+            let guns = if number == 1 { "gun" } else { "guns" };
+            format!("shells of a battleship silence {number} {guns} of the coastal fort {{place}}")
+        }
+        What::ShipIsBombed { hits, near, .. } => {
+            format!("a battleship {{place}} is hit by {hits} bombs, and {near} land close to it")
+        }
+        What::ShipIsDrivenOff(_) => "a battleship {place} has had enough and turns back".into(),
+        What::ShipSinks(_) => "a battleship sinks {place}".into(),
         What::AirfieldIsBombed {
             side: whose,
             craters,
@@ -828,6 +847,7 @@ fn aircraft(mission: AirMission) -> &'static str {
         AirMission::CloseSupport => "bombers against troops",
         AirMission::Interdiction => "bombers against supplies",
         AirMission::AirfieldAttack => "bombers against an airfield",
+        AirMission::ShipAttack => "bombers against a battleship",
         AirMission::Patrol => "fighters on patrol",
         AirMission::Interception => "fighters against bombers",
         AirMission::Reconnaissance => "reconnaissance aircraft",
@@ -858,6 +878,13 @@ fn place(what: What) -> Option<Place> {
         | What::OrdersToBurn(place)
         | What::HousesBurn(place)
         | What::AsksAFort(place)
+        | What::ShipSails(place)
+        | What::ShipShells(place)
+        | What::FortFiresAtAShip(place)
+        | What::FortLosesGuns(place, _)
+        | What::ShipIsBombed { at: place, .. }
+        | What::ShipIsDrivenOff(place)
+        | What::ShipSinks(place)
         | What::AsksForAircraft(_, place)
         | What::AircraftAreSent(_, place)
         | What::AircraftBomb(_, place)

@@ -58,8 +58,8 @@ On 2 January 2027 Andrew asked to add whatever of the sea war fits the Winter Wa
 | Battleships Marat and Oktyabrskaya Revolutsiya | [Shelled the forts of the Isthmus](https://en.wikipedia.org/wiki/Naval_warfare_in_the_Winter_War) in December 1939 | `Marat`, for both |
 | Destroyers | Came with the battleships | `Destroyer_USSR_Type7` |
 
-- **In this game:** until [the sea freezes](weather.md#ice), Soviet battleships shell the [coastal forts](long-war.md#coastal-forts) at Koivisto, and the forts fire back. Near misses [drove the real ones off](https://en.wikipedia.org/wiki/Battleships_in_World_War_II).
-- **In the air:** a general can send an Air Mission against the ships, and the player can fly its escort in IL-2. Ships damaged or sunk there are damaged or sunk here.
+- **In this game,** the [battleships, the fort and Air Missions against them](battleships.md) are built.
+- **In the air:** a second test mission, `CoC_ship_attack_test.mis`, has the player escort Blenheims against the Marat off Koivisto. Once the steps above are built, ships damaged or sunk in IL-2 are damaged or sunk here.
 - **Left out:** the cruiser Kirov at Russarö, the destroyers at Utö, and the Finnish coastal ships at Turku. IL-2 has the Kirov and both coastal ships, but its map begins at Helsinki, farther east.
 - **Left out too:** submarines. Soviet ones sank [five merchant ships](https://en.wikipedia.org/wiki/Naval_warfare_in_the_Winter_War), but the player is always Finnish.
 
@@ -85,6 +85,8 @@ The map covers the whole Isthmus, from Helsinki to Leningrad.
 ## What the test has to answer
 
 - Does IL-2 load the file as it is written?
+- Do the computer's Blenheims hit a moving ship, and is the sea at Koivisto open on the winter map?
+- Does the log name a ship that was damaged and didn't sink?
 
 Two questions are answered:
 

@@ -165,6 +165,21 @@ pub enum What {
     },
     /// All craters are filled.
     AirfieldIsRepaired(Place),
+    /// A Soviet battleship leaves for this place, from which it shells a coastal fort, and begins to.
+    ShipSails(Place),
+    ShipShells(Place),
+    /// The fort fires back at a ship there, or so many of its guns are silent for some days.
+    FortFiresAtAShip(Place),
+    FortLosesGuns(Place, usize),
+    /// So many bombs hit a ship, and so many land close to it.
+    ShipIsBombed {
+        at: Place,
+        hits: usize,
+        near: usize,
+    },
+    /// A ship has had enough and turns back, or sinks.
+    ShipIsDrivenOff(Place),
+    ShipSinks(Place),
     /// Anti-aircraft guns of so many millimetres go to this place.
     MovesGuns(u32, Place),
     /// Most of the division is at another of its lines, which is its front from now on.
@@ -386,6 +401,8 @@ pub struct Happening {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub(crate) enum Thing {
     Day,
+    /// Why the battleship with this number is where it is, and what has happened to it there.
+    Ship(usize),
     /// What the weather has brought last.
     Weather,
     /// Why a division is pulled out.

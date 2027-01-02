@@ -3,12 +3,11 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::air::{Emplacement, Flak, Flight, records};
+use crate::air::{Emplacement, Flak, Flight, flak_fires, records};
 use crate::day::{DAY, HOUR};
 use crate::engineers::{Broken, Progress, Repair, WaitsFor};
 use crate::gang::{Conditions, Gang};
 use crate::terrain::Point;
-use crate::unit_battle::UnitBattle;
 use crate::war::steps_in;
 use crate::whole_front::MEETS_EVERY;
 use crate::{Land, Place, SeededRandom, Side, Water};
@@ -299,20 +298,7 @@ impl Airfield {
             return 0;
         }
         let stands = self.at();
-        let mut fallen = 0;
-        for piece in 0..MEETS_EVERY / UnitBattle::PIECE {
-            let then = now.saturating_sub(piece * UnitBattle::PIECE);
-            let Some(at) = flight.is_at(then) else {
-                continue;
-            };
-            let away = stands.distance(at);
-            for flak in self.flak.iter_mut().filter(|it| it.is_there(then)) {
-                let shots = flak.fires(away, flight.height());
-                let hits = shots > 0 && random.chance(flak.hits(shots) * flight.sees());
-                fallen += usize::from(hits && fallen < flight.aircraft);
-            }
-        }
-        fallen
+        flak_fires(&mut self.flak, stands, flight, now, random)
     }
 
     /// These bombs have landed, somewhere. Each of them can do damage.
@@ -392,6 +378,7 @@ mod tests {
 
     use super::*;
     use crate::AirMission;
+    use crate::unit_battle::UnitBattle;
 
     /// Every gun is there by then.
     const LATE: u64 = 30 * DAY;

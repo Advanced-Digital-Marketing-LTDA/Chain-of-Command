@@ -146,6 +146,8 @@ pub struct Fort {
     pub point: String,
     pub at: Place,
     pub guns: String,
+    /// How many guns those are.
+    pub count: usize,
     /// How far they fire, in metres.
     pub reach: f32,
     /// What one shell weighs.
