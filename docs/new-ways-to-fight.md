@@ -96,7 +96,7 @@ Andrew asked for this on 2 January 2027. Simo Häyhä (Finnish [ˈsimo ˈhæy̯h
 | His own Morale | Whatever lowers it takes half as much, and low Morale makes him aim half as much worse. What raises it counts in full |
 | Being detected | Half as easy, in first person and on the map |
 | Supply | He needs half of what any other soldier needs |
-| His shots, when the AI plays him | Hit 50% more often, and never more than 95% of the time |
+| His shots, when the AI plays him | Hit 95% of the time in ideal conditions. Darkness, fog, distance and everything else that lowers it takes half as much as from others |
 | Morale of the enemy within 1 km | Cut in half, but he never brings it below 40 |
 | Zoom | He has no scope, but the player can still zoom in half as far as with one |
 | Missions | He can be sent on [special missions](#special-missions) like the special forces, always alone |
@@ -136,7 +136,7 @@ Enemies near him fight badly, and he is never the reason that they run. Men [beg
 - The player can take him over at any time as a [Soldier](../CONTEXT.md), and gets the same rules except for the better hits. The player aims for themselves.
 - **His zoom is 2x.** The common Soviet scope of the time, the PE, [magnified 4 times](https://www.jaegerplatoon.net/RIFLES7.htm), and so did the Zeiss scopes that the Finnish Civil Guard bought. Anyone who aims over iron sights already gets about 1.6x in the game.
 - **The view stays his own:** he looks over the iron sights, without the black ring of a scope.
-- **When the AI plays him,** the 50% multiplies his usual chance to hit, after everything else has counted. So 40% becomes 60%, and 70% becomes 95%.
+- **When the AI plays him,** his chance to hit starts from 95%, whatever his Skill. If fog and darkness would take 40% off anyone else's chance, they take 20% off his, which leaves 76%.
 - **He can be hit, wounded and killed** like anyone. Nobody takes his place, and a player who dies as him goes on as an ordinary soldier.
 
 ### What really happened
@@ -149,7 +149,7 @@ Enemies near him fight badly, and he is never the reason that they run. Men [beg
 - On 6 March 1940 a bullet [shattered his jaw](https://en.wikipedia.org/wiki/Simo_H%C3%A4yh%C3%A4). He woke on 13 March, the day of the peace, and lived until 2002. The game doesn't repeat that wound on its date, because the course of the War is open.
 - The name "White Death" [may come from Finnish propaganda](https://en.wikipedia.org/wiki/Simo_H%C3%A4yh%C3%A4) and not from the Soviets.
 
-The halves, the zoom, the 50%, the 95%, the 40, the 1 km and going alone are Andrew's. Everything else in these rules is a proposal.
+The halves, the zoom, the 95%, the 40, the 1 km and going alone are Andrew's. Everything else in these rules is a proposal.
 
 **Done when:** the player can send him out alone and take him over, enemies near him fight worse, and none of them runs who wouldn't have run without him.
 
@@ -163,11 +163,12 @@ Andrew added these on 2 January 2027. They go on [special missions](#special-mis
 | His own Morale falls, and makes him worse | 50% less | 25% less |
 | He is detected, in first person and on the map | from 50% less far | from 25% less far |
 | Supply he needs | 50% less | 25% less |
-| His shots hit, when the AI plays him | 50% more often, at most 95% | 25% more often, at most 80% |
+| His shots hit, when the AI plays him | 95% of the time in ideal conditions | 80% of the time in ideal conditions |
 | Morale that enemies within 1 km act with | 50% less, not below 40 because of him | 25% less, not below 40 because of him |
 | Goes out | always alone | alone or with a spotter |
 
 - **Both sides** have them, as with every rule.
+- **Hits:** if fog and darkness would take 40% off anyone else's chance, they take 30% off a sniper's 80%, which leaves 56%.
 - **Zoom:** a sniper whose rifle has a scope sees [as much as it really magnified](https://www.jaegerplatoon.net/RIFLES7.htm), 4x for the PE and the Zeiss.
 - **Taking the scope off:** every sniper can, and can put it back on. Without it the player still zooms in 1.5x, as Andrew decided, against Häyhä's 2x.
 - **Why take it off:** a scope [makes him hold his head higher, can fog up and can reflect the sun](https://365.military.com/daily-news/investigations-and-features/2026/01/06/legendary-finnish-sniper-who-killed-over-500-soviet-soldiers-most-confirmed-kills-military-history.html). So with it he sees farther, and is easier to detect. Changing it takes a moment, in which he can't shoot. The AI chooses by distance, light and cold.
@@ -195,7 +196,7 @@ Andrew added these on 2 January 2027. Both are compared with a regular soldier o
 **Special forces**
 
 - **Who:** the patrols of the Finnish Intelligence Department and the Soviet [ski detachment of the 9th Army](#what-each-side-really-had). Sissi battalions, ski troops and the Dolin ski brigade are regular soldiers.
-- **Their hits** have no limit of 80% like a sniper's. Nobody in the game hits more often than Häyhä's 95%.
+- **Their hits** are counted from a regular soldier's, and not from a fixed 80% like a sniper's. Nobody in the game hits more often than Häyhä's 95%.
 - **Near one unit,** all special forces and snipers together count as one, by the same [rule as several snipers](#snipers).
 
 **Conscripts**
@@ -609,7 +610,6 @@ This order, the tables of who commands what and the size of each effect are prop
 ## Still open
 
 - Which Soviet units had how many men without training, and when they arrived.
-- Whether special forces should really hit more often than snipers, who get 25% and at most 80%.
 - Any rifleman already gets about 1.6x over iron sights, which is more than the 1.5x of a sniper without a scope. Claude proposes 1.25x for riflemen.
 - How many snipers each side had in the winter of 1939-40, and in which units.
 - The rooms of Finnish farmhouses and of each kind of bunker, from plans and photos.
