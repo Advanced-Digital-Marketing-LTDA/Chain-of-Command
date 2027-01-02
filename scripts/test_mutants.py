@@ -144,18 +144,18 @@ class Plan(unittest.TestCase):
 
     @given(runs(least=1))
     def test_no_machine_gets_two_that_may_survive(self, made):
-        with a_run(made) as (folder, shares):
-            must = mutants.load(folder / mutants.SHARES)["must"]
+        for fields in (made["fields"], {}):
+            with a_run({**made, "fields": fields}) as (folder, shares):
+                must = mutants.load(folder / mutants.SHARES)["must"]
             slow = [sum(name not in must for name in share) for share in shares]
-        self.assertLessEqual(max(slow, default=0), 1)
-        # A machine that has one gets less of the others, and only as many as it has time for.
-        quick = [len(share) - count for share, count in zip(shares, slow)]
-        for count, others in zip(slow, quick):
-            self.assertLessEqual(count * mutants.A_SAMPLED_ONE_TAKES + others, mutants.SHARE)
-        # Those that are tested with others anyway go where those are, however much is there.
-        if not made["fields"]:
-            for (one, its), (other, others) in itertools.permutations(zip(slow, quick), 2):
-                self.assertTrue(one <= other or its < others or its == 0)
+            self.assertLessEqual(max(slow, default=0), 1)
+            # A machine that has one gets less of the others, and only as many as it has time for.
+            quick = [len(share) - count for share, count in zip(shares, slow)]
+            for count, others in zip(slow, quick):
+                self.assertLessEqual(count * mutants.A_SAMPLED_ONE_TAKES + others, mutants.SHARE)
+        # That it always gets less holds when nothing has to go where another one is, which the last plan shows.
+        for (one, its), (other, others) in itertools.permutations(zip(slow, quick), 2):
+            self.assertTrue(one <= other or its < others or its == 0)
 
     @given(runs(least=1))
     def test_what_is_tested_with_others_anyway_has_its_time_as_well(self, made):
