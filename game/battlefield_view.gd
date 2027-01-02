@@ -285,7 +285,7 @@ func show_moving(war: WarSession, chosen_squads: Array[int], around: Vector2, sh
 
 ## Nobody digs or burns anything faster than from one minute to the next.
 func _show_fieldworks(war: WarSession, around: Vector2) -> void:
-	var minute := war.unix_time() / 60
+	var minute := WarText.minute(war.unix_time())
 	if minute != _works_of:
 		_works_of = minute
 		_isthmus.show_fieldworks(war.fieldworks())

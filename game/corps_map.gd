@@ -51,7 +51,7 @@ func shows_the_corps(corps: Dictionary, chosen: int) -> void:
 func shows_the_enemy(units: Array[Dictionary], now: int) -> void:
 	var sorted := MapSigns.by_size(units)
 	# Signs fade too slowly to draw them more than once a minute.
-	if sorted != _enemies or now / 60 != _now / 60:
+	if sorted != _enemies or WarText.minute(now) != WarText.minute(_now):
 		_enemies = sorted
 		_now = now
 		queue_redraw()

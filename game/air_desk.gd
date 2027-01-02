@@ -121,8 +121,8 @@ func _send(plan: Dictionary) -> void:
 func show_war(corps: Dictionary) -> Array:
 	var air := _war.corps_air()
 	_points = corps.points
-	if _war.unix_time() / 60 != _minute:
-		_minute = _war.unix_time() / 60
+	if WarText.minute(_war.unix_time()) != _minute:
+		_minute = WarText.minute(_war.unix_time())
 		_flying.text = WarText.flying_weather(_war.flying_weather(), _war.unix_time())
 	_tells.set_pressed_no_signal(_war.hears_of_flying_weather())
 	_planner.show_war()
