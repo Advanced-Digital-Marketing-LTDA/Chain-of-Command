@@ -23,7 +23,7 @@ Andrew's plan of 27 and 28 December 2026 for how each level of the chain of comm
 | 2. After the pilot | Soldier, then Corps General, Army General and Supreme Commander | [The whole front](whole-front.md), the air force, weather and daylight |
 | 3. The commanders in between | No new ones | Commanders of regiments, battalions and companies who are simulated one by one. Only the AI plays them, and they have Temperaments, Standing, Trust and Fear like company commanders today. Also [kinds of Air Mission, and enemies on every map](air-and-reconnaissance.md), [no Supply past enemy lines](cut-off-supply.md), and [automatic repairs and guns at airfields](repairs.md) |
 | 4. New ways to fight | No new ones | [Stealth, special missions, raids, motti, extreme cold, air command and their consequences](new-ways-to-fight.md). Then phase 4.5: first person, graphics and maps |
-| 5. The country | [Leader](leader.md) | The economy, peace talks, and men and equipment that can run out |
+| 5. The country | [Leader](leader.md) | The economy, peace talks, and men and equipment that can run out. Then phase 5.5: [a start in any month of the war](start-dates.md) |
 | 6. War on the sea | The navy | [Ship battles](war-on-the-sea.md) |
 | 7. Operation Barbarossa | All eight | Germany's invasion of the Soviet Union in 1941 |
 | 8. Europe | All eight | The war in all of Europe |

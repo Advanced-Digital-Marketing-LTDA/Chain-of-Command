@@ -236,6 +236,7 @@ This is a proposal too: 18 of 24.
 
 - Commanders of regiments, battalions and companies who are simulated one by one: phase 3.
 - The Leader, production, imports and peace talks: phase 5.
+- [Starting in any month of the war](start-dates.md): phase 5.5.
 - [Stealth, special missions, air command, captured supplies and motti tactics](new-ways-to-fight.md): phase 4.
 - [Requesting defenses](new-ways-to-fight.md#requesting-defenses): phase 4.
 - [Better graphics](pilot-plan.md#later-better-graphics-and-battle-effects) and [a more detailed map](pilot-plan.md#later-a-more-detailed-map): phase 4.5.
