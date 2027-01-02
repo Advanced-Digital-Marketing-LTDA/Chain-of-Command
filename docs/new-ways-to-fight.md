@@ -134,7 +134,7 @@ Enemies near him fight badly, and he is never the reason that they run. Men [beg
 ### Playing him
 
 - The player can take him over at any time as a [Soldier](../CONTEXT.md), and gets the same rules except for the better hits. The player aims for themselves.
-- **His zoom is 2x.** The common Soviet scope of the time, the PE, [magnified 4 times](https://www.jaegerplatoon.net/RIFLES7.htm), and so did the Zeiss scopes that the Finnish Civil Guard bought. Anyone who aims over iron sights already gets about 1.6x in the game.
+- **His zoom is 2x.** The common Soviet scope of the time, the PE, [magnified 4 times](https://www.jaegerplatoon.net/RIFLES7.htm), and so did the Zeiss scopes that the Finnish Civil Guard bought. An ordinary rifleman gets [no zoom](#snipers) at all.
 - **The view stays his own:** he looks over the iron sights, without the black ring of a scope.
 - **When the AI plays him,** his chance to hit starts from 95%, whatever his Skill. If fog and darkness would take 40% off anyone else's chance, they take 20% off his, which leaves 76%.
 - **He can be hit, wounded and killed** like anyone. Nobody takes his place, and a player who dies as him goes on as an ordinary soldier.
@@ -171,6 +171,7 @@ Andrew added these on 2 January 2027. They go on [special missions](#special-mis
 - **Hits:** if fog and darkness would take 40% off anyone else's chance, they take 30% off a sniper's 80%, which leaves 56%.
 - **Zoom:** a sniper whose rifle has a scope sees [as much as it really magnified](https://www.jaegerplatoon.net/RIFLES7.htm), 4x for the PE and the Zeiss.
 - **Taking the scope off:** every sniper can, and can put it back on. Without it the player still zooms in 1.5x, as Andrew decided, against Häyhä's 2x.
+- **Ordinary riflemen** have no zoom. Today the view closes in about 1.6x when the player aims over the iron sights. Andrew decided that this goes.
 - **Why take it off:** a scope [makes him hold his head higher, can fog up and can reflect the sun](https://365.military.com/daily-news/investigations-and-features/2026/01/06/legendary-finnish-sniper-who-killed-over-500-soviet-soldiers-most-confirmed-kills-military-history.html). So with it he sees farther, and is easier to detect. Changing it takes a moment, in which he can't shoot. The AI chooses by distance, light and cold.
 - **Several snipers** within 1 km of a unit lower its Morale only as much as one would, as Andrew decided. If Häyhä is one of them, his half counts and theirs doesn't.
 - **The spotter** watches another direction, so the pair notices enemies sooner, and can bring the Report home if the sniper falls. He follows the rules of any other soldier, so a pair is easier to detect than a sniper alone.
@@ -197,6 +198,14 @@ Andrew added these on 2 January 2027. Both are compared with a regular soldier o
 
 - **Who:** the patrols of the Finnish Intelligence Department and the Soviet [ski detachment of the 9th Army](#what-each-side-really-had). Sissi battalions, ski troops and the Dolin ski brigade are regular soldiers.
 - **Their hits** are counted from a regular soldier's, and not from a fixed 80% like a sniper's. Nobody in the game hits more often than Häyhä's 95%.
+- **How often a regular soldier hits today,** with one aimed rifle shot at a man who stands in the open by day:
+
+| | Right in front of him | At 50 metres | At 110 metres or more |
+| --- | --- | --- | --- |
+| New Finn | 23% | 13% | Never |
+| New Soviet | 7% | 4% | Never |
+
+A veteran hits half again as often. Cover, darkness, low Morale and wounds make it less.
 - **Near one unit,** all special forces and snipers together count as one, by the same [rule as several snipers](#snipers).
 
 **Conscripts**
@@ -609,8 +618,8 @@ This order, the tables of who commands what and the size of each effect are prop
 
 ## Still open
 
+- How far away Häyhä and other snipers can hit. Today no AI rifle shot reaches beyond 110 metres, and Häyhä mostly shot from 100 to 150.
 - Which Soviet units had how many men without training, and when they arrived.
-- Any rifleman already gets about 1.6x over iron sights, which is more than the 1.5x of a sniper without a scope. Claude proposes 1.25x for riflemen.
 - How many snipers each side had in the winter of 1939-40, and in which units.
 - The rooms of Finnish farmhouses and of each kind of bunker, from plans and photos.
 - How the Finns and the Soviets themselves trained to clear a house in 1939.
