@@ -1531,7 +1531,7 @@ impl War {
     }
 
     /// The AI Platoon Leader has the platoon go back.
-    fn goes_back(&mut self, is_ordered: bool) {
+    pub(crate) fn goes_back(&mut self, is_ordered: bool) {
         let platoon = self.trace.platoon();
         let why = [
             Thing::Order(platoon),
@@ -1539,6 +1539,9 @@ impl War {
             Thing::Blows,
             Thing::Nerves(platoon),
         ];
+        // A player who led it might have stayed, whatever the platoon has lost.
+        let leader = (self.post == Post::PlatoonLeader).then_some(Thing::PlayerFell);
+        let why = why.into_iter().chain(leader);
         let because = self.trace.why_all(why);
         let what = What::Withdraws { is_ordered };
         let id = self.trace.happens(self.steps, platoon, what, because);

@@ -298,6 +298,7 @@ pub(super) static LINKS: &[Expected] = links![
     Platoon: "engineers arrive" (is!(What::EngineersArrive)) => Platoon: "the wire is mended" (is!(What::WireIsMended));
     Platoon: "engineers arrive" (is!(What::EngineersArrive)) => Platoon: "they go back once it is mended" (is!(What::EngineersGoBack));
     Platoon: "its leader falls" (is!(What::LeaderFalls)) => Platoon: "a sergeant takes over" (is!(What::SergeantTakesOver));
+    Platoon: "its leader falls" (is!(What::LeaderFalls)) => Platoon: "goes back without them" (is!(What::Withdraws { .. }));
     Platoon: "its leader falls" (is!(What::LeaderFalls)) => Platoon: "the player becomes another leader" (is!(What::TakesOver));
     Platoon: "new men arrive" (is!(What::IsSupplied { .. })) => Platoon: "there are more of them" (gets_men);
     Platoon: "new men arrive" (is!(What::IsSupplied { .. })) => Squad: "gets some of them" (gets_men);
