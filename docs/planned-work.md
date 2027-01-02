@@ -91,6 +91,7 @@ Andrew named this phase on 1 January 2027. It comes after phase 4.
 | --- | --- |
 | [Being seen and heard:](phase-5.md#being-seen-and-heard) cover, stance, movement, sound, weather, sun, moon and stars decide whether the AI notices a man | COC-81 |
 | [Consequences on all eight levels:](phase-5.md#consequences-on-all-eight-levels) one system of Modifiers carries every success and loss up and down the chain of command | COC-82 |
+| [Buildings and bunkers](phase-5.md#going-into-buildings-and-bunkers) that men go into and clear, room by room | COC-130 |
 | [Special missions](phase-5.md#special-missions) behind the lines, as each side really did them | COC-83 |
 | [Air command:](phase-5.md#air-command) strategic targets for the Supreme Commander, and tactical ones for the generals below | COC-84 |
 | [Engineers who repair bunkers](phase-5.md#engineers-who-repair-bunkers), and can be seen at work | COC-85 |
