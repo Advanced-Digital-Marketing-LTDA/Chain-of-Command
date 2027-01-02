@@ -161,7 +161,11 @@ func play() -> void:
 	war.load(saved)
 	check(war.save() == saved and war.own_squad() == 3, "it can be saved")
 
-	await fast_forward_until(func() -> bool: return _fell_or_over() or not war.enemies_known_here().is_empty())
+	# Nobody may attack this platoon on the first day.
+	await fast_forward_until(func() -> bool:
+		if war.ending():
+			game.start_next_day()
+		return _fell_or_over() or not war.enemies_known_here().is_empty())
 	check(not _fell_or_over(), "the platoon sees Soviets")
 	war.set_paused(true)
 	await press_key(KEY_M)
