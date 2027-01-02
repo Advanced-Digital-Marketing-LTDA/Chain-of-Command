@@ -70,4 +70,4 @@ func _draw() -> void:
 	for number in CORNERS + 1:
 		ring.append(_map.spot(place + Vector2.from_angle(TAU * number / CORNERS) * _guards_within))
 	draw_polyline(ring, MapSigns.PAPER, 5.0, true)
-	draw_polyline(ring, MarkedPlace.COLOR, 2.5, true)
+	draw_polyline(ring, SituationMap.CHOSEN, 2.5, true)
