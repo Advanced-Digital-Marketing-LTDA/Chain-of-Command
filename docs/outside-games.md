@@ -10,13 +10,15 @@ Air and sea battles go to outside games. Tanks and infantry stay in our own.
 
 | War | Air | Ships | Submarines |
 | --- | --- | --- | --- |
-| World War I | **IL-2 Flying Circus** | None proven. Rule the Waves 3 is the closest | None |
+| World War I | **IL-2 Flying Circus** | None | None |
 | World War II | [IL-2 1946](il-2.md) | [War on the Sea](war-on-the-sea.md) | **[Silent Hunter III](war-on-the-sea.md#submarines-and-destroyers-in-the-atlantic)**, German U-boats only |
-| Korea | **IL-2 Korea** | **Command: Modern Operations** | **Command: Modern Operations** |
+| Korea | **IL-2 Korea** | None proven. War on the Sea is the closest, as it has [the Iowa and Essex classes](https://store.steampowered.com/news/app/1280780/view/3406427820513295069) that also fought off Korea | None |
 | Vietnam | **DCS**, on a [stand-in map](https://forum.dcs.world/topic/380376-vietnam-map-stand-in/) | **Sea Power** | **Sea Power** |
-| Modern | **DCS** | **Sea Power** to the 1980s, then **Command: Modern Operations** | The same two |
+| Modern | **DCS** | **Sea Power**, with [a mod for the US Navy from 1991 on](https://steamcommunity.com/sharedfiles/filedetails/?id=3390330875) | **Sea Power**, with [a mod for modern American submarines](https://steamcommunity.com/workshop/filedetails/?id=3433957933) |
 
 Bold means both halves are documented: a mission file goes in, and a result comes out.
+
+The games have to be simulators. Andrew left out Command: Modern Operations for that reason, and Rule the Waves 3 is out for the same one: both are played on a map from above.
 
 ## What is known
 
@@ -26,8 +28,6 @@ Bold means both halves are documented: a mission file goes in, and a result come
 | IL-2 Flying Circus | [Text files](https://sites.google.com/view/il2-great-battles-emg) | [A text log](https://forum.il2sturmovik.com/topic/92528-pwcg-for-flying-circus/) |
 | IL-2 Korea | [CDG](https://github.com/luftmanu123-tech/CDG2) writes single-player missions | CDG reads kills, ground targets and losses from the game's text log |
 | Sea Power | [.ini files](https://steamcommunity.com/app/1286220/discussions/0/592885093126668472), loaded by [sp-cli](https://github.com/SEARATS/sp-cli) | sp-cli gives every unit and whether it is destroyed, through a mod in the game |
-| Command: Modern Operations | [Lua scripts](https://commandlua.github.io/oldsite/index.html) or unit files | The player saves the log as text and the surviving units as a file, as [the manual](https://ftp.matrixgames.com/pub/CommandModernOperations/CMO%20manual%20EBOOK.pdf) describes |
-| Rule the Waves 3 | A scenario is four files; the format of the main one is unknown | [Battles are saved as text](https://steamcommunity.com/app/2008100/discussions/0/596285421871371304/), one player says |
 | Cold Waters | [Three text files a mission](https://combatace.com/forums/topic/91455-modding-guide-creating-custom-content-for-cold-waters-by-killerfish-games-cold-waters/) | None found |
 
 ## Why tanks stay here
