@@ -191,15 +191,25 @@ func play() -> void:
 ## Over the sights, the bullet goes where the front sight is, whatever the barrel does, and a shot leaves the
 ## view higher than it was.
 func _check_the_aim(war: WarSession, eyes: FirstPerson) -> void:
-	var rifle: Rifle = eyes._rifle
 	var is_true := true
-	for _try in 30:
-		eyes.turn(Vector2(randf_range(-400.0, 400.0), randf_range(-100.0, 100.0)))
-		await frames(20)
-		var front := rifle.global_transform * Vector3(0.0, 0.0, Rifle.MUZZLES[war.arm()])
-		var along := (front - eyes.global_position).normalized()
-		var points := eyes.barrel()
-		is_true = is_true and along.distance_to(Basis.from_euler(Vector3(points.y, points.x, 0.0)) * Vector3.FORWARD) < 0.002
+	for _try in 3:
+		await _until(func() -> bool: return war.seconds_until_ready() == 0.0)
+		await frames(30)
+		eyes.pitch = randf_range(0.02, 0.1)
+		# The barrel is furthest from the middle of the view while the player turns.
+		var turns := randf_range(20.0, 60.0) * (1.0 if randf() < 0.5 else -1.0)
+		for _frame in 200:
+			eyes.turn(Vector2(turns, 0.0))
+			await frames(1)
+			if _front_sight(war, eyes).distance_to(-eyes.global_basis.z) > 0.006:
+				break
+		var covers := _front_sight(war, eyes)
+		var looks := -eyes.global_basis.z
+		var before := _own_shots(war)
+		eyes.fire(war)
+		var fired := _own_shots(war).filter(func(shot: Vector3) -> bool: return shot not in before)
+		is_true = is_true and fired.size() == 1 and covers.distance_to(looks) > 0.006
+		is_true = is_true and eyes.global_position.direction_to(fired[0]).distance_to(covers) < 0.002
 	check(is_true, "the front sight covers where the bullet goes")
 	await _until(func() -> bool: return war.seconds_until_ready() == 0.0)
 	eyes.pitch = 0.0
@@ -211,6 +221,21 @@ func _check_the_aim(war: WarSession, eyes: FirstPerson) -> void:
 	await frames(60)
 	check(eyes._handling.is_holding_breath(true) and eyes._handling.air() < 1.0, "Shift holds the breath over the sights")
 	await release_key(KEY_SHIFT)
+
+
+## Which way the front sight is from the player's eye.
+func _front_sight(war: WarSession, eyes: FirstPerson) -> Vector3:
+	return eyes.global_position.direction_to(eyes._rifle.global_transform * Vector3(0.0, 0.0, Rifle.MUZZLES[war.arm()]))
+
+
+## Where the player's shots of this moment go through, as far off as the rear sight is set.
+func _own_shots(war: WarSession) -> Array[Vector3]:
+	var all := war.gunfire(war.player_spot(), 1.0, false)
+	var own: Array[Vector3] = []
+	for shot in range(0, all.size(), 8):
+		if war.player_spot().distance_to(Vector2(all[shot], all[shot + 2])) < 0.1:
+			own.append(Vector3(all[shot + 3], all[shot + 4], all[shot + 5]))
+	return own
 
 
 ## Almost nothing stays on the screen, and O brings it back for a while.
