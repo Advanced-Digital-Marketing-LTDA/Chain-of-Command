@@ -320,7 +320,7 @@ Andrew asked for this on 29 December 2026: every tactic that was really used in 
 - **Few roads:** in the woods north of Lake Ladoga, one narrow road may have to carry a whole division. At Raate, the 44th Division was [strung out over nearly 20 miles](https://apps.dtic.mil/sti/pdfs/ADA528263.pdf), about 30 km, and could hardly use its 50 tanks.
 - **Tanks, trucks and guns** can't leave the road where the woods are thick or the snow is deep.
 - **Soldiers** without ski training stay within a few hundred metres of the road. The 44th Division had skis, but nobody had been trained to use them.
-- **The cold** kills and cripples whoever is off the road without a fire, a tent or winter equipment. Some Soviet units had [10% frostbite before they crossed the border](https://en.wikipedia.org/wiki/Winter_War).
+- **[The cold](#extreme-cold-and-attrition)** kills and cripples whoever is off the road without a fire, a tent or winter equipment. Some Soviet units had [10% frostbite before they crossed the border](https://en.wikipedia.org/wiki/Winter_War).
 - **Ice** depends on how thick it is that day. It is too thin for tanks early in the winter. In March 1940 it [carried heavy tanks](https://en.wikipedia.org/wiki/Battle_of_Vyborg_Bay_(1940)) across Viipuri Bay, although the Finns sawed and blew it up.
 
 These are rules of the ground, the snow and the men's training, not a rule about Soviets. Troops who learn to ski, such as the [Dolin ski brigade](https://en.wikipedia.org/wiki/Dolin_Ski_Brigade), can leave the road.
@@ -366,6 +366,93 @@ As in the pilot, a general's skill decides how often they use the good ones. The
 
 Phase 2 already has [columns that can be cut off](winter-war-plan.md#11-the-rest-of-the-border-and-the-way-to-helsinki) from their Supply. This adds the deliberate way of doing it, step by step and at every level.
 
+## Extreme cold and attrition
+
+Andrew asked for this on 2 January 2027, to be built together with the [motti tactics](#motti-and-the-wars-other-tactics). It works in every War, with each War's own climate and equipment.
+
+### What is there today
+
+- Soviets [lose men to frostbite](weather.md#what-it-does) from -15 °C on. Where they stand makes no difference.
+- Men of both sides use up winter goods faster in the cold, and fall sick without them.
+- Trucks stop in a snowstorm. No cold stops them, or a tank.
+- A game winter rarely gets this cold. Of 200 winters, 49 had an hour at -35 °C on the Isthmus by mid-March, and 3 had one at -40 °C. The real one [reached -43 °C there](https://en.wikipedia.org/wiki/Winter_War) on 16 January 1940.
+
+### Attrition
+
+A unit's attrition rate is the part of its men that it loses each day without a fight: to frost, sickness, hunger and exhaustion.
+
+- Every unit of both sides has one, at every level, and the player sees it with its causes. The enemy's is only an estimate in a Report.
+- It replaces today's separate rules for frostbite and for sickness, so that nobody is lost twice for one cause.
+- Its parts are the cold, the place, winter equipment, food, medical supplies, rest and training for the winter.
+- Some of these men die. The others are sick or frostbitten, and the [way back for the wounded](logistics.md#moving-it) decides how many return.
+
+### Men in extreme cold
+
+| | Prepared for the winter | Not prepared |
+| --- | --- | --- |
+| On a road, in a town or at a base | Fights as usual | High attrition |
+| Out in the woods and fields | Fights as usual, best on skis | About 4 times as much as on a road |
+
+- **It grows step by step** from today's frostbite to its full effect at -40 °C. Wind counts too.
+- **Prepared** means warm clothing, tents or dugouts with stoves, and training. It belongs to the unit, not to the country. Finns start with it. Most Soviet units lack some of it, above all tents and training, and can get it during the War.
+- **A Finn without it freezes too,** for example after his camp has burned.
+- **Medicine:** without medical supplies, more of the frostbitten die.
+- **The AI knows it.** A commander of unprepared men keeps them on roads and in villages, which is what makes a motti possible.
+
+### When things freeze
+
+Andrew asked on 2 January 2027 whether it was really -40 °C. Equipment that isn't made ready for the winter fails step by step, and -40 °C is where the last of it stops.
+
+| Temperature | What really happened |
+| --- | --- |
+| Below -10 °C | The engines of the Soviet 44th Division [couldn't be started any more](https://warfarehistorynetwork.com/article/the-winter-wars-classic-victory/), so they ran all the time |
+| Below -15 °C | The oil in Soviet rifles [froze](https://warfarehistorynetwork.com/article/the-winter-wars-classic-victory/). The Finns used alcohol and glycerine instead |
+| -34 °C | Near Moscow, German [rifle bolts jammed, firing pins broke and the recoil liquid of the guns froze](https://allworldwars.com/Effects-of-Climate-on-Combat-in-European-Russia.html) |
+| -35 °C | At Tikhvin, [one of five German tanks could still fire](https://www.armyupress.army.mil/Portals/7/combat-studies-institute/csi-books/chew.pdf) |
+| -40 °C | Batteries give [practically no current](https://www.globalsecurity.org/military/library/policy/army/fm/9-207/ch1.htm) |
+
+On the Raate road it was [between -30 and -40 °C](https://www.armyupress.army.mil/Portals/7/combat-studies-institute/csi-books/chew.pdf) in early January 1940.
+
+### Weapons in extreme cold
+
+- **From -15 °C on,** rifles and machine guns with the wrong oil jam more often, and guns fire more slowly. It gets worse with each degree.
+- **At -40 °C** the machine guns, artillery and tank guns of an unprepared unit are silent until they are warmed. Its rifles fire now and then.
+- **The right oil** is part of being prepared. Finns have it. A unit without it can wipe its weapons dry, or warm them in a hut or over a fire.
+- **Soviet oil:** one source says that their rifles froze, and [another](https://www.armyupress.army.mil/Portals/7/combat-studies-institute/csi-books/chew.pdf) that Soviet weapons had oil for the winter. So it differs between units, like their clothing.
+
+### Vehicles in extreme cold
+
+1. **Before it:** the colder it is, the more fuel vehicles burn, because their engines have to keep running from -10 °C on. Whoever runs out of fuel can't start again, and more of them break down with each degree.
+2. **At -40 °C** every truck and tank of both sides stops. A tank that stands still is a bunker, as long as its gun and its men are kept warm. The Supply that trucks carry stops with them, and units live off what they have.
+3. **Trains** get slower and break down more often.
+4. **Horse sleds and men on skis** go on. So Finns in the woods still get Supply, and a Soviet division that depends on trucks doesn't.
+5. **Afterwards** no vehicle is ready at once. Each one needs repair.
+
+**How long the repair takes,** as a proposal:
+
+| State after the cold | Part of the vehicles | Ready after |
+| --- | --- | --- |
+| Engine and oil are warmed over a fire, and the battery is charged | About half | 1 day |
+| Broken springs, hoses, batteries or clutches | About a third | 3 to 7 days, if spare parts arrive |
+| Cracked engine | The rest | 2 to 4 weeks in a workshop, or given up for spare parts |
+
+- Each day of extreme cold moves vehicles down this table. Two days after a short cold spell most of them drive again, and after a long one it takes weeks.
+- Repairs need mechanics, spare parts and fuel, and take longer while it is still cold.
+- If the cold ends with a real thaw, [mud](https://allworldwars.com/Effects-of-Climate-on-Combat-in-European-Russia.html) follows. In northern Russia it lasts four to six weeks, and most vehicles can only use paved roads.
+
+### What the sources say
+
+- **Losses:** [at least 61,506 Soviets](https://en.wikipedia.org/wiki/Winter_War) were sick or frostbitten in the Winter War. Most of their soldiers had proper winter clothing, but not every unit did, and the army had no proper winter tents.
+- **Out in the open:** in December 1941, the German Fourth Army counted [2,000 frostbitten men and half as many losses to the enemy](https://allworldwars.com/Effects-of-Climate-on-Combat-in-European-Russia.html). One German company lost 65 of its 93 men in a single night. Russians fought for villages to have shelter for the night, and were too weak to fight after one outside.
+- **Small wounds** from frost [often became deadly](https://warfarehistorynetwork.com/article/the-winter-wars-classic-victory/) at Suomussalmi.
+- **Engines:** in the next war the Germans lit fires under theirs, and [only a few started](https://allworldwars.com/Effects-of-Climate-on-Combat-in-European-Russia.html).
+- **Trains:** in the first winter in Russia, [70% of the German locomotives broke down](https://allworldwars.com/Effects-of-Climate-on-Combat-in-European-Russia.html).
+- **Repair:** work on vehicles can take [five times as long below -29 °C](https://www.globalsecurity.org/military/library/policy/army/fm/9-207/ch1.htm).
+
+No source found so far says how long a whole division needed to get its vehicles going again. The repair table is Claude's proposal, and so are the slower trains.
+
+**Done when:** in extreme cold, an unprepared column that leaves the road loses men about four times as fast as one that stays on it, its guns jam, its trucks and tanks stand still, a prepared unit beside it fights on, and the vehicles come back step by step afterwards. The same holds in every War.
+
 ## Order of work
 
 1. **Being seen and heard,** because special missions depend on it.
@@ -376,8 +463,9 @@ Phase 2 already has [columns that can be cut off](winter-war-plan.md#11-the-rest
 6. **Engineers who repair bunkers.**
 7. **Requesting defenses,** which needs those engineers.
 8. **Captured supplies.** They need only phase 2, so they can also come earlier.
-9. **Motti and the war's other tactics,** after being seen and heard, special missions and captured supplies, which they use.
-10. **[Supply from the air](cut-off-supply.md#supply-from-the-air),** for whoever a motti has surrounded.
+9. **Extreme cold and attrition,** because the cold is what wears down a surrounded column.
+10. **Motti and the war's other tactics,** after being seen and heard, special missions, captured supplies and extreme cold, which they use.
+11. **[Supply from the air](cut-off-supply.md#supply-from-the-air),** for whoever a motti has surrounded.
 
 This order, the tables of who commands what and the size of each effect are proposals that Andrew hasn't confirmed yet.
 
@@ -395,3 +483,6 @@ This order, the tables of who commands what and the size of each effect are prop
 - Real distances for being heard in each stance, on snow and on bare ground.
 - How long Finnish and Soviet troops really took to build each defense in the winter of 1939-40, with sources.
 - How many engineers, and how much wire, how many mines and how much cement each side had.
+- How long units really needed to repair their vehicles after extreme cold, with sources.
+- Which Soviet units had which winter equipment, and when more came.
+- How often a game winter should reach -40 °C, and how much colder it was north of Lake Ladoga.
