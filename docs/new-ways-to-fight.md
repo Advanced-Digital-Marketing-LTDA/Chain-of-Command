@@ -190,7 +190,7 @@ Andrew added these on 2 January 2027. Both are compared with a regular soldier o
 | What makes them worse, their own Morale included | Counts 25% less, as for [snipers](#snipers) | Counts double |
 | They are detected, in first person and on the map | From 25% less far | From twice as far |
 | Supply they need | 25% less | The same |
-| Their shots hit | 50% more often | Half as often |
+| Their shots hit | 25% more often | Half as often |
 | Morale that enemies within 1 km act with | 25% less, not below 40 because of them | No change |
 
 **Special forces**
@@ -205,7 +205,7 @@ Andrew added these on 2 January 2027. Both are compared with a regular soldier o
 - **They learn.** With [experience](skill-and-experience.md#experience) they become regular soldiers.
 - **The number of men stays historical.** This changes only how well they fight.
 
-Andrew decided the 25%, the 50% and that conscripts are half as good. What "half as good" means in each row, and who counts as what, are proposals.
+Andrew decided the 25% and that conscripts are half as good. What "half as good" means in each row, and who counts as what, are proposals.
 
 **Done when:** in the same place and weather, special forces do better than regular soldiers and conscripts worse, in each row of the table.
 
