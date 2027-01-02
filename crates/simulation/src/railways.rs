@@ -265,6 +265,16 @@ fn part_of(line: &[Point], from: Point, to: Point) -> Vec<Point> {
 }
 
 impl Network {
+    /// Every stretch of each section that is closed to a side, one for each place that the enemy holds.
+    fn closed_to(&self, side: Side, points: &[(Point, Side)]) -> Vec<Vec<[f32; 2]>> {
+        let is_closed = |at: Point| points.contains(&(at, side.other()));
+        let stretches = |section: &Section| {
+            let past = section.past.iter().filter(|(at, _)| is_closed(*at));
+            past.map(|(_, stretch)| *stretch).collect()
+        };
+        self.sections.iter().map(stretches).collect()
+    }
+
     fn get() -> &'static Self {
         static NETWORK: LazyLock<Network> = LazyLock::new(Network::draw);
         &NETWORK
@@ -482,7 +492,7 @@ pub struct Railways {
     holders: Vec<Side>,
     /// For each side and each section, from where to where a place that the enemy holds closes it, in metres from
     /// its first end.
-    closed: [Vec<Option<[f32; 2]>>; 2],
+    closed: [Vec<Vec<[f32; 2]>>; 2],
     broken: Vec<Broken>,
     next_number: u64,
     /// When the next train can enter each section, from its first end and from the other one.
@@ -599,16 +609,7 @@ impl Railways {
             stop.always.unwrap_or(nearest.expect("there are some").1)
         };
         let holders: Vec<Side> = network.stops.iter().map(holder).collect();
-        let closed = SIDES.map(|side| {
-            let is_closed = |at: Point| points.iter().any(|it| *it == (at, side.other()));
-            let sections = network.sections.iter();
-            let stretches = sections.map(|section| {
-                let past = section.past.iter().filter(|(at, _)| is_closed(*at));
-                let all = past.map(|(_, stretch)| *stretch);
-                all.reduce(|[a, b], [c, d]| [a.min(c), b.max(d)])
-            });
-            stretches.collect::<Vec<_>>()
-        });
+        let closed = SIDES.map(|side| network.closed_to(side, &points));
         self.has_changed |= self.closed != closed;
         self.closed = closed;
         for sector in sectors.iter_mut() {
@@ -905,7 +906,7 @@ impl Railways {
             }
             for (number, section) in network.sections.iter().enumerate() {
                 let next = section.other_end(here);
-                let is_closed = self.closed[side as usize][number].is_some();
+                let is_closed = !self.closed[side as usize][number].is_empty();
                 if !section.ends.contains(&here) || !open.contains(&next) || is_closed {
                     continue;
                 }
@@ -988,7 +989,8 @@ impl Railways {
                 };
                 let mut near: Vec<usize> = whole.iter().copied().filter(is_near).collect();
                 near.sort_by(|a, b| away(*a).total_cmp(&away(*b)));
-                // The closest one may be behind the enemy. If all of them are, the closest one is as good as any.
+                // The enemy can be between a station and the men. If that is so for all of them, trains unload at the
+                // closest one, and the goods wait there until a way opens.
                 let is_open = |stop: usize| sector.gets_supplies_from(side, network.stops[stop].at);
                 let open = near.iter().copied().find(|it| is_open(*it));
                 let nearest = open.or(near.first().copied());
@@ -1087,9 +1089,11 @@ impl Railways {
                 let its = &Network::get().sections[section];
                 let metres = its.from(from, gone);
                 let mut cuts = self.cuts_on(section).filter_map(|it| it.on);
-                let closed = self.closed[train.side as usize][section];
+                let closed = &self.closed[train.side as usize][section];
                 self.holder_on((section, metres)) != train.side
-                    || closed.is_some_and(|[from, to]| (from..=to).contains(&metres))
+                    || closed
+                        .iter()
+                        .any(|[from, to]| (*from..=*to).contains(&metres))
                     || cuts.any(|(_, cut)| (cut - metres).abs() < IS_HIT_WITHIN)
             }
         }
@@ -1159,18 +1163,18 @@ impl Railways {
         let goes = section.pace() * (MEETS_EVERY / steps_in(1)) as f32;
         let cuts = self.cuts_on(number).filter_map(|it| it.on);
         let cuts = cuts.map(|(_, metres)| section.from(from, metres) - STOPS_BEFORE);
-        let closed = self.closed[train.side as usize][number];
+        let closed = self.closed[train.side as usize][number].iter();
         let closes_at = closed.map(|stretch| {
             let [a, b] = stretch.map(|metres| section.from(from, metres));
             a.min(b) - STOPS_BEFORE
         });
-        let cuts = cuts.chain(closes_at);
-        let ahead = cuts.filter(|stops| *stops + STOPS_BEFORE > gone);
+        let is_ahead = |stops: &f32| *stops + STOPS_BEFORE > gone;
+        let closes_at: Vec<f32> = closes_at.filter(is_ahead).collect();
+        let ahead = cuts.filter(is_ahead).chain(closes_at.iter().copied());
         let stops = ahead.fold(f32::INFINITY, f32::min).max(gone);
         let there = (gone + goes).min(stops);
         train.waits = there == stops;
-        let is_closed = closes_at.is_some_and(|it| it + STOPS_BEFORE > gone);
-        if train.waits && (is_closed || self.turns_back(train, number, from)) {
+        if train.waits && (!closes_at.is_empty() || self.turns_back(train, number, from)) {
             train.waits = false;
             train.place = Where::On {
                 section: number,
@@ -1409,7 +1413,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::Feature;
+    use crate::{Feature, Transport};
 
     const MINUTE: u64 = MEETS_EVERY;
 
@@ -1886,6 +1890,97 @@ mod tests {
             rails.broken.clear();
             goes_on(&mut rails, &mut sectors, 40..41);
             prop_assert_eq!(way(&rails).unwrap().1, vec![section]);
+        }
+
+        /// Trains go to a station from which trucks get to the men, as long as there is one. While the enemy is
+        /// between the men and every station, they unload at the closest one.
+        #[test]
+        fn trains_go_where_trucks_get_to_the_men(
+            seed: u64, division in any::<prop::sample::Index>(), parts in prop::collection::vec(0.05..0.95_f32, 0..8),
+        ) {
+            let (mut rails, mut sectors) = front(seed);
+            goes_on(&mut rails, &mut sectors, 0..1);
+            let (side, division) = (Side::Finns, division.index(sectors.len()));
+            let network = Network::get();
+            let station = |rails: &Railways| {
+                let railhead = rails.lines[side as usize][division].railhead;
+                railhead.map(|it| network.stops[it].at)
+            };
+            let Some(first) = station(&rails) else { return Ok(()) };
+            let sector = &mut sectors[division];
+            let men = sector.middle_of(side);
+            let company = sector.companies_at().min_by(|a, b| a.distance(men).total_cmp(&b.distance(men)));
+            // The enemy takes places on the ways from there.
+            for part in parts {
+                let sleds = (side, Transport::Sleds);
+                let way = company.and_then(|it| sector.way_for_a_truck(sleds, first, it));
+                if let Some(way) = way {
+                    let at = way[(way.len() as f32 * part) as usize];
+                    sector.convoys.closed_elsewhere[side as usize].push(at);
+                }
+            }
+            goes_on(&mut rails, &mut sectors, 1..2);
+            let sector = &sectors[division];
+            let own: Vec<Point> = sector.railheads(side).collect();
+            let all = sectors.iter().flat_map(|it| it.railheads(side));
+            let near = all.filter(|at| at.distance(men) <= FETCHES_WITHIN || own.contains(at));
+            let gets_there = |at: &Point| {
+                let stop = network.stop_at(*at);
+                stop.is_some_and(|stop| Railways::from_a_depot(side, |from| rails.whole_way(side, from, stop)).is_some())
+            };
+            let stations: Vec<Point> = near.filter(gets_there).collect();
+            let is_open = |at: &Point| sector.gets_supplies_from(side, *at);
+            let now = station(&rails).expect("no railway was cut");
+            prop_assert!(is_open(&now) || !stations.iter().any(is_open));
+            for other in stations.iter().filter(|it| it.distance(men) + WORTH_A_MOVE < now.distance(men)) {
+                prop_assert!(is_open(&now) && !is_open(other));
+            }
+        }
+
+        /// Each place closes its own stretch of a section and nothing else. So a train is lost exactly where
+        /// one of the places closes the track, and never on the open track between two of them.
+        #[test]
+        fn a_place_closes_only_its_own_stretch(
+            seed: u64, side in sides(), which in any::<prop::sample::Index>(),
+            taken in prop::collection::vec(any::<bool>(), 8),
+        ) {
+            let (mut rails, mut sectors) = front(seed);
+            goes_on(&mut rails, &mut sectors, 0..1);
+            let points: Vec<Point> = sectors.iter().flat_map(|it| it.holders.each())
+                .map(|(it, _)| it.place.into()).collect();
+            // The ground of some places is no part of the front yet.
+            let past = |number: usize| {
+                let past = Network::get().sections[number].past.iter().copied();
+                past.filter(|(at, _)| points.contains(at)).collect::<Vec<_>>()
+            };
+            let all = 0..Network::get().sections.len();
+            let all: Vec<usize> = all.filter(|it| past(*it).len() > 1).collect();
+            let number = *which.get(&all);
+            let section = &Network::get().sections[number];
+            let taken: Vec<_> = past(number).into_iter().zip(&taken).filter(|it| *it.1).map(|it| it.0).collect();
+            for sector in &mut sectors {
+                sector.holders.are_known_from(|_| side);
+                sector.holders.change(|who, at, _| who != side && taken.iter().any(|it| it.0 == at));
+            }
+            goes_on(&mut rails, &mut sectors, 1..2);
+            prop_assert_eq!(rails.closed[side as usize][number].len(), taken.len());
+            // Only the places count here, not who has the stations or what was blown up.
+            rails.holders.fill(side);
+            rails.broken.clear();
+            for part in 0..=100_u8 {
+                let metres = section.long * f32::from(part) / 100.0;
+                let is_closed = taken.iter().any(|(_, [from, to])| (*from..=*to).contains(&metres));
+                let train = Train {
+                    side,
+                    division: None,
+                    goods: Goods::default(),
+                    men: 0,
+                    place: Where::On { section: number, from: section.ends[0], gone: metres },
+                    doing: Doing::Travelling,
+                    waits: false,
+                };
+                prop_assert_eq!(rails.is_lost(&train), is_closed);
+            }
         }
 
         /// The stretch of a way close to a point begins and ends where the way enters and leaves the circle around
