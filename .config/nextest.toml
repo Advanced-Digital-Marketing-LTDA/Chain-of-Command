@@ -304,7 +304,101 @@ not (
     test(=weather::tests::more_snow_hides_more) |
     test(=whole_front::tests::a_saved_front_goes_on_as_it_was_without_its_history) |
     test(=whole_front::tests::bombs_cut_railways_when_the_sectors_meet) |
-    test(=whole_front::tests::the_same_seed_gives_the_same_war_on_any_number_of_cores)
+    test(=whole_front::tests::the_same_seed_gives_the_same_war_on_any_number_of_cores) |
+    test(=a_caught_liar_gets_no_help) |
+    test(=a_company_goes_where_it_is_sent_and_the_map_changes_once_its_report_is_in) |
+    test(=a_company_that_is_withdrawing_goes_where_the_newest_order_sends_it) |
+    test(=a_company_told_to_withdraw_leaves_the_line_and_is_not_guilty) |
+    test(=a_demand_brings_a_report_and_changes_no_orders) |
+    test(=a_fallen_leader_no_longer_acts) |
+    test(=a_general_plays_on_after_midnight_and_can_lead_the_platoon_on_the_next_day) |
+    test(=a_line_left_after_the_last_attack_is_given_up_at_dark) |
+    test(=a_report_is_followed_from_what_was_seen_to_the_general) |
+    test(=air::plans::tests::a_planned_mission_is_there_on_time) |
+    test(=air::plans::tests::aircraft_fly_from_where_they_stand) |
+    test(=air::plans::tests::aircraft_take_their_time_to_move) |
+    test(=air::plans::tests::as_many_go_as_were_ordered) |
+    test(=air::plans::tests::bad_weather_does_what_was_chosen) |
+    test(=air::plans::tests::fighters_cover_what_they_reach_before_the_bombers) |
+    test(=air::plans::tests::good_flying_weather_is_told_once_a_day) |
+    test(=air::plans::tests::interceptors_wait_for_bombers) |
+    test(=air::plans::tests::more_bombers_are_expected_to_destroy_more) |
+    test(=air::plans::tests::more_bombers_destroy_more_of_an_airfield) |
+    test(=air::plans::tests::nobody_flies_without_fuel) |
+    test(=air::plans::tests::sending_everyone_borrows_from_the_next_days) |
+    test(=air::plans::tests::supply_comes_from_the_air_only_with_aircraft_for_it) |
+    test(=air::tests::a_bomb_is_seen_to_fall_to_where_it_lands) |
+    test(=air::tests::aircraft_on_the_ground_are_lost_only_once) |
+    test(=air::tests::aircraft_stand_where_they_have_landed) |
+    test(=air::tests::aircraft_wait_for_their_takeoff_on_the_ground) |
+    test(=air::tests::every_finnish_flight_is_reported_on_once) |
+    test(=air::tests::moving_guns_takes_them_from_somewhere_else) |
+    test(=air::tests::soviet_aircraft_are_destroyed_only_once) |
+    test(=airfields::tests::a_crew_fills_the_craters_in_the_strip) |
+    test(=an_answer_only_counts_if_it_was_sent_before_disobeying) |
+    test(=army::tests::men_who_are_sent_on_arrive_there) |
+    test(=army::tests::soviets_go_on_until_they_are_at_the_main_line) |
+    test(=army::tests::soviets_who_are_told_to_hold_do_not_attack) |
+    test(=automation::tests::a_general_sends_only_those_who_are_automatic) |
+    test(=automation::tests::repairs_are_automated_apart_from_everyone_else) |
+    test(=convoys::tests::the_closest_place_on_any_way_cuts_men_off) |
+    test(=covering::tests::only_places_behind_a_closer_depot_are_too_far_behind) |
+    test(=crew::tests::whoever_looks_sees_all_that_was_done_to_it) |
+    test(=engineers::tests::engineers_repair_every_bunker_by_themselves) |
+    test(=fieldworks::tests::every_trench_is_found_among_many) |
+    test(=fieldworks::tests::neighbours_agree_on_what_has_changed) |
+    test(=fieldworks::tests::ruins_give_no_cover_and_trenches_do) |
+    test(=front_line::tests::no_other_base_is_nearer_than_the_one_they_come_from) |
+    test(=front_line::tests::whoever_goes_aside_and_back_is_as_far_aside_and_back) |
+    test(=general::tests::the_whole_division_goes_where_it_is_told_to) |
+    test(=gun_positions::tests::a_covering_group_has_guns_of_its_own) |
+    test(=gun_positions::tests::guns_stand_behind_the_line_and_reach_beyond_it) |
+    test(=gun_positions::tests::guns_that_are_overrun_are_silent) |
+    test(=gun_positions::tests::guns_that_are_overrun_end_their_missions) |
+    test(=gun_positions::tests::nobody_moves_the_shells_out_of_reach) |
+    test(=gun_positions::tests::soviet_guns_follow_their_infantry) |
+    test(=gun_positions::tests::soviet_guns_that_are_overrun_are_silent) |
+    test(=gun_positions::tests::the_guns_fire_no_further_than_they_reach) |
+    test(=intelligence::tests::messages_get_lost_and_are_read_wrong) |
+    test(=intelligence::tests::news_goes_up_the_chain) |
+    test(=isthmus::tests::whoever_marches_arrives_and_no_later_than_straight_across) |
+    test(=isthmus_war::tests::a_division_can_get_to_all_of_its_places) |
+    test(=only_news_interrupts_the_general) |
+    test(=pocket::tests::on_the_isthmus_nobody_is_surrounded) |
+    test(=railways::tests::a_place_closes_only_its_own_stretch) |
+    test(=railways::tests::crews_lose_men_and_get_new_ones) |
+    test(=railways::tests::crews_wait_for_the_player_who_sends_them_by_hand) |
+    test(=railways::tests::no_train_gets_past_a_place_that_the_enemy_holds) |
+    test(=railways::tests::trains_go_where_trucks_get_to_the_men) |
+    test(=sector::tests::a_barrage_falls_only_where_the_soviet_guns_reach) |
+    test(=setting::tests::every_town_has_a_name) |
+    test(=setting::tests::nothing_else_is_a_sector) |
+    test(=sightings::tests::names_come_with_reports) |
+    test(=sightings::tests::soviet_divisions_stand_side_by_side) |
+    test(=sightings::tests::there_is_one_list) |
+    test(=sky::tests::the_ai_asks_for_what_it_needs) |
+    test(=soviets::tests::deep_snow_hinders_tanks_less_than_men_and_little_snow_helps_them_less) |
+    test(=support_depends_on_standing_and_punishment) |
+    test(=terrain::tests::the_shore_bears_men_and_is_no_further_once_the_water_freezes) |
+    test(=terrain::tests::two_places_meet_exactly_if_one_can_go_all_the_way) |
+    test(=the_general_hears_only_of_reports_and_the_end) |
+    test(=the_player_is_asked_to_answer_a_new_order) |
+    test(=unit::tests::a_company_goes_far_away_together) |
+    test(=weather::tests::a_day_is_like_its_month) |
+    test(=weather::tests::a_day_is_spoilt_by_a_long_storm_while_it_is_light) |
+    test(=weather::tests::a_forecast_says_fog_only_where_some_lies) |
+    test(=weather::tests::a_save_keeps_the_weather_of_its_war) |
+    test(=weather::tests::a_storm_that_is_forecast_comes_within_a_few_hours) |
+    test(=weather::tests::daylight_follows_the_sun) |
+    test(=weather::tests::the_ice_bears_whom_it_is_thick_enough_for) |
+    test(=weather::tests::the_weather_moves_from_the_west_to_the_east) |
+    test(=whole_front::tests::a_point_is_lost_once_and_only_when_the_soviets_take_it) |
+    test(=whole_front::tests::who_is_left_is_known_from_the_last_meeting_without_waiting) |
+    test(=front::tests::only_guns_that_reach_the_platoon_shell_it) |
+    test(=outcome::tests::soviets_are_in_finland_until_the_last_man_and_tank_has_left) |
+    test(=area::tests::the_guns_come_along) |
+    test(=front::tests::a_platoon_that_marches_into_soviets_who_stay_fights_them_and_stops) |
+    test(=front::tests::whoever_marches_alone_gets_there_and_only_a_squad_leader_takes_men_along)
 )
 """
 
@@ -324,7 +418,12 @@ priority = 60
 filter = "test(/^(ranks|people|battle|bands|scene|site|tank|wounds)::/)"
 priority = 50
 
+# It is the only one that notices when a Corps General leaves their corps too early, and takes about 30 seconds, twice that on GitHub.
+[[profile.mutants.overrides]]
+filter = "test(=elsewhere::tests::a_corps_fights_on_without_one_of_its_divisions)"
+slow-timeout = { period = "90s", terminate-after = 1 }
+
 # These find the rest of them, but take longer.
 [[profile.mutants.overrides]]
-filter = "test(/^neighbours::/) | test(/^front::tests::a_(fallen|strongpoint)_/) | test(=outcome::tests::nobody_else_leaves_their_division)"
+filter = "test(/^neighbours::/) | test(/^front::tests::a_(fallen|strongpoint)_/) | test(=outcome::tests::nobody_else_leaves_their_division) | test(=elsewhere::tests::a_corps_fights_on_without_one_of_its_divisions)"
 priority = 40
