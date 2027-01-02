@@ -1265,18 +1265,21 @@ impl Sector {
         self.is_cut_off_from_supply(unit, is_cut_off);
     }
 
-    /// The place closest to these men that the enemy holds on the way to them from the station of their side.
+    /// The place closest to these men that the enemy holds on the way to them from any depot of their side.
     fn what_cuts_off(&self, side: Side, at: Point) -> Option<Point> {
-        let depots = self.convoys.places_held_by(side, &self.holders).into_iter();
-        let depot = depots.min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)))?;
         let (ground, ice) = (&self.land.ground, self.land.ice(self.steps));
-        let way = ground.route(depot, at, Transport::Sleds.mover(side), ice)?;
-        let closed = self.closed_to(side).into_iter();
-        let on_the_way = closed.filter(|point| {
-            let mut way = way.iter();
-            way.any(|it| closes(*point, (depot, at), *it, |at| ground.ground(at)))
+        let all = self.closed_to(side);
+        let depots = self.convoys.places_held_by(side, &self.holders).into_iter();
+        let on_the_ways = depots.flat_map(|depot| {
+            let way = ground.route(depot, at, Transport::Sleds.mover(side), ice);
+            let way = way.unwrap_or_default();
+            let is_on_it = |point: &Point| {
+                let mut way = way.iter();
+                way.any(|it| closes(*point, (depot, at), *it, |at| ground.ground(at)))
+            };
+            all.iter().copied().filter(is_on_it).collect::<Vec<_>>()
         });
-        on_the_way.min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)))
+        on_the_ways.min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)))
     }
 
     /// Whether trucks or sleds have an open way from a station to the men in the middle of this side.
@@ -1831,6 +1834,7 @@ mod tests {
 
     use super::*;
     use crate::closed_ways::CLOSES_WITHIN;
+    use crate::terrain::along;
     use crate::terrain::tests::{a_land_at, bears_them, on_the_water};
     use crate::trace::What;
     use crate::water::tests::ever_more_frozen;
@@ -2506,9 +2510,13 @@ mod tests {
                 };
                 let closed = sector.closed_to(side);
                 for closed in closed.iter().filter(ends) {
-                    let passes = |it: &Point| it.distance(*closed) <= CLOSES_WITHIN - 1.0;
-                    // The way ends where they are, in the middle of no square.
-                    prop_assert!(now.iter().flatten().filter(|it| **it != to).all(|it| !passes(it)));
+                    for leg in now.iter().flat_map(|it| it.windows(2)) {
+                        // Between two squares outside the circle, a leg can cut off a bit of its edge.
+                        let long = leg[0].distance(leg[1]);
+                        prop_assert!(long < CLOSES_WITHIN / 2.0);
+                        let edge = long * long / (4.0 * CLOSES_WITHIN) + 1.0;
+                        prop_assert!(along(leg, *closed).1 > CLOSES_WITHIN - edge);
+                    }
                 }
                 sector.ways_are_closed();
                 let depots = own(&sector);
@@ -2521,6 +2529,19 @@ mod tests {
                     prop_assert_eq!(told.is_some(), is_cut_off);
                     let by = told.and_then(|it| it.1).map(Point::from);
                     prop_assert!(by.is_none_or(|it| closed.contains(&it)));
+                    let mover = Transport::Sleds.mover(side);
+                    let ice = sector.land.ice(sector.steps);
+                    let ways = depots.iter().filter_map(|it| Some((*it, sector.land.ground.route(*it, to, mover, ice)?)));
+                    let ways: Vec<_> = ways.collect();
+                    prop_assert_eq!(by.is_some(), is_cut_off && !ways.is_empty());
+                    // No closer place closes the way from any depot.
+                    for (from, way) in ways.iter().filter(|_| is_cut_off) {
+                        let ends = [from, &to];
+                        let apart = closed.iter().filter(|at| ends.iter().all(|it| it.distance(**at) > CLOSES_WITHIN));
+                        for at in apart.filter(|at| way.iter().any(|it| it.distance(**at) < CLOSES_WITHIN - 1.0)) {
+                            prop_assert!(by.is_some_and(|it| it.distance(to) <= at.distance(to)));
+                        }
+                    }
                 }
             }
             let whole = Holders::at_first(sector.land);

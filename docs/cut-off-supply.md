@@ -28,7 +28,7 @@ Trains, trucks and sleds never cross enemy lines. The second the enemy takes a s
 - **Their own side of it stays open.** Whoever is on the same side of the point as their Supply, or as the units that they drive to, isn't past it. So attackers keep their Supply.
 - **Trains** lose what is inside the circle when the point falls. The others stop 500 m before it and turn back.
 - **Trucks and sleds** look for another open way, and go back if there is none. Those that can't get back either wait, and look again every 15 minutes and whenever a point changes hands.
-- **The station** of a division is the closest one from which trucks or sleds can get to its men.
+- **The station** of a division is the closest one from which trucks or sleds can get to its men. While the enemy is between the men and every station, trains unload at the closest one, and the goods wait there until a way opens.
 - **Points of other divisions** count too, if they lie close enough.
 - **The general** gets a Supply Report the minute that someone is cut off or reached again. It names the point. On the map a red ring with teeth is around each unit that is cut off, and a crossed-out circle is on the point.
 - **The AI of both sides** goes for points that cut the enemy off, more so the more men get their Supply past them. It retakes the points that cut off its own men before others.
@@ -98,6 +98,7 @@ Andrew hasn't confirmed these.
 - That trains inside the closed stretch are lost
 - That a target that cuts everyone off is worth much more to the AI than one that cuts off nobody
 - That another supply point can take over if its way is open
+- That trains keep unloading at the closest station while nothing gets on from there to the men
 - That attackers aren't cut off by the place they attack
 - That one TB-3 carries 2,000 kg and flies once a day
 - How far crates fall from their place, and who gets them
