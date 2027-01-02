@@ -118,6 +118,11 @@ impl Session {
         self.front.automates_the_air(is_automatic);
     }
 
+    /// Engineers and railway crews find their own work, or wait until the player sends them.
+    pub fn automates_repairs(&mut self, is_automatic: bool) {
+        self.front.automates_repairs(is_automatic);
+    }
+
     /// The Platoon Leader's War.
     pub fn war(&self) -> &War {
         self.front().war()

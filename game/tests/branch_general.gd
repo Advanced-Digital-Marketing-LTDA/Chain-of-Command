@@ -43,8 +43,10 @@ func play() -> void:
 	var before := range(9).map(func(unit: int) -> int: return war.unit_orders(unit).size())
 	await press_key(KEY_5)
 	check(_has_chosen(WarText.units[4]), "a number chooses a company")
+	var free: int = war.engineers().free
 	await press_button("Send engineers")
 	check(war.units()[4].engineers_sent and not war.units()[5].engineers_sent, "engineers go to the chosen company")
+	check(war.engineers().free < free, "and are free no more")
 	await press_button("Defend")
 	check(_asks_for_a_place("defend", WarText.units[4]), "the game asks for a place")
 	await press_key(KEY_ESCAPE)
@@ -93,14 +95,23 @@ func play() -> void:
 	check(reads(WarText.unit_news(report.read_claim, report.read_losses, report.read_enemies)), "the General sees what the Report says")
 	check(not game._sounds.heard.has("telephone"), "and nothing rings for it")
 	await fast_forward_until(func() -> bool: return not war.known_enemies().is_empty())
+	await _check_the_enemy(war)
 	await fast_forward_until(func() -> bool: return not war.supply_report().is_empty())
 	await frames(2)
 	check(reads(WarText.supply_report(war.supply_report())), "the Staff writes a Supply Report")
 	check(shows([war.supply_report().trucks], game._general._reports), "it counts the trucks")
 	check(shows([war.supply_report().sleds], game._general._reports), "it counts the sleds")
 	_check_who_brings_supplies(game._general._map)
-	await fast_forward_until(func() -> bool: return _is_at(war.units()[4].platoons, QUIET))
-	check(war.guns().missions.is_empty(), "the guns have fired")
+	_check_who_is_cut_off()
+	# Its commander trusts the General less since the removal, and may refuse.
+	var refuses := func(report: Dictionary) -> bool: return report.has_arrived and report.read_claim == "refuses"
+	await fast_forward_until(func() -> bool: return _is_at(war.units()[4].platoons, QUIET) or war.unit_reports(4).any(refuses))
+	await fast_forward_until(func() -> bool: return war.guns().missions.is_empty())
+	var order_to_defend: Dictionary = war.unit_orders(4).filter(func(it: Dictionary) -> bool: return it.task == "defend").back()
+	var passed_on: Array = order_to_defend.passed_on.map(func(officer: Dictionary) -> int: return officer.by)
+	check(passed_on == Array(war.superiors_of(4)), "the commanders of its regiment and its battalion have passed the Order on")
+	await press_key(KEY_5)
+	check(order_to_defend.passed_on.all(func(officer: Dictionary) -> bool: return officer.name in game._general._orders.text), "and the General sees who they are")
 
 	var saved := war.save()
 	game.save_path = "user://test-general.json"
@@ -115,6 +126,7 @@ func play() -> void:
 	check(war.unit_truths().size() == 9, "the truth comes out at the end of the day")
 	var is_told := func(truth: Dictionary) -> bool: return shows([truth.losses, truth.standing], game._day_end)
 	check(war.unit_truths().all(is_told), "the day ends with what has really become of the units")
+	check(war.superiors().all(func(superior: Dictionary) -> bool: return reads("%s, %s" % [superior.name, superior.temperament])), "and with what the commanders of regiments and battalions did")
 	var panel: Control = game._day_end._panel
 	check(root.get_visible_rect().encloses(panel.get_global_rect()), "it all fits on the screen")
 	check(is_on_screen("On to 18 December"), "the choices are on the screen")
@@ -133,6 +145,11 @@ func play() -> void:
 	var held: Vector2i = war.supply_points().finns
 	check(shows([held.x, held.y, roundi(100.0 * held.x / held.y)], game._general._staff), "the share of the supplies that gets through is shown")
 	check(shows([war.general_skill()], game._general._staff), "the General's own skill is shown")
+	check(shows([war.engineers().free, war.engineers().all], game._general._free_engineers), "the engineers who are free are counted")
+	for _press in 2:
+		var were_automatic := war.are_repairs_automatic()
+		await press_button(GeneralScreen.AUTOMATE_REPAIRS)
+		check(war.are_repairs_automatic() != were_automatic, "repairs are automated, or not any more")
 	var nights: Vector2i = war.nights_held()
 	check(shows([nights.x, nights.y], game._general._staff), "the nights that the Finns have held on are shown")
 	await fast_forward_until(func() -> bool: return war.ending() != "")
@@ -160,7 +177,7 @@ func play() -> void:
 func _check_levels(war: WarSession) -> void:
 	await press_button("Regiment")
 	check(_has_chosen(WarText.regiments[0]) and shows([_men_of(war, 0, 9)], game._general._strength), "the regiment can be chosen")
-	check(not offers("Remove commander"), "and has no company commander to punish")
+	check(war.superiors()[0].name in game._general._record.text and offers("Remove commander"), "and has a commander of its own")
 	await press_button("Attack")
 	await click_map(SUMMA)
 	check(_companies_ordered(war, "attack") == [0, 1, 2, 3, 4, 5, 6, 7, 8], "an Order goes to all nine companies")
@@ -183,6 +200,21 @@ func _check_levels(war: WarSession) -> void:
 	check(order.task == "send_platoon" and order.platoon == 4, "an Order can be for one platoon")
 	check(_lists_the_order("send_platoon"), "and is shown with it")
 	await press_button("Companies")
+
+
+## The enemy is shown in units of the size that the general's own are shown in, and platoon by platoon at the end.
+func _check_the_enemy(war: WarSession) -> void:
+	var map: SituationMap = game._general._map
+	war.set_paused(true)
+	game._general._desk.show_tab(Desk.ORDERS)
+	for level: Array in [["Regiment", "regiment"], ["Battalions", "battalion"], ["Companies", "company"]]:
+		await press_button(level[0])
+		check(map._enemy_units == MapSigns.by_size(war.enemies_as(level[1])) and not map._enemy_units.is_empty(), "the enemy is on the map in units of up to a %s" % level[1])
+	await press_button("Platoons")
+	check(map._enemy_units.is_empty() and map._enemies == war.known_enemies(), "and as they were seen")
+	await press_button("Companies")
+	check_enemy_signs(map, map.show_enemy_units, map._ground.place)
+	game._general._desk.show_tab(Desk.REPORTS)
 
 
 func _men_of(war: WarSession, from: int, to: int) -> int:
@@ -362,6 +394,30 @@ func _check_who_brings_supplies(map: SituationMap) -> void:
 		holds = holds and truck.contains("truck") and sleds.contains("sleds") and not sleds.contains("truck")
 		map.show_supplies(nobody, nobody, nobody)
 	check(holds, "the map tells trucks from sleds")
+
+
+## Whoever reads the Supply Report or points at a company learns that it is cut off, and by which place.
+func _check_who_is_cut_off() -> void:
+	var war: WarSession = game.war
+	var screen: Variant = game._general
+	var points: Array = war.strategic_points()
+	var holds := true
+	for unit in war.units().size():
+		var by: Array[Vector2i] = [points.pick_random().at]
+		var report := war.supply_report()
+		report.cut_off = {unit: by}
+		var told := WarText.supply_report(report)
+		report.cut_off = {}
+		holds = holds and told.contains(WarText.where(by[0])) and not WarText.supply_report(report).contains(WarText.where(by[0]))
+		var known: Dictionary = war.units()[unit]
+		var tooltips: Array[bool] = []
+		for cut_off: Dictionary in [{}, {unit: by}]:
+			screen._cut_off = cut_off
+			tooltips.append(screen._company(unit, known).is_cut_off)
+			holds = holds and screen._closed_places() == ([] as Array[Vector2i] if cut_off.is_empty() else by)
+		holds = holds and tooltips == [false, true]
+	screen._cut_off = war.supply_report().cut_off
+	check(holds, "the General learns who is cut off, and by which place")
 
 
 func _arrived() -> Array[Dictionary]:

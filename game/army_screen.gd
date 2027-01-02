@@ -6,7 +6,7 @@ extends CanvasLayer
 const MAP := 4
 ## What the strip above the map and the bar below it take, in pixels.
 const AROUND_THE_MAP := 130.0
-const RULES := "You know only what your Corps Generals write, every six hours and when something goes wrong. They know only what their Division Generals write, so mistakes and lies add up. They obey, put off or refuse your Orders, or say that they obey and don't. A division changes its corps within half an hour, and every corps keeps at least one. A division in your reserve waits where it is until you put it under a corps. The corps with the main effort gets twice its share of new men, and its divisions dare to attack a stronger enemy. Every evening at 21:00 the Supreme Commander judges the army by the last Order and writes the next one. It went well if most divisions have no enemy behind their line. Below 25 Standing you lose the army. Time goes on at night. The mouse wheel zooms the map, and dragging it moves it."
+const RULES := "You know only what your Corps Generals write, every six hours and when something goes wrong. They know only what their Division Generals write, so mistakes and lies add up. Red signs are enemies whom they have reported, somewhere in the circle around the sign. Two divisions of the same Soviet corps with known names make it known too, and a question mark is a unit that nobody knows the name of. Your generals obey, put off or refuse your Orders, or say that they obey and don't. A division changes its corps within half an hour, and every corps keeps at least one. A division in your reserve waits where it is until you put it under a corps. The corps with the main effort gets twice its share of new men, and its divisions dare to attack a stronger enemy. Every evening at 21:00 the Supreme Commander judges the army by the last Order and writes the next one. It went well if most divisions have no enemy behind their line. Below 25 Standing you lose the army. Time goes on at night. The mouse wheel zooms the map, and dragging it moves it."
 ## What is picked next, with a number key for a line and on the map for anything else.
 const HOLD := "hold"
 const ATTACK := "attack"
@@ -43,6 +43,9 @@ var _sure: VBoxContainer
 var _prompt: Label
 var _reports: VBoxContainer
 var _flights: Flights
+var _repairs := RepairList.new()
+## Around what the player has chosen in the list of repairs.
+var _marker: MarkedPlace
 var _air: AirOverview
 var _chosen := ""
 var _picking := ""
@@ -60,6 +63,8 @@ func _ready() -> void:
 	var overview := _desk.add_tab(Desk.OVERVIEW)
 	_every_corps = VBoxContainer.new()
 	overview.add_child(_every_corps)
+	_repairs.chosen.connect(func(at: Vector2i) -> void: _marker.mark(at))
+	Ui.section(overview, "Repairs").add_child(_repairs)
 	Ui.section(overview, "Rules").add_child(Ui.paragraph(RULES, Desk.TEXT_WIDTH, &"QuietLabel"))
 	_main_effort = HBoxContainer.new()
 	_desk.bottom.add_child(_main_effort)
@@ -109,6 +114,7 @@ func begin(war: WarSession, walk: IsthmusWalk) -> void:
 	_map.picked.connect(pick)
 	_flights = Flights.new(_map.spot, _map.key)
 	_map.add_child(_flights)
+	_marker = MarkedPlace.new(_map)
 	_prompt = _desk.show_map(_map)
 	_desk.forget_the_news()
 	var army := war.army()
@@ -131,7 +137,9 @@ func _show_all_of(army: Dictionary) -> void:
 func show_war() -> void:
 	var army := _war.army()
 	_map.shows_the_army(army, _chosen)
+	_map.shows_the_enemy(_war.enemy_units(), _war.unix_time())
 	_flights.show_flights(_war.flights_in_the_air())
+	_repairs.show_repairs(_war, army.points)
 	var corps: Array = army.corps.map(func(one: Dictionary) -> String: return one.name)
 	# The divisions in the reserve have aircraft of their own.
 	_air.show_war(_war, corps + [army.name], army.points)

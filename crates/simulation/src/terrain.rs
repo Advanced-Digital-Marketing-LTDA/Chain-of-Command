@@ -1206,7 +1206,7 @@ impl GroundSteps {
 
 impl Ground {
     /// In their order.
-    const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 6] = [
         Self::Open,
         Self::Woods,
         Self::Swamp,
@@ -1271,6 +1271,15 @@ impl Point {
 
     pub(crate) fn is_within(self, metres: f32, other: Self) -> bool {
         self.distance(other) <= metres
+    }
+
+    /// Which way another point is, as a part of the way to the east and to the north.
+    pub(crate) fn heads_for(self, other: Self) -> Self {
+        let away = self.distance(other);
+        Self {
+            east: (other.east - self.east) / away,
+            north: (other.north - self.north) / away,
+        }
     }
 
     /// This far of the way to another point, from 0 to 1.

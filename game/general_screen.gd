@@ -16,18 +16,21 @@ const PLACE_TASKS: Array[String] = ["defend", "attack", "withdraw_to"]
 ## What the player chooses and gives Orders to, from the biggest to the smallest.
 enum Level { REGIMENT, BATTALION, COMPANY, PLATOON }
 const LEVELS: Array[String] = ["Regiment", "Battalions", "Companies", "Platoons"]
+const ENEMIES: Array[String] = ["regiment", "battalion", "company", "platoon"]
 const LEVEL_SIGNS: Array[String] = ["III", "II", "I", "•••"]
 const GUNS := "guns"
 const FORT := "fort"
 const BURN := "burn"
 const BUNKER := "bunker"
 const MEND := "mend"
+const AUTOMATE_REPAIRS := "Automate repairs"
 ## What the corps can be asked for.
-const STRIKE := "strike"
-const FIGHTERS := "fighters"
+const STRIKE := "close_support"
+const FIGHTERS := "air_patrol"
 const SCOUTS := "reconnaissance"
+const SUPPLIES := "supply_drop"
 ## What the whole division does at a place, and not a unit of it.
-const FOR_THE_DIVISION: Array[String] = [GUNS, FORT, BURN, BUNKER, MEND, STRIKE, FIGHTERS, SCOUTS]
+const FOR_THE_DIVISION: Array[String] = [GUNS, FORT, BURN, BUNKER, MEND, STRIKE, FIGHTERS, SCOUTS, SUPPLIES]
 ## Squads in a platoon that hasn't been sent any more.
 const SQUADS := 4
 ## The buttons for companies and platoons. No group has more of either.
@@ -43,20 +46,22 @@ const PROMPTS: Dictionary[String, String] = {
 	"attack": "Choose where the %s should attack. Click, or use the arrow keys and Enter. Esc cancels.",
 	"withdraw_to": "Choose where the %s should withdraw to. Click, or use the arrow keys and Enter. Esc cancels.",
 	"patrol": "Choose where ten men of the %s should look for the enemy. Click, or use the arrow keys and Enter. Esc cancels.",
-	GUNS: "Choose where the guns should fire. They hit anyone who is there. Click, or use the arrow keys and Enter. Esc cancels.",
-	FORT: "Choose where the coastal fort should fire. It hits anyone who is there. Click, or use the arrow keys and Enter. Esc cancels.",
+	GUNS: "Choose where the guns should fire, inside one of the circles. They hit anyone who is there. Click, or use the arrow keys and Enter. Esc cancels.",
+	FORT: "Choose where the coastal fort should fire, inside its circle. It hits anyone who is there. Click, or use the arrow keys and Enter. Esc cancels.",
 	BURN: "Choose the houses that your men should burn. The nearest platoon lights them if it is within 800 m. Click, or use the arrow keys and Enter. Esc cancels.",
 	BUNKER: "Choose the trench where a concrete bunker should be built. It takes 146 days without a fight there. Click, or use the arrow keys and Enter. Esc cancels.",
-	MEND: "Choose the cut in a railway or road that the repair crews should mend first. Click, or use the arrow keys and Enter. Esc cancels.",
+	MEND: "Choose the bunker, or the cut in a railway or road, that the repair crews should go to first. Click, or use the arrow keys and Enter. Esc cancels.",
 	STRIKE: "Choose the troops that the bombers should hit. Their bombs fall up to 300 m from there and hit anyone. Click, or use the arrow keys and Enter. Esc cancels.",
 	FIGHTERS: "Choose where the fighters should wait for Soviet aircraft. Click, or use the arrow keys and Enter. Esc cancels.",
 	SCOUTS: "Choose where an aircraft should look for the enemy. Click, or use the arrow keys and Enter. Esc cancels.",
+	SUPPLIES: "Choose the men who are cut off and need supplies. Click, or use the arrow keys and Enter. Esc cancels.",
 }
 ## Why nothing can be done at the place that was picked.
 const NOT_THERE: Dictionary[String, String] = {
+	GUNS: "That is too far for our guns. Choose a place inside one of the circles.",
 	FORT: "No fort can fire there now. It has to be within reach, held by the Finns, and done with its last mission.",
 	BUNKER: "Bunkers are built in the trenches of the map, where one is missing. Choose a place closer to one.",
-	MEND: "Nothing that we hold is cut there. Choose a place closer to one of the crosses.",
+	MEND: "Nothing that we hold is broken there. The Overview tab lists what is.",
 }
 
 const COSTS_THE_BATTLE := "The Soviets win the battle if you surrender."
@@ -111,6 +116,8 @@ var _surrenders := Ui.button("", surrendered.emit)
 var _sure: VBoxContainer
 var _reports: ReportList
 var _reports_shown := -1
+## The place by which the enemy cuts off each company that no supplies can reach.
+var _cut_off := {}
 ## When the Supply Report that is shown was written.
 var _supply_shown := 0
 ## When each company last wrote that it refuses an Order.
@@ -134,7 +141,15 @@ var _is_not_there := false
 var _relief: Button
 ## What the corps has answered last.
 var _air: Label
+## Whether the aircraft that the division asks for wait for good weather.
+var _waits := CheckBox.new()
 var _flights: Flights
+var _repairs := RepairList.new()
+## Around what the player has chosen in the list of repairs.
+var _marker: MarkedPlace
+## Says how many engineers are free.
+var _free_engineers := Ui.paragraph("", Desk.TEXT_WIDTH)
+var _automate_repairs: Button
 var _air_overview: AirOverview
 var _automate: Button
 var _for_the_isthmus: Array[Control] = []
@@ -150,6 +165,7 @@ func _ready() -> void:
 	_map.place_pressed.connect(_pick)
 	_flights = Flights.new(_map.spot, _map.key)
 	_map.add_child(_flights)
+	_marker = MarkedPlace.new(_map)
 	_prompt = _desk.show_map(_map)
 	_build_support(_desk.bottom)
 	_build_unit(_desk.add_tab(Desk.ORDERS))
@@ -194,11 +210,16 @@ func _build_support(bottom: VBoxContainer) -> void:
 	bottom.add_child(row)
 	_add_place_button(row, GUNS, "", "G")
 	_add_place_button(row, FORT, "", "F")
-	for mission: String in WarText.AIR_MISSIONS:
-		_add_place_button(row, mission, WarText.AIR_MISSIONS[mission], {STRIKE: "T", FIGHTERS: "V", SCOUTS: "L"}[mission])
+	for mission: String in WarText.ASKED_FOR:
+		_add_place_button(row, mission, WarText.AIR_MISSIONS[mission], {STRIKE: "T", FIGHTERS: "V", SCOUTS: "L", SUPPLIES: "S"}[mission])
+		_place_buttons[mission].hide()
 	_add_place_button(row, BURN, "Burn a village", "B")
 	_add_place_button(row, BUNKER, "Build a bunker", "K")
 	_add_place_button(row, MEND, "Repair", "M")
+	_waits.text = "Aircraft wait for good weather"
+	_waits.tooltip_text = "If the weather is bad, the aircraft that you ask for look again each day at the same time. Without this they stay at home."
+	_waits.focus_mode = Control.FOCUS_NONE
+	row.add_child(_waits)
 	_relief = Ui.tagged("", "R", func() -> void: _war.ask_for_relief())
 	row.add_child(_relief)
 	_automate = AirDesk.make_the_automate_button(func() -> void: AirDesk.automate(_war))
@@ -206,7 +227,7 @@ func _build_support(bottom: VBoxContainer) -> void:
 	for task in FOR_THE_DIVISION:
 		if task != GUNS:
 			_for_the_isthmus.append(_place_buttons[task])
-	_for_the_isthmus.append_array([_relief, _air, _automate])
+	_for_the_isthmus.append_array([_relief, _air, _waits, _automate])
 
 
 func _build_overview(stack: VBoxContainer) -> void:
@@ -216,6 +237,14 @@ func _build_overview(stack: VBoxContainer) -> void:
 	Ui.section(stack, "Weather").add_child(_weather)
 	_staff = Ui.paragraph("", Desk.TEXT_WIDTH)
 	Ui.section(stack, "Supplies and skill").add_child(_staff)
+	var repairs := Ui.section(stack, "Repairs")
+	_automate_repairs = Ui.button(AUTOMATE_REPAIRS, func() -> void: _war.automate_repairs(not _war.are_repairs_automatic()), &"TaggedChoice")
+	_automate_repairs.toggle_mode = true
+	_automate_repairs.tooltip_text = "Engineers and railway crews find their own work. Otherwise they wait until you send them, with Repair or Send engineers."
+	repairs.add_child(_automate_repairs)
+	repairs.add_child(_free_engineers)
+	_repairs.chosen.connect(func(at: Vector2i) -> void: _marker.mark(at))
+	repairs.add_child(_repairs)
 	var rules := Ui.section(stack, "How you win and how you are judged")
 	rules.add_child(Ui.button("Rules", func() -> void: _rules.visible = not _rules.visible))
 	_rules = Ui.paragraph("", Desk.TEXT_WIDTH, &"QuietLabel")
@@ -303,7 +332,7 @@ func _build_unit(stack: VBoxContainer) -> void:
 	_supplies.add_child(_supply_row)
 	_build_its_commander(stack)
 	_build_the_leads(stack)
-	_for_a_company.append_array([_place, _place_buttons["patrol"], _engineers, _radio, _of_its_commander])
+	_for_a_company.append_array([_place, _place_buttons["patrol"], _engineers, _radio])
 
 
 ## Who the next Order goes to: the level, the regiment, and the number of the unit in it.
@@ -501,18 +530,10 @@ func _name_of_the_chosen() -> String:
 		Level.REGIMENT:
 			return WarText.groups()[_group()]
 		Level.BATTALION:
-			return _battalion(_chosen / WarSession.battalion_size())
+			return WarText.battalion(_chosen / WarSession.battalion_size())
 		Level.PLATOON:
 			return "%s of the %s" % [WarText.PLATOONS[_platoon], WarText.units[_chosen]]
 	return WarText.units[_chosen]
-
-
-## A battalion by its number in the division, such as "2nd Battalion of Infantry Regiment 11".
-func _battalion(number: int) -> String:
-	var its_name := WarText.BATTALIONS[number % WarText.BATTALIONS.size()]
-	if WarText.regiments.size() == 1:
-		return its_name
-	return "%s of %s" % [its_name, WarText.regiments[number / WarText.BATTALIONS.size()]]
 
 
 ## A button that makes the player this, in the chosen platoon.
@@ -554,11 +575,16 @@ func show_war() -> void:
 	if arrived != _reports_shown or supply.get("written_at", 0) != _supply_shown:
 		_reports_shown = arrived
 		_supply_shown = supply.get("written_at", 0)
+		_cut_off = supply.get("cut_off", {})
 		_read_reports(units.size())
 		_desk.count_the_news(Desk.REPORTS, arrived)
 	var guns := _war.guns()
 	_map.show_cut_roads(_war.cut_roads())
+	_map.show_closed_places(_closed_places())
 	_map.show_sector(_marks(units), _war.known_enemies(), _war.strategic_points(), guns, _war.unix_time())
+	# The enemy is shown in units of the same size as the player's own. Platoons are as they were seen.
+	var none: Array[Dictionary] = []
+	_map.show_enemy_units(none if _level == Level.PLATOON else _war.enemies_as(ENEMIES[_level]))
 	_map.show_tank_guns(_war.known_tank_guns())
 	_flights.show_flights(_war.flights_in_the_air())
 	if WarText.is_the_isthmus:
@@ -578,6 +604,15 @@ func show_war() -> void:
 	_show_the_staff()
 
 
+func _closed_places() -> Array[Vector2i]:
+	var closed: Array[Vector2i] = []
+	for places: Array in _cut_off.values():
+		for place: Vector2i in places:
+			if place not in closed:
+				closed.append(place)
+	return closed
+
+
 func _show_the_staff() -> void:
 	var lines: PackedStringArray = []
 	for station in _war.supply_station():
@@ -594,6 +629,10 @@ func _show_the_staff() -> void:
 	var leaders := _war.leaders_skill()
 	lines.append("Skill of the Platoon Leaders: ours %d%%, Soviet %d%%." % [leaders.x, leaders.y])
 	_staff.text = "\n".join(lines)
+	_automate_repairs.set_pressed_no_signal(_war.are_repairs_automatic())
+	var engineers := _war.engineers()
+	_free_engineers.text = "%d of %d platoons of engineers are free." % [engineers.free, engineers.all]
+	_repairs.show_repairs(_war, _war.strategic_points())
 
 
 func _show_the_defenses() -> void:
@@ -625,7 +664,8 @@ func _show_the_defenses() -> void:
 ## Each kind can be asked for once a day.
 func _offer_aircraft(fleet: Dictionary) -> void:
 	var button := _place_buttons[fleet.mission]
-	button.text = WarText.aircraft_left(fleet)
+	button.show()
+	button.text = WarText.aircraft_left(fleet.mission, fleet)
 	button.disabled = not fleet.can_be_asked_for or not WarText.can_set_out(fleet)
 	if fleet.is_asked_for:
 		button.tooltip_text = "The corps has to answer you."
@@ -686,7 +726,7 @@ func _marks(units: Array[Dictionary]) -> Array[Dictionary]:
 			var size := WarSession.battalion_size()
 			for battalion in WarText.commanded / size:
 				var its := companies.slice(battalion * size, (battalion + 1) * size)
-				marks.append(_together(its, _battalion(battalion), WarText.ROMAN[battalion % WarText.ROMAN.size()]))
+				marks.append(_together(its, WarText.battalion(battalion), WarText.ROMAN[battalion % WarText.ROMAN.size()]))
 				_marked.append(Vector2i(battalion * size, 0))
 		Level.COMPANY:
 			marks = companies
@@ -709,7 +749,7 @@ func _marks(units: Array[Dictionary]) -> Array[Dictionary]:
 ## Patrol goes until Headquarters hears of it.
 func _company(unit: int, known: Dictionary) -> Dictionary:
 	var mark := SituationMap.company(unit, known)
-	mark.merge({"men": known.men, "losses": known.losses, "ways": []})
+	mark.merge({"men": known.men, "losses": known.losses, "ways": [], "is_cut_off": unit in _cut_off})
 	var with_a_place := _war.unit_orders(unit).filter(func(order: Dictionary) -> bool: return "to" in order)
 	var orders := with_a_place.filter(func(order: Dictionary) -> bool: return order.task in PLACE_TASKS)
 	var patrols := with_a_place.filter(func(order: Dictionary) -> bool: return order.task == "patrol")
@@ -722,8 +762,9 @@ func _company(unit: int, known: Dictionary) -> Dictionary:
 
 ## Several companies as one, as old as the oldest news of them.
 func _together(companies: Array[Dictionary], its_name: String, label: String) -> Dictionary:
-	var all := {"name": its_name, "label": label, "men": 0, "losses": 0, "platoons": [] as Array[Vector2i], "labels": [] as Array[String], "ways": [], "written_at": companies[0].written_at, "located_at": PackedInt64Array(), "seen_at": 0}
+	var all := {"name": its_name, "label": label, "men": 0, "losses": 0, "platoons": [] as Array[Vector2i], "labels": [] as Array[String], "ways": [], "written_at": companies[0].written_at, "located_at": PackedInt64Array(), "seen_at": 0, "is_cut_off": false}
 	for company in companies:
+		all.is_cut_off = all.is_cut_off or company.is_cut_off
 		all.men += company.men
 		all.losses += company.losses
 		for part: String in ["platoons", "labels", "ways", "located_at"]:
@@ -739,6 +780,7 @@ func _one_platoon(unit: int, company: Dictionary, index: int, number: int) -> Di
 	var mark := {
 		"name": "%s of the %s" % [WarText.PLATOONS[number], company.name], "label": company.labels[index],
 		"platoons": [at] as Array[Vector2i], "labels": [company.labels[index]] as Array[String], "written_at": company.written_at, "located_at": PackedInt64Array([company.located_at[index]]), "ways": [],
+		"is_cut_off": company.is_cut_off,
 	}
 	for order in _war.unit_orders(unit):
 		if order.task in PLACE_TASKS:
@@ -759,6 +801,7 @@ func _show_unit(units: Array[Dictionary]) -> void:
 	for control in _for_a_company:
 		control.visible = _level == Level.COMPANY
 	_leads.visible = _level == Level.PLATOON
+	_of_its_commander.visible = _level != Level.PLATOON
 	_supplies.visible = _level != Level.PLATOON
 	for priority in _priorities:
 		var has_it := func(company: int) -> bool: return units[company].priority == priority
@@ -777,21 +820,34 @@ func _show_unit(units: Array[Dictionary]) -> void:
 		where = WarText.where(platoons[platoons.size() / 2])
 	_name.text = WarText.units[_chosen]
 	_place.text = where[0].to_upper() + where.substr(1)
-	var records: Array = WarText.SERVICE_RECORDS[_war.unit_temperament(_chosen)]
-	_record.text = "%s %s" % [records[_war.unit_service_record(_chosen, records.size())], WarText.STRENGTHS[_war.unit_strength(_chosen)]]
-	_regard.text = "Standing with you %d, trust in you %d, fear of you %d. Fights of the company: %d." % [unit.standing, unit.trust, unit.fear, unit.fights]
+	var temperament := _war.unit_temperament(_chosen)
+	var record := _war.unit_service_record(_chosen, WarText.SERVICE_RECORDS[temperament].size())
+	_show_its_commander(unit, _war.unit_commander(_chosen), temperament, record, _war.unit_strength(_chosen))
+	_regard.text += " Fights of the company: %d." % unit.fights
 	_strength.text = WarText.strength(unit)
-	_regard.visible = not unit.awaits_a_replacement
-	if unit.awaits_a_replacement:
-		_record.text = "A new commander is on the way. It takes 20 to 35 minutes."
-	for button in _punish:
-		button.disabled = unit.awaits_a_replacement
-	_engineers.disabled = unit.engineers_sent
-	_engineers.text = "Engineers sent" if unit.engineers_sent else "Send engineers"
+	var none_are_free: bool = _war.engineers().free == 0
+	_engineers.disabled = unit.engineers_sent or none_are_free
+	_engineers.text = "Engineers sent" if unit.engineers_sent else ("No engineers free" if none_are_free else "Send engineers")
 	_radio.visible = unit.radio_needs != ""
 	if _radio.visible:
 		_radio.text = WarText.RADIO_HELP[unit.radio_needs]
 	_orders.text = _latest_orders(_since_dawn(_chosen))
+
+
+func _show_its_commander(officer: Dictionary, its_name: String, temperament: String, record: int, strength: String) -> void:
+	_record.text = "%s. %s %s" % [its_name, WarText.SERVICE_RECORDS[temperament][record], WarText.STRENGTHS[strength]]
+	_regard.text = "Standing with you %d, trust in you %d, fear of you %d." % [officer.standing, officer.trust, officer.fear]
+	_regard.visible = not officer.awaits_a_replacement
+	if officer.awaits_a_replacement:
+		_record.text = "A new commander is on the way. It takes 20 to 35 minutes."
+	for button in _punish:
+		button.disabled = officer.awaits_a_replacement
+
+
+## The number of the officer who leads the chosen regiment, battalion or covering group.
+func _superior() -> int:
+	var above := _war.superiors_of(_chosen)
+	return above[0] if _level == Level.REGIMENT else above[-1]
 
 
 ## The regiment, a battalion or a single platoon.
@@ -803,6 +859,9 @@ func _show_more_or_less(units: Array[Dictionary]) -> void:
 		_strength.text = "It is %s. Its company passes your Order on, and the other platoons stay." % place
 		_orders.text = _latest_orders(_war.unit_orders(_chosen).filter(func(order: Dictionary) -> bool: return order.get("platoon", -1) == _platoon))
 		return
+	var superior := _war.superiors()[_superior()]
+	var record := _war.superior_service_record(_superior(), WarText.SERVICE_RECORDS[superior.temperament].size())
+	_show_its_commander(superior, superior.name, superior.temperament, record, superior.strength)
 	var men := 0
 	var losses := 0
 	var lines: PackedStringArray = []
@@ -853,12 +912,18 @@ func _show_choices() -> void:
 func _show_guns(guns: Dictionary) -> void:
 	var button := _place_buttons[GUNS]
 	button.text = "Guns, %d shells" % guns.shells
-	button.disabled = guns.shells < guns.shells_a_mission
+	button.disabled = guns.shells < guns.shells_a_mission or guns.positions.is_empty()
+	button.tooltip_text = ""
+	if guns.positions.is_empty():
+		button.tooltip_text = "No guns can fire: the enemy is too close to them, or there are none."
+	elif button.disabled:
+		button.tooltip_text = "Too few shells are left. One mission takes %d." % guns.shells_a_mission
 	if button.disabled and _picking == GUNS:
 		pick_a_place_for("")
 	for task in _place_buttons:
 		_place_buttons[task].set_pressed_no_signal(task == _picking)
 	_desk.show_prompt(_picking != "")
+	_map.aims_with = _picking
 	if _picking:
 		var prompt := PROMPTS[_picking]
 		_prompt.text = prompt if _picking in FOR_THE_DIVISION else prompt % _name_of_the_chosen()
@@ -874,6 +939,7 @@ func _since_dawn(unit: int) -> Array[Dictionary]:
 
 func _latest_orders(orders: Array[Dictionary]) -> String:
 	var lines: PackedStringArray = []
+	var superiors := _war.superiors()
 	for index in range(orders.size() - 1, maxi(orders.size() - 3, -1), -1):
 		var order := orders[index]
 		var progress := "with the Staff"
@@ -887,20 +953,22 @@ func _latest_orders(orders: Array[Dictionary]) -> String:
 		if "to" in order:
 			task += ", %s" % WarText.where(order.to)
 		lines.append("%s  %s: %s." % [WarText.clock(order.written_at), task, progress])
+		lines.append_array(WarText.passed_on(order.passed_on, superiors))
 	return "\n".join(lines)
 
 
 func _pick(place: Vector2i) -> void:
 	match _picking:
 		GUNS:
+			_is_not_there = not _war.guns_reach(place)
 			_war.shell(place)
 		FORT:
 			_is_not_there = not _war.a_fort_can_fire_at(place)
 			_war.ask_a_fort(place)
 		BURN:
 			_war.burn(place)
-		STRIKE, FIGHTERS, SCOUTS:
-			_war.ask_for_aircraft(_picking, place)
+		STRIKE, FIGHTERS, SCOUTS, SUPPLIES:
+			_war.ask_for_aircraft(_picking, place, _waits.button_pressed)
 		BUNKER:
 			_is_not_there = not _war.can_build_a_bunker_at(place)
 			_war.build_a_bunker(place)
@@ -946,11 +1014,17 @@ func _send_engineers() -> void:
 
 
 func _remove_commander() -> void:
-	_war.remove_commander(_chosen)
+	if _level == Level.COMPANY:
+		_war.remove_commander(_chosen)
+	else:
+		_war.remove_superior(_superior())
 
 
 func _execute_commander() -> void:
-	_war.execute_commander(_chosen)
+	if _level == Level.COMPANY:
+		_war.execute_commander(_chosen)
+	else:
+		_war.execute_superior(_superior())
 
 
 ## How far down the map begins.

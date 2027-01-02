@@ -148,7 +148,8 @@ impl Sector {
     /// For each group, whether neither a truck nor a sled can get to it from any of their depots.
     fn groups_without_a_way(&self) -> Vec<bool> {
         let depots = self.convoys.places_held_by(Side::Soviets, &self.holders);
-        let enemies = self.enemies_known_to(Side::Soviets);
+        let mut enemies = self.enemies_known_to(Side::Soviets);
+        enemies.extend(self.closed_to(Side::Soviets));
         // Sleds can go wherever trucks can.
         let by = (Side::Soviets, Transport::Sleds);
         let mut known: Vec<(Point, bool)> = Vec::new();

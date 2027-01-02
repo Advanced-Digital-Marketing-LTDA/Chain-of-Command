@@ -53,6 +53,15 @@ impl Temperament {
         }
     }
 
+    /// How many enemies they write of for each one that they know of.
+    pub(crate) fn counts_enemies(self) -> f32 {
+        match self {
+            Self::Cautious => 1.4,
+            Self::Steady => 1.0,
+            Self::Stubborn => 0.7,
+        }
+    }
+
     /// The losses they put in a Report.
     pub(crate) fn writes(self, losses: usize) -> usize {
         match self {

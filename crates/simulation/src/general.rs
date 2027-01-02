@@ -215,8 +215,8 @@ impl General {
         let believed = units.flat_map(|unit| unit.believed_at(sector.steps()).platoons);
         let mut finns = believed.flatten();
         let is_safe = finns.all(|at| distance(at, seen.at) > TOO_CLOSE_TO_BOMB);
-        if is_safe && seen.men >= WORTH_BOMBS && can_ask_for(sector, AirMission::Strike) {
-            sector.command(SectorCommand::AskForAircraft(AirMission::Strike, seen.at));
+        if is_safe && seen.men >= WORTH_BOMBS && can_ask_for(sector, AirMission::CloseSupport) {
+            sector.command(ask_for(AirMission::CloseSupport, seen.at));
         }
     }
 
@@ -288,10 +288,12 @@ impl General {
         for village in leaves {
             sector.command(SectorCommand::Burn(village));
         }
+        let cut_off_by = sector.places_that_cut_off();
         let lost_supplies: Vec<Place> = sector
             .known_holders()
             .filter(|(point, holder)| {
-                let is_ours = point.belongs_to == Side::Finns && land.supplies_come_through(point);
+                let is_ours = point.belongs_to == Side::Finns
+                    && (land.supplies_come_through(point) || cut_off_by.contains(&point.place));
                 let goes = self.tactics.guards_supplies;
                 goes && is_ours && *holder == Side::Soviets && !finns.posts.contains(&point.place)
             })
@@ -361,6 +363,11 @@ impl General {
                 sector.command(SectorCommand::RemoveCommander(unit));
             }
         }
+        for number in sector.superiors_in_disgrace() {
+            let why = sector.trace.why(Thing::Standing(Who::Superior(number)));
+            sector.trace.acts_on(why);
+            sector.command(SectorCommand::RemoveSuperior(number));
+        }
         sector.trace.acts_on(sector.trace.why(Thing::Day));
     }
 
@@ -379,7 +386,8 @@ impl General {
                     Claim::NeedSupplies => {
                         sector.command(SectorCommand::Prioritise(unit, Priority::High));
                     }
-                    Claim::NeedEngineers => sector.command(SectorCommand::SendEngineers(unit)),
+                    // Engineers go to every cut wire by themselves.
+                    Claim::NeedEngineers => {}
                     Claim::NeedHelp
                     | Claim::BrokenThrough
                     | Claim::Withdrawing
@@ -425,14 +433,21 @@ impl General {
 
     fn strikes_back(&mut self, sector: &mut Sector) {
         let now = sector.steps();
+        // Whatever cuts its own men off comes first.
+        let mut places = sector.places_that_cut_off();
         for place in std::mem::take(&mut self.lost) {
+            if !places.contains(&place) {
+                places.push(place);
+            }
+        }
+        for place in places {
             let mut units = sector.units().iter();
             let is_there = |at| distance(at, place) <= AT_ITS_POST;
             if units.any(|unit| middle(&unit.believed_at(now)).is_some_and(is_there)) {
                 continue;
             }
             if let Some(unit) = self.nearest_to(sector, place, now) {
-                sector.trace.acts_on(sector.trace.why(at(place)));
+                sector.trace.acts_on(sector.why_it_is_taken_back(place));
                 self.posts[unit] = Some(place);
                 self.send(sector, unit, Task::Attack(place));
             }
@@ -546,7 +561,9 @@ impl General {
                 sector.command(SectorCommand::AskAFort(seen.at));
                 return;
             }
-            sector.command(SectorCommand::Shell(seen.at));
+            if sector.guns_reach(seen.at) {
+                sector.command(SectorCommand::Shell(seen.at));
+            }
         }
     }
 
@@ -687,9 +704,15 @@ fn distance(a: Place, b: Place) -> f32 {
 /// Whether it makes sense to ask for more aircraft of this kind today.
 fn can_ask_for(sector: &Sector, mission: AirMission) -> bool {
     sector.has_generals_above()
-        && crate::air::grounds(sector.land, sector.land.front.parts[0], sector.steps()).is_none()
+        && mission.aircraft().is_there()
+        && crate::air::is_flown_in(sector.land, sector.land.front.parts[0], sector.steps())
         && !sector.has_asked_for_aircraft(mission)
         && !sector.has_just_been_refused(mission)
+}
+
+/// An AI never sends anyone into bad weather.
+fn ask_for(mission: AirMission, at: Place) -> SectorCommand {
+    SectorCommand::AskForAircraft(crate::AirPlan::usual(mission, at))
 }
 
 /// Every morning someone looks at the ground in front of the line, and fighters come once bombs have fallen.
@@ -699,17 +722,23 @@ fn looks_to_the_sky(sector: &mut Sector) {
         let parts = &sector.land.front.parts;
         let middle = parts[parts.len() / 2];
         sector.trace.acts_on(sector.trace.why(Thing::Day));
-        let command = SectorCommand::AskForAircraft(AirMission::Reconnaissance, middle);
+        let command = ask_for(AirMission::Reconnaissance, middle);
         sector.command(command);
+        sector.trace.has_acted();
+    }
+    let wanted = sector.wants_from_the_air(Side::Finns);
+    if let Some((place, _)) = wanted.filter(|_| can_ask_for(sector, AirMission::SupplyDrop)) {
+        sector.trace.acts_on(sector.trace.why(Thing::Day));
+        sector.command(ask_for(AirMission::SupplyDrop, place));
         sector.trace.has_acted();
     }
     let bombed = sector.sky.bombed.filter(|(_, at)| now < at + BOMBED_LATELY);
     let Some((place, _)) = bombed else { return };
-    if can_ask_for(sector, AirMission::Fighters) {
+    if can_ask_for(sector, AirMission::Patrol) {
         sector
             .trace
             .acts_on(sector.trace.why(Thing::Bombed(Side::Finns)));
-        sector.command(SectorCommand::AskForAircraft(AirMission::Fighters, place));
+        sector.command(ask_for(AirMission::Patrol, place));
         sector.trace.has_acted();
     }
 }
@@ -719,6 +748,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::trace::What;
     use crate::{Land, Reason};
 
     const GOOD: FinnishTactics = FinnishTactics {
@@ -814,6 +844,40 @@ mod tests {
             proptest::prop_assert!(posts.iter().all(is_its));
         }
 
+        /// A place that cuts companies off is attacked because of every one of them, and not because of those who
+        /// are cut off elsewhere.
+        #[test]
+        fn a_place_is_taken_back_because_of_those_it_cuts_off(
+            places in proptest::collection::vec(proptest::prelude::any::<proptest::sample::Index>(), 1..6), seed: u64,
+        ) {
+            let sector = &mut Sector::new(seed);
+            let mut general = good_general(sector);
+            general.sent_at.fill(None);
+            general.posts.fill(None);
+            general.lost.clear();
+            let points: Vec<Place> = sector.land.points.iter().map(|it| it.place).collect();
+            let by: Vec<Place> = places.iter().map(|it| *it.get(&points)).collect();
+            for (unit, place) in by.iter().enumerate() {
+                sector.cuts_off(unit, *place);
+            }
+            general.strikes_back(sector);
+            for (_, event) in sector.trace.all() {
+                let What::Orders(_, Task::Attack(place)) = event.what else { continue };
+                let mut because: Vec<Who> = event.causes.iter().map(|id| sector.trace.get(*id))
+                    .filter(|it| it.what == What::NoWayThrough).map(|it| it.who).collect();
+                because.sort_by_key(|it| format!("{it:?}"));
+                let cut_off = by.iter().enumerate().filter(|(_, it)| **it == place);
+                let cut_off: Vec<Who> = cut_off.map(|(unit, _)| Who::Company(unit)).collect();
+                proptest::prop_assert!(!cut_off.is_empty());
+                proptest::prop_assert_eq!(because, cut_off);
+            }
+            let is_attacked = |place: &Place| general.posts.contains(&Some(*place));
+            let units = sector.units().iter();
+            let held: Vec<Place> = units.filter_map(|it| middle(&it.believed_at(0))).collect();
+            let free = |place: &&Place| held.iter().all(|it| distance(*it, **place) > AT_ITS_POST);
+            proptest::prop_assert!(by.iter().find(free).is_none_or(is_attacked));
+        }
+
         /// The more enemies were seen there, the more companies attack a place, and never too few or too many.
         #[test]
         fn more_enemies_never_draw_fewer_companies(
@@ -829,7 +893,7 @@ mod tests {
                 general.acts_on(&[Alert::Directed], sector);
                 let attacks = |unit: &&crate::Unit| {
                     let mut orders = unit.dispatches().orders().iter();
-                    orders.any(|order| order.task == Task::Attack(place))
+                    orders.any(|order| order.asked == Task::Attack(place))
                 };
                 sector.units().iter().filter(attacks).count()
             };

@@ -563,7 +563,7 @@ impl ArmyDesk {
         responds(objection, &regard, [(); 3].map(|()| self.random.unit()))
     }
 
-    fn has_lied(&mut self, corps: &str, now: u64) {
+    pub(crate) fn has_lied(&mut self, corps: &str, now: u64) {
         let at = now + self.random.pick(FINDS_OUT_AFTER);
         self.known(corps).found_out_at.get_or_insert(at);
     }

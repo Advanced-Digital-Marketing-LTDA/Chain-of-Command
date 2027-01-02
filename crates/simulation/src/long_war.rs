@@ -173,12 +173,16 @@ impl Sector {
         self.trace.is_because(Thing::Relief, [id]);
     }
 
-    /// How many new men it can still use for its companies.
-    fn lacks(&self) -> usize {
+    pub(crate) fn companies_lack(&self) -> usize {
         let lacks = self
             .companies_left()
             .map(|unit| MEN.saturating_sub(unit.everyone()));
-        let lacks: usize = lacks.sum();
+        lacks.sum()
+    }
+
+    /// How many new men it can still use for its companies, its engineers and its railway crews.
+    pub(crate) fn lacks(&self) -> usize {
+        let lacks = self.companies_lack() + self.engineers.lack() + self.replacements.crews_lack();
         let on_the_way = self.convoys.new_men() + self.convoys.rail.men_on_the_way;
         lacks.saturating_sub(self.replacements.waiting() + on_the_way)
     }

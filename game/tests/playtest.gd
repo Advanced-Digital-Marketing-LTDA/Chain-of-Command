@@ -127,12 +127,49 @@ func check_the_sky(screen: CanvasLayer, tab: VBoxContainer, corps: Array, points
 	for name: String in corps:
 		var part := told.substr(told.find(name))
 		for fleet: Dictionary in war.aircraft_of(name):
-			var row := "|".join([WarText.AIR_MISSIONS[fleet.mission], fleet.left, fleet.in_the_air, fleet.can_fly, fleet.lost])
-			check(row in part, "the %s has its %s counted" % [name, fleet.mission])
+			var row := "|".join([AirOverview.KINDS[fleet.aircraft], fleet.left, fleet.in_the_air, fleet.planned, fleet.can_fly, fleet.lost])
+			check(row in part, "the %s has its %s counted" % [name, fleet.aircraft])
 		for mission: Dictionary in war.air_missions().filter(func(one: Dictionary) -> bool: return one.corps == name):
 			check(WarText.air_mission(mission, points) in part, "and the player reads what they do")
 		for report: Dictionary in war.air_reports().filter(func(one: Dictionary) -> bool: return one.corps == name).slice(0, AirReports.NEWEST):
 			check(WarText.air_report(report) in part, "and what came of it")
+
+
+## An enemy unit at this place, as `WarSession.enemy_units()` describes them.
+func an_enemy_unit(size: String, at: Vector2i) -> Dictionary:
+	return {
+		"size": size, "at": at, "reach": randi_range(250, 6000), "men": randi_range(1, 9000), "tanks": randi_range(0, 90),
+		"off_by": randi_range(10, 60), "seen_at": game.war.unix_time() - randi_range(0, 3600), "lasts": 7200,
+		"name": ["", "%dth Rifle Division" % randi_range(4, 200)].pick_random(), "under": ["", "%dth Rifle Corps" % randi_range(10, 60)].pick_random(),
+		"parts": PackedStringArray(), "by_aircraft": true, "found_by": [],
+	}
+
+
+## Everything that is known of an enemy unit can be read at its sign, which a smaller one never hides. `show` puts
+## these units on the map, and `place` says what is at a spot on it.
+func check_enemy_signs(map: Control, show: Callable, place: Callable) -> void:
+	var sizes: Array = MapSigns.ENEMY_UNITS.keys()
+	var at := map.size / 2.0
+	var holds := true
+	for _try in 30:
+		var middle := Vector2i(place.call(at))
+		var pair := [randi() % sizes.size(), randi() % sizes.size()]
+		pair.sort()
+		var units: Array[Dictionary] = []
+		for size: int in pair:
+			units.append(an_enemy_unit(sizes[size], middle))
+		var larger := units[1]
+		if randi() % 2 == 0:
+			units.reverse()
+		show.call(units)
+		var told: String = map._get_tooltip(at)
+		var of_the_same_size: bool = pair[0] == pair[1]
+		holds = holds and (told == WarText.enemy_unit(larger, map is SituationMap) or of_the_same_size and units.any(func(unit: Dictionary) -> bool: return told == WarText.enemy_unit(unit, map is SituationMap)))
+		for known: String in [larger.name, larger.under, str(larger.men), WarText.clock(larger.seen_at)]:
+			holds = holds and (of_the_same_size or known.is_empty() or known in told)
+	var none: Array[Dictionary] = []
+	show.call(none)
+	check(holds and "Soviet" not in map._get_tooltip(at), "the player reads what is known of an enemy at its sign, and the largest comes on top")
 
 
 func check(held: bool, what: String) -> void:

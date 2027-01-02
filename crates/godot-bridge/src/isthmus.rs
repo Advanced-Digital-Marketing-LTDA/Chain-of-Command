@@ -8,8 +8,8 @@ use std::thread::JoinHandle;
 
 use godot::prelude::*;
 use simulation::{
-    Extent, Far, Inks, Isthmus, Kind, Paint, Piece, Place, Point, REGIONS, Railways, Sheet,
-    Strongpoint, Walk,
+    Airfield, Extent, Far, Inks, Isthmus, Kind, Paint, Piece, Place, Point, REGIONS, Railways,
+    Sheet, Strongpoint, Walk,
 };
 
 use crate::land::{facing, rectangle};
@@ -654,12 +654,13 @@ impl IsthmusWalk {
         let stations = stations.map(|(name, at)| {
             vdict! { "name" => name, "at" => on_the_map(at), "kind" => "station" }
         });
-        let airfields = Isthmus::get().airfields().iter().map(|field| {
+        let airfields = Airfield::on_the_map().filter(|(_, at, _)| on_it(&Point::from(*at)));
+        let airfields = airfields.map(|(name, at, side)| {
             vdict! {
-                "name" => field.name.as_str(),
-                "at" => on_the_map(field.at.into()),
+                "name" => name,
+                "at" => on_the_map(at.into()),
                 "kind" => "airfield",
-                "side" => side_name(field.side),
+                "side" => side_name(side),
             }
         });
         stations.chain(airfields).collect()

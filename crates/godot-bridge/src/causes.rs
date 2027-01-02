@@ -3,9 +3,10 @@
 
 use godot::prelude::*;
 use simulation::{
-    AirMission, Answer, Claim, Command, Cut, Effort, Ending, EventId, FightResult, Goal, Happening,
-    Ice, JobKind, Judgement, Land, Move, Place, Priority, Punishment, RadioHelp, Reason, Refusal,
-    Response, Roll, Sector, Side, SquadTask, Task, Transport, Victory, Water, What, Who, Word,
+    AirMission, Answer, Change, Claim, Command, Cut, Effort, Ending, EventId, FightResult, Goal,
+    Happening, Harm, Ice, JobKind, Judgement, Land, Leads, Move, Place, Priority, Punishment,
+    REGIMENT, RadioHelp, Reason, Refusal, Response, Roll, Sector, Side, SquadTask, Task, Transport,
+    Victory, Water, What, Who, Word,
 };
 
 use crate::{WarSession, claim_name, map, supplies};
@@ -43,6 +44,25 @@ pub fn company(land: Land, roll: &Roll, unit: usize) -> String {
     format!("{} Company of {the}{regiment}", ordinal(unit % companies))
 }
 
+/// What an officer between the general and the companies leads.
+fn led_by(sector: &Sector, superior: usize) -> String {
+    let roll = sector.roll();
+    match sector.leads(superior) {
+        Leads::Regiment(regiment) => roll.regiments[regiment].clone(),
+        Leads::Battalion(battalion) => {
+            let its = format!("{} Battalion", ordinal(battalion % REGIMENT));
+            match &roll.regiments[..] {
+                [_] => its,
+                regiments => format!("{its} of {}", regiments[battalion / REGIMENT]),
+            }
+        }
+        Leads::CoveringGroup => {
+            let group = sector.land().setting().covering_group();
+            group.expect("it covers the main line").into()
+        }
+    }
+}
+
 fn name(sector: &Sector, who: Who) -> String {
     let (land, roll) = (sector.land(), sector.roll());
     match who {
@@ -51,6 +71,10 @@ fn name(sector: &Sector, who: Who) -> String {
         }
         Who::General if land == Land::summa() => "The Branch General".into(),
         Who::General => "The Division General".into(),
+        Who::Superior(number) => {
+            let officer = sector.superiors()[number].officer();
+            format!("{}, {}", officer.name(), led_by(sector, number))
+        }
         Who::Company(unit) => company(land, roll, unit),
         Who::Platoon(unit, platoon) => {
             format!(
@@ -73,6 +97,7 @@ fn name(sector: &Sector, who: Who) -> String {
 fn level(who: Who) -> &'static str {
     match who {
         Who::Above(_) | Who::General => "general",
+        Who::Superior(_) => "superiors",
         Who::Company(_) | Who::Tanks(_) => "companies",
         Who::Platoon(..) => "platoons",
         Who::Squad(..) => "squads",
@@ -103,6 +128,7 @@ fn matter(what: What) -> &'static str {
         | What::Commands(_)
         | What::Answers(_)
         | What::CarriesOut(_)
+        | What::ChangesTheOrder(..)
         | What::Refuses(_)
         | What::Obeys(_)
         | What::Disobeys
@@ -121,6 +147,7 @@ fn matter(what: What) -> &'static str {
         | What::OrdersABunker(_)
         | What::OrdersToBurn(_)
         | What::AsksAFort(_)
+        | What::MovesGuns(..)
         | What::AsksForAircraft(..) => "commands",
         What::IsDirected(_)
         | What::AircraftAreSent(..)
@@ -132,6 +159,7 @@ fn matter(what: What) -> &'static str {
         | What::SquadOrderArrives(_)
         | What::SquadOrderIsLost(_)
         | What::Writes { .. }
+        | What::ChangesTheReport(..)
         | What::ReportArrives(..)
         | What::WritesToTheCorps(_)
         | What::ReportIsLost(_)
@@ -156,11 +184,14 @@ fn matter(what: What) -> &'static str {
         | What::SovietGunsFire
         | What::ShootsAt(_)
         | What::BunkerIsLost
-        | What::BunkerIsRebuilt
+        | What::BunkerIsRebuilt(..)
+        | What::AirfieldIsBombed { .. }
         | What::BunkerIsBuilt(_)
         | What::DigsATrench(_)
         | What::HousesBurn(_)
         | What::AircraftBomb(..)
+        | What::AircraftDropSupplies(..)
+        | What::FallForAFalseMark(..)
         | What::ShootsDownAircraft(_)
         | What::TakesPoint(..)
         | What::NeighboursTakePoint(..) => "fights",
@@ -191,6 +222,8 @@ fn matter(what: What) -> &'static str {
         | What::HitsAnOwnMan
         | What::MurdersAnOwnMan => "fates",
         What::DepotsAreFilled { .. }
+        | What::AirfieldIsRepaired(_)
+        | What::RepairCrewsFall(_)
         | What::TruckIsLoaded { .. }
         | What::TruckIsLost(..)
         | What::NoWayThrough
@@ -306,6 +339,24 @@ fn command(command: Command) -> String {
 /// Whatever goes up or down, such as "Morale 40 to 35".
 fn changes(what: &str, from: impl std::fmt::Display, to: impl std::fmt::Display) -> String {
     format!("{what} {from} to {to}")
+}
+
+fn changes_to_an_order(change: Change) -> &'static str {
+    match change {
+        Change::StopsShort => "ends the attack before the place that was ordered, for",
+        Change::Later => "holds back the Order to withdraw, for",
+        other => unreachable!("no Order is changed like this: {other:?}"),
+    }
+}
+
+fn changes_to_a_report(change: Change) -> &'static str {
+    match change {
+        Change::MoreLosses => "writes of more losses in",
+        Change::FewerLosses => "writes of fewer losses in",
+        Change::MoreEnemies => "writes of more enemies in",
+        Change::HidesTrouble => "leaves the trouble out of",
+        other => unreachable!("no Report is changed like this: {other:?}"),
+    }
 }
 
 fn fares(what: What) -> String {
@@ -503,17 +554,38 @@ fn words(sector: &Sector, what: What) -> String {
             "the corps sends no {}, because {}",
             aircraft(mission),
             match refusal {
-                Refusal::Dark => "it would be dark by then",
-                Refusal::Weather => "nobody flies in this weather",
+                Refusal::Weather => "the weather is too bad",
                 Refusal::Lost => "it has none",
                 Refusal::NoneLeft => "all of them have flown today",
                 Refusal::InTheAir => "all of them are in the air",
                 Refusal::OthersFirst => "the last ones are kept for other generals",
                 Refusal::CorpsRefuses => "its general said no",
+                Refusal::OnTheMove => "all of them are moving to another airfield",
+                Refusal::Elsewhere => "they wait at another airfield until theirs is open",
+                Refusal::NoAirfield => "their airfield is closed or has no fuel and bombs",
             }
         ),
         What::AircraftBomb(side, _) => format!("{} aircraft drop bombs {{place}}", whose(side)),
+        What::AircraftDropSupplies(side, _) => {
+            format!("{} aircraft drop supplies {{place}}", whose(side))
+        }
+        What::FallForAFalseMark(side, _) => {
+            format!("{} aircraft fall for a false mark {{place}}", whose(side))
+        }
         What::AircraftSpot(side, _) => format!("{} aircraft see enemies {{place}}", whose(side)),
+        What::AirfieldIsBombed {
+            side: whose,
+            craters,
+            aircraft,
+            loads,
+            ..
+        } => format!(
+            "bombs hit the {} airfield {{place}}: {craters} craters in the runway, {aircraft} aircraft destroyed, \
+             fuel and bombs for {loads} aircraft lost",
+            side(whose)
+        ),
+        What::AirfieldIsRepaired(_) => "the runway {place} is repaired".into(),
+        What::MovesGuns(mm, _) => format!("sends {mm} mm anti-aircraft guns {{place}}"),
         What::ShootsDownAircraft(side) => format!("shoots down a {} aircraft", whose(side)),
         What::MovesTheFront(line) => {
             let name = Land::name_of_line(line, &[sector.land()]);
@@ -570,6 +642,14 @@ fn words(sector: &Sector, what: What) -> String {
         What::OrderIsLost(task) => format!("the Order to {} is lost", order(task)),
         What::SquadOrderArrives(task) => format!("gets the Order to {}", squad_order(task)),
         What::SquadOrderIsLost(task) => format!("the Order to {} is lost", squad_order(task)),
+        What::ChangesTheOrder(whom, change) => {
+            format!("{} the {}", changes_to_an_order(change), name(sector, whom))
+        }
+        What::ChangesTheReport(whom, change) => format!(
+            "{} the Report from the {}",
+            changes_to_a_report(change),
+            name(sector, whom)
+        ),
         What::Refuses(task) => format!("refuses to {}", order(task)),
         What::Obeys(task) => format!("now obeys the Order to {}", order(task)),
         What::Writes {
@@ -635,7 +715,13 @@ fn words(sector: &Sector, what: What) -> String {
         What::SovietGunsFire => "the Soviet guns fire".into(),
         What::ShootsAt(group) => format!("shoots at {}", name(sector, Who::Soviets(group))),
         What::BunkerIsLost => "loses a bunker".into(),
-        What::BunkerIsRebuilt => "a bunker is repaired".into(),
+        What::BunkerIsRebuilt(_, Harm::Damaged) => {
+            "engineers have repaired a bunker {place}".into()
+        }
+        What::BunkerIsRebuilt(_, Harm::Destroyed) => {
+            "engineers have built a bunker of logs in place of the lost one {place}".into()
+        }
+        What::RepairCrewsFall(number) => format!("the repair crews lose {}", men(number)),
         What::WireIsCut => "its telephone wire is cut".into(),
         What::WireIsMended => "its telephone works again".into(),
         What::RadioIsLost => "its radio is lost".into(),
@@ -739,9 +825,13 @@ fn words(sector: &Sector, what: What) -> String {
 
 fn aircraft(mission: AirMission) -> &'static str {
     match mission {
-        AirMission::Strike => "bombers",
-        AirMission::Fighters => "fighters",
+        AirMission::CloseSupport => "bombers against troops",
+        AirMission::Interdiction => "bombers against supplies",
+        AirMission::AirfieldAttack => "bombers against an airfield",
+        AirMission::Patrol => "fighters on patrol",
+        AirMission::Interception => "fighters against bombers",
         AirMission::Reconnaissance => "reconnaissance aircraft",
+        AirMission::SupplyDrop => "aircraft with supplies",
     }
 }
 
@@ -771,6 +861,12 @@ fn place(what: What) -> Option<Place> {
         | What::AsksForAircraft(_, place)
         | What::AircraftAreSent(_, place)
         | What::AircraftBomb(_, place)
+        | What::AircraftDropSupplies(_, place)
+        | What::FallForAFalseMark(_, place)
+        | What::AirfieldIsBombed { at: place, .. }
+        | What::AirfieldIsRepaired(place)
+        | What::MovesGuns(_, place)
+        | What::BunkerIsRebuilt(place, _)
         | What::AircraftSpot(_, place)
         | What::CallsShells(place)
         | What::SendsAPatrol(place)

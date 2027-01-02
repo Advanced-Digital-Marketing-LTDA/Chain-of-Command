@@ -17,13 +17,18 @@ func play() -> void:
 	await _check_the_tabs()
 	_check_the_news()
 	_check_what_is_known()
+	_check_the_enemy()
 	_check_where_names_go()
 	await _check_an_order_to_hold()
 	await _check_orders_on_the_map()
 	await _check_the_aircraft()
+	await _check_the_airfields()
+	await _check_a_move()
+	await _check_the_repairs()
 	await _check_a_request()
 	await _check_a_removal()
 	await _check_the_night()
+	await _check_who_was_reported()
 	await _check_a_save()
 	await _check_other_posts()
 	_check_the_words()
@@ -209,29 +214,20 @@ func _check_the_aircraft() -> void:
 	war.set_paused(true)
 	await frames(2)
 	var air := war.corps_air()
+	var told := _screen._air._fleets.find_children("*", "Label", true, false).map(func(label: Label) -> String: return label.text)
 	for fleet: Dictionary in air.fleets:
-		check(reads(WarText.AIR_MISSIONS[fleet.mission]) and _screen._air.buttons[fleet.mission].text == WarText.aircraft_left(fleet), "the %s that are left are counted" % fleet.mission)
-		check(_screen._air.buttons[fleet.mission].disabled != WarText.can_set_out(fleet), "only aircraft that can fly are sent")
-	var keys: Dictionary[String, Key] = {"strike": KEY_T, "fighters": KEY_V, "reconnaissance": KEY_L}
-	for mission in keys:
-		if _screen._air.buttons[mission].disabled:
+		var row := [AirOverview.KINDS[fleet.aircraft], fleet.left, fleet.in_the_air, fleet.planned, fleet.can_fly, fleet.lost].map(func(it: Variant) -> String: return str(it))
+		check("|".join(row) in "|".join(told), "the %s are counted" % fleet.aircraft)
+	await _check_the_flying_weather()
+	for mission: String in AirDesk.KEYS:
+		var there: Array = air.fleets.filter(func(fleet: Dictionary) -> bool: return fleet.aircraft == WarText.FLOWN_BY[mission])
+		check(_screen._air.buttons[mission].visible == not there.is_empty(), "only aircraft that the side has are offered")
+		if there.is_empty():
 			continue
-		var point: Dictionary = war.corps().points.pick_random()
-		await press_key(keys[mission])
-		await release_key(keys[mission])
-		check(reads(AirDesk.PROMPTS[mission]), "the player is asked where")
-		_screen.pick(Vector2(point.at))
-		check(war.corps_air().sent.any(func(sent: Dictionary) -> bool: return sent.mission == mission and sent.at == point.at), "aircraft go to the Strategic Point that was picked")
-		await fast_forward_until(func() -> bool: return war.corps_air().sent.is_empty(), 60)
-		war.set_paused(true)
-		await frames(2)
-		air = war.corps_air()
-		var flights: Array = air.flights.filter(func(flight: Dictionary) -> bool: return flight.mission == mission and flight.at == point.at)
-		var order: Dictionary = air.orders.filter(func(one: Dictionary) -> bool: return one.mission == mission and one.at == point.at)[0]
-		check((flights.size() == 1) == (order.refusal == ""), "they set out, or the Staff says why not")
-		check(reads(WarText.air_order(order, war.corps().points)), "the player reads what was decided")
-		for flight: Dictionary in flights:
-			check(reads(WarText.air_mission(flight, war.corps().points)), "the player sees what they do")
+		var its: Dictionary = there[0]
+		check(_screen._air.buttons[mission].disabled == (its.left == 0), "only aircraft that are left are sent")
+		if its.left > 0:
+			await _check_a_plan(mission)
 	await _check_the_reports()
 	await _check_an_answer()
 	var was_automatic := war.is_air_automatic()
@@ -241,6 +237,165 @@ func _check_the_aircraft() -> void:
 	await press_key(KEY_U)
 	await release_key(KEY_U)
 	check(war.is_air_automatic() == was_automatic, "and not any more")
+
+
+## The player reads when it is good to fly, and chooses whether to hear of it.
+func _check_the_flying_weather() -> void:
+	var war: WarSession = game.war
+	check(reads(WarText.flying_weather(war.flying_weather(), war.unix_time())), "the player reads when it is good to fly")
+	for wants: bool in [not war.hears_of_flying_weather(), war.hears_of_flying_weather()]:
+		_screen._air._tells.button_pressed = wants
+		await frames(2)
+		check(war.hears_of_flying_weather() == wants, "and chooses whether to hear of it")
+
+
+## The key of an Air Mission and a click on the map open its plan. Whatever the player chooses there is what the
+## corps sends or plans, and a plan can be called off.
+func _check_a_plan(mission: String) -> void:
+	var war: WarSession = game.war
+	var key := OS.find_keycode_from_string(AirDesk.KEYS[mission])
+	var point: Dictionary = war.corps().points.pick_random()
+	if mission == "airfield_attack":
+		point = IsthmusWalk.landmarks().filter(func(landmark: Dictionary) -> bool: return landmark.kind == "airfield" and landmark.side == "soviets").pick_random()
+		point = {"at": Vector2i(point.at)}
+	var planner := _screen._air._planner
+	await press_key(key)
+	await release_key(key)
+	check(reads(AirDesk.PROMPTS[mission]), "the player is asked where")
+	check(_screen._cover.visible == (mission == "interception"), "the map shows where fighters are in time while the player picks a place for them")
+	_screen.pick(Vector2(point.at))
+	await frames(2)
+	check(_screen._cover.visible == (mission == "interception"), "and as long as they are planned")
+	if mission == "interception":
+		_check_the_cover()
+	check(planner.is_visible_in_tree() and planner.plan.mission == mission and planner.plan.at == point.at, "the plan is about the place that was picked")
+	var choice: String = WarText.IN_BAD_WEATHER.keys().pick_random()
+	if mission != "interception":
+		await press_button(WarText.IN_BAD_WEATHER[choice])
+		check(planner.plan.in_bad_weather == choice, "the player says what they do in bad weather")
+	var is_later := randf() < 0.5
+	if is_later:
+		await press_button("Later")
+		for _step in randi_range(1, 60):
+			planner.go_at(planner.plan.over_at + [AirPlanner.DAY, -AirPlanner.DAY, AirPlanner.HALF_AN_HOUR, -AirPlanner.HALF_AN_HOUR].pick_random())
+			check(planner.plan.over_at > war.unix_time(), "nobody is planned for the past")
+	for number: Dictionary in [planner._aircraft, planner._escort]:
+		var slider: HSlider = number.slider
+		slider.value = randi_range(int(slider.min_value), int(slider.max_value))
+	await frames(2)
+	var plan := planner.plan.duplicate()
+	var outlook := war.air_outlook(plan)
+	check(plan.aircraft <= outlook.free and plan.escort <= outlook.free_escort, "nobody plans with more than are free")
+	check(reads(WarText.air_outlook(mission, outlook)), "the player reads what to expect")
+	if outlook.free == 0:
+		check(planner._go.disabled, "nobody can go")
+		await press_button("Cancel")
+		return
+	await press_button("Plan it" if is_later else "Send them")
+	check(not _screen._cover.visible, "the map is clear again")
+	check(war.corps_air().sent.has(plan), "what was planned is what is sent")
+	await fast_forward_until(func() -> bool: return war.corps_air().sent.is_empty(), 60)
+	war.set_paused(true)
+	await frames(2)
+	var air := war.corps_air()
+	var order: Dictionary = air.orders.filter(func(one: Dictionary) -> bool: return one.mission == mission and one.at == point.at)[0]
+	check(reads(WarText.air_order(order, war.corps().points)), "the player reads what was decided")
+	var is_it := func(one: Dictionary) -> bool: return one.mission == mission and one.at == point.at
+	var flights: Array = air.flights.filter(is_it)
+	var planned: Array = air.planned.filter(is_it)
+	check(flights.size() + planned.size() == (1 if order.refusal == "" else 0), "they set out or wait, or the Staff says why not")
+	for flight: Dictionary in flights:
+		check(reads(WarText.air_mission(flight, war.corps().points)), "the player sees what they do")
+	for one: Dictionary in planned:
+		check(reads(WarText.planned_mission(one, war.corps().points)), "the player sees what is planned")
+		war.corps_calls_off_aircraft(one.id)
+		await frames(2)
+		check(not war.corps_air().planned.any(is_it), "and can call it off")
+
+
+## What the planner says fits what the map shows: inside the line, and only there, the fighters are in time.
+func _check_the_cover() -> void:
+	var war: WarSession = game.war
+	for cover in war.air_covers():
+		check(WarText.cover(cover).contains(cover.name), "the map names %s" % cover.name)
+	for station in war.air_stations().filter(func(one: Dictionary) -> bool: return one.aircraft == "fighters" and not one.has("to")):
+		check(war.air_covers().any(func(cover: Dictionary) -> bool: return cover.name == station.at), "every airfield with fighters has its line")
+
+
+## Aircraft that are sent to another airfield are on their way there for the time that the choice has named.
+func _check_a_move() -> void:
+	var war: WarSession = game.war
+	war.set_paused(true)
+	_screen._desk.show_tab(Desk.AIR)
+	await frames(2)
+	for station in war.air_stations():
+		check(reads(WarText.air_station(station)), "the player reads where the %s are" % station.aircraft)
+	var all := war.air_stations().filter(func(one: Dictionary) -> bool: return not one.can_go_to.is_empty())
+	if all.is_empty():
+		return
+	var moved: Dictionary = all.pick_random()
+	var number := randi_range(1, moved.can_go_to.size())
+	var to: Dictionary = moved.can_go_to[number - 1]
+	var choice: OptionButton = _screen._air._stations.find_children("*", "OptionButton", true, false)[all.find(moved)]
+	check(to.name in choice.get_item_text(number) and WarText.how_long(to.takes) in choice.get_item_text(number), "the choice says where they go and how long that takes")
+	var asked_at := war.unix_time()
+	choice.item_selected.emit(number)
+	var find := func() -> Dictionary:
+		return war.air_stations().filter(func(one: Dictionary) -> bool: return one.division == moved.division and one.aircraft == moved.aircraft)[0]
+	await fast_forward_until(func() -> bool: return find.call().has("to"), 60)
+	war.set_paused(true)
+	await frames(2)
+	var now: Dictionary = find.call()
+	check(now.to == to.name and now.ready_at >= asked_at + to.takes, "they move there, and it takes its time")
+	check(reads(WarText.air_station(now)) and now.can_go_to.is_empty(), "and the player reads when they are ready")
+
+
+## The player reads how each airfield is, and guns that are sent from one place are missing there. Early in the
+## war, some corps have no guns but those of the airfields.
+func _check_the_airfields() -> void:
+	var war: WarSession = game.war
+	war.set_paused(true)
+	_screen._desk.show_tab(Desk.AIR)
+	await frames(2)
+	for field in war.airfields():
+		check(reads(WarText.airfield(field)), "%s is on the list" % field.name)
+	if war.corps_guns().is_empty():
+		return
+	var guns: Dictionary = war.corps_guns().pick_random()
+	var to: Dictionary = war.airfields().pick_random()
+	var at_divisions := _count_of(war.corps_guns(), guns.mm)
+	var there := _count_of(to.guns, guns.mm)
+	var choices := _screen._air._airfields.find_children("*", "OptionButton", true, false)
+	var choice: OptionButton = choices[war.corps_guns().find(guns)]
+	for item in choice.item_count:
+		if to.name in choice.get_item_text(item):
+			choice.item_selected.emit(item)
+	await fast_forward_until(func() -> bool: return _count_of(war.corps_guns(), guns.mm) < at_divisions, 60)
+	war.set_paused(true)
+	await frames(2)
+	var now: Dictionary = war.airfields().filter(func(field: Dictionary) -> bool: return field.number == to.number)[0]
+	check(_count_of(now.guns, guns.mm) == there + guns.guns and reads(WarText.airfield(now)), "the guns are on their way to the airfield")
+	check(_count_of(war.corps_guns(), guns.mm) == at_divisions - guns.guns, "and gone from where they were")
+
+
+func _count_of(all: Array, mm: int) -> int:
+	return all.filter(func(guns: Dictionary) -> bool: return guns.mm == mm).reduce(func(sum: int, guns: Dictionary) -> int: return sum + guns.guns, 0)
+
+
+## Everything that is broken is on the list, and a press marks it on the map.
+func _check_the_repairs() -> void:
+	var war: WarSession = game.war
+	_screen._desk.show_tab(Desk.OVERVIEW)
+	await fast_forward_until(func() -> bool: return not war.repairs().is_empty())
+	war.set_paused(true)
+	await frames(2)
+	var points: Array = war.corps().points
+	for repair in war.repairs().slice(0, RepairList.NEWEST):
+		var text := WarText.repair(repair, points, war.unix_time())
+		check(offers(text), "a broken %s is on the list" % repair.what)
+		await press_button(text)
+		var spot: Vector2 = _screen._map.spot(repair.at)
+		check(_screen._marker.is_visible_in_tree() and Rect2(Vector2.ZERO, _screen._map.size).has_point(spot), "and a press shows it on the map")
 
 
 ## Once aircraft are back, the player reads what each of their Air Missions did. The weather can keep all of them
@@ -262,10 +417,10 @@ func _check_the_reports() -> void:
 func _any_report() -> Dictionary:
 	var numbers := range(2, 99)
 	numbers.shuffle()
-	var toll := func() -> Dictionary: return {"men": numbers.pop_back(), "trucks": numbers.pop_back(), "goods": float(numbers.pop_back()), "cuts": numbers.pop_back()}
-	var told := {"finns": toll.call(), "soviets": toll.call(), "burns": randf() < 0.5, "places": numbers.pop_back(), "men": numbers.pop_back(), "tanks": numbers.pop_back(), "has_fought": true, "shot_down": numbers.pop_back()}
+	var toll := func() -> Dictionary: return {"men": numbers.pop_back(), "trucks": numbers.pop_back(), "goods": float(numbers.pop_back()), "cuts": numbers.pop_back(), "aircraft": numbers.pop_back(), "craters": numbers.pop_back()}
+	var told := {"finns": toll.call(), "soviets": toll.call(), "burns": randf() < 0.5, "places": numbers.pop_back(), "men": numbers.pop_back(), "tanks": numbers.pop_back(), "has_fought": true, "shot_down": numbers.pop_back(), "dropped": float(numbers.pop_back()), "reached": float(numbers.pop_back()), "taken": float(numbers.pop_back())}
 	var sent: int = randi_range(1, 4)
-	return {"mission": WarText.AIR_MISSIONS.keys().pick_random(), "sent": sent, "came_back": randi_range(0, sent), "told": told}
+	return {"mission": WarText.AIR_MISSIONS.keys().pick_random(), "sent": sent, "came_back": randi_range(0, sent), "escort_sent": 0, "escort_came_back": 0, "told": told}
 
 
 ## The player reads every number that the crews know, and none if nobody came back to tell.
@@ -273,8 +428,9 @@ func _check_a_report(report: Dictionary) -> void:
 	var text := WarText.air_report(report)
 	var told: Dictionary = report.told
 	var numbers: Array = [told.men, told.tanks, told.places, told.shot_down]
-	if report.mission == "strike":
+	if WarText.FLOWN_BY[report.mission] == "bombers":
 		numbers += told.finns.values() + told.soviets.values()
+	numbers += [told.dropped, told.reached, told.taken]
 	var words := RegEx.create_from_string("\\d+").search_all(text).map(func(found: RegExMatch) -> int: return int(found.get_string()))
 	var reads_all := numbers.all(func(number: float) -> bool: return int(number) in words)
 	check(reads_all if report.came_back else words.is_empty(), "the report of the %s says what is known" % report.mission)
@@ -327,6 +483,21 @@ func _check_the_night() -> void:
 	var day := war.unix_time() / 86400
 	await fast_forward_until(func() -> bool: return war.unix_time() / 86400 > day)
 	check(war.ending() == "" and not game.get_node("DayEnd").visible and war.is_corps_general(), "nobody stops the war at midnight")
+
+
+func _check_the_enemy() -> void:
+	var war: WarSession = game.war
+	check(war.enemy_units().is_empty() and _screen._map._enemies.is_empty(), "nobody knows of any enemy before a Report")
+	check_enemy_signs(_screen._map, func(units: Array[Dictionary]) -> void: _screen._map.shows_the_enemy(units, war.unix_time()), _screen._map.place)
+
+
+## By now someone has told of the enemy. The map shows that and nothing else.
+func _check_who_was_reported() -> void:
+	var war: WarSession = game.war
+	await fast_forward_until(func() -> bool: return not war.enemy_units().is_empty())
+	war.set_paused(true)
+	await frames(2)
+	check(_screen._map._enemies == MapSigns.by_size(war.enemy_units()), "every enemy who was reported is on the map")
 
 
 func _check_a_save() -> void:

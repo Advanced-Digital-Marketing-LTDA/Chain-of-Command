@@ -258,6 +258,10 @@ pub enum Alert {
     AircraftAnswered,
     /// A division asks the player for aircraft, who commands the corps.
     AirSupportAskedFor,
+    /// The weather has become good to fly in, for a Corps General who decides about aircraft.
+    GoodToFly,
+    /// Bombs have landed on a Finnish airfield.
+    AirfieldBombed,
     /// Bombs fall close to the platoon.
     BombsFall,
     /// A company of the player's division has written that something is wrong.
@@ -284,7 +288,10 @@ pub enum Alert {
 impl Alert {
     /// Whether the player reads of it whenever they like, and time goes on as fast as before.
     pub(crate) fn can_wait(self) -> bool {
-        matches!(self, Self::ReportArrived | Self::AircraftAnswered)
+        matches!(
+            self,
+            Self::ReportArrived | Self::AircraftAnswered | Self::AirfieldBombed
+        )
     }
 
     /// Whether nobody marches on after this.
@@ -489,6 +496,17 @@ impl War {
     /// The platoon goes for Soviets from the sector who stay where they are.
     pub(crate) fn comes_upon(&mut self, soviets: Attackers, there: Spot) {
         self.battle.will_meet(self.steps + 1, soviets, there);
+    }
+
+    /// Whether a shell of the Soviet guns falls on the next step, unless it is the first before an attack.
+    pub(crate) fn is_about_to_be_shelled(&self) -> bool {
+        self.shelling.falls_at(self.steps + 1)
+    }
+
+    /// The Soviet guns are too far away to begin a barrage, or to go on with it.
+    pub(crate) fn is_out_of_their_reach(&mut self) {
+        self.shelling
+            .is_lost_from_sight(self.steps + 1, &mut self.random);
     }
 
     /// A shell of the Finnish guns lands here on the next step.
@@ -1513,7 +1531,7 @@ impl War {
     }
 
     /// The AI Platoon Leader has the platoon go back.
-    fn goes_back(&mut self, is_ordered: bool) {
+    pub(crate) fn goes_back(&mut self, is_ordered: bool) {
         let platoon = self.trace.platoon();
         let why = [
             Thing::Order(platoon),
@@ -1521,6 +1539,9 @@ impl War {
             Thing::Blows,
             Thing::Nerves(platoon),
         ];
+        // A player who led it might have stayed, whatever the platoon has lost.
+        let leader = (self.post == Post::PlatoonLeader).then_some(Thing::PlayerFell);
+        let why = why.into_iter().chain(leader);
         let because = self.trace.why_all(why);
         let what = What::Withdraws { is_ordered };
         let id = self.trace.happens(self.steps, platoon, what, because);

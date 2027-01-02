@@ -420,7 +420,12 @@ impl Sector {
             is_ours && *holder == Side::Soviets
         });
         let lost = lost.map(|(point, _)| point.place);
-        let away = |place: &Place| self.land.away_from_the_line((*place).into());
+        // Whatever cuts its men off comes first.
+        let cut_off_by = self.places_that_cut_off();
+        let away = |place: &Place| {
+            let away = self.land.away_from_the_line((*place).into());
+            (!cut_off_by.contains(place), away)
+        };
         let lines: Vec<Line> = self.land.lines().iter().map(|land| land.line()).collect();
         let holds = lines.iter().position(|line| *line == self.land.line());
         Situation {
@@ -430,7 +435,10 @@ impl Sector {
             pressure: soviets / finns.max(1) as f32,
             breached_for,
             is_main: false,
-            lost: lost.min_by(|a, b| away(a).total_cmp(&away(b))),
+            lost: lost.min_by(|a, b| {
+                let (a, b) = (away(a), away(b));
+                a.0.cmp(&b.0).then(a.1.total_cmp(&b.1))
+            }),
             middle,
         }
     }

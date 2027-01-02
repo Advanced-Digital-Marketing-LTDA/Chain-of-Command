@@ -134,6 +134,12 @@ func _press(key: Key) -> void:
 
 
 ## Keeps the place under the mouse where it is.
+## Moves the map so that this place is in the middle, unless it is in sight already.
+func brings_into_view(at: Vector2) -> void:
+	if not _shown().has_point(at):
+		middle = at
+
+
 func _zoom(by: float, at: Vector2) -> void:
 	var fixed := place(at)
 	var whole := IsthmusWalk.bounds().size / size

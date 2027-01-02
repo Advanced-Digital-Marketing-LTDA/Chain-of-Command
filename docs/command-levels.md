@@ -27,14 +27,15 @@ Andrew's plan of 27 and 28 December 2026 for how each level of the chain of comm
 
 The player's side in the Winter War is always Finland.
 
-In phases 1 and 2, regiments and battalions are only a way for the Division General to select many companies at once.
+The Division General can choose a regiment or a battalion to send all of its companies at once. Since phase 3, each also has a commander.
 
 ## The commanders in between
 
 Phase 3 puts people in place of the unseen Staff between the Division General and the companies.
 
-- Each regiment, battalion and company has a commander with a name, a Temperament, Standing, Trust and Fear. Only the AI plays them.
-- Orders pass through each of them. They can change how an Order is carried out and what a Report says.
+- Each regiment, battalion and company has a commander with a made-up name, a Temperament, Standing, Trust and Fear. The group that covers the main line has one too. Only the AI plays them.
+- Orders pass through each of them. They can change how an Order is carried out and what a Report says. [Orders and Reports](orders-and-reports.md#regiment-and-battalion-commanders) has the rules.
+- The player can remove or execute each of them, like a company commander.
 
 **Done when:** the player can see which officer passed on each Order and how they changed it.
 
@@ -62,7 +63,7 @@ Every level has its own view of the map and its own list of units. In the end, e
 
 Platoon Leaders and Squad Leaders carry binoculars. [First person](first-person.md) has the rules for fighting in first person.
 
-Orders go down one level at a time, and Reports come back up. The unseen Staff fills the layers that nobody plays: regiments and battalions, between the Division General and the companies. It also places each company's platoons, as in the pilot.
+Orders go down one level at a time, and Reports come back up. Between the Division General and the companies, they go through the commanders of regiments and battalions. The unseen Staff places each company's platoons, as in the pilot.
 
 ## The sector of each level
 

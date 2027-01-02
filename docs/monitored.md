@@ -64,6 +64,7 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.roll.general.leads`: ReplacementArrives
 - `sector.sky.answers`: AircraftAreSent, AircraftAreRefused, DayBegins, DayEnds
 - `sector.sky.asked`: AsksForAircraft, AircraftAreSent, AircraftAreRefused
+- `sector.sky.supply_came`: AircraftDropSupplies
 - `sector.roll.general.name`: ReplacementArrives
 - `sector.roll.general.skill`: ReplacementArrives
 - `sector.roll.served`: ReplacementArrives
@@ -73,6 +74,13 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `sector.roll.soviets.skill`: ReplacementArrives
 - `sector.roll.soviets_above`: ReplacementArrives
 - `sector.roll.successors`: ReplacementArrives
+- `sector.superiors[].in_charge.officer.skills.judgement`: ReplacementArrives
+- `sector.superiors[].in_charge.officer.skills.leading`: ReplacementArrives
+- `sector.superiors[].in_charge.officer.skills.reporting`: ReplacementArrives
+- `sector.superiors[].in_charge.officer.temperament`: ReplacementArrives
+- `sector.superiors[].regard.fear`: Fears, ReplacementArrives
+- `sector.superiors[].regard.standing`: Stands, ReplacementArrives
+- `sector.superiors[].regard.trust`: Trusts, ReplacementArrives
 - `sector.tank_companies[].dispatches.answer`: OrderArrives
 - `sector.tank_companies[].dispatches.land`: MovesTheFront
 - `sector.tank_companies[].tanks`: Fares
@@ -129,6 +137,8 @@ Something under "Not noted" stands for all that it holds, as long as nothing of 
 - `neighbours[].site.land`
 - `sector.convoys.depots[].at.east`
 - `sector.convoys.depots[].at.north`
+- `sector.superiors[].in_charge.officer.fights`
+- `sector.superiors[].in_charge.refuses`
 - `site.is_built`
 - `site.land`
 - `war.battle.works.is_built`
@@ -507,10 +517,7 @@ Who attacks whom, every loss and the end of it are noted.
 - `sector.army.groups[].has_a_barrage`
 - `sector.army.groups[].is_busy`
 - `sector.army.groups[].shot_at`
-- `sector.lost_bunkers`
-- `sector.lost_bunkers[][]`
-- `sector.lost_bunkers[][].east`
-- `sector.lost_bunkers[][].north`
+- `sector.engineers`
 - `sector.units[].fights`
 - `sector.units[].in_charge.officer.fights`
 - `sector.units[].platoons[].attacks_alone`
@@ -591,6 +598,8 @@ Who attacks whom, every loss and the end of it are noted.
 - `war.battle.works.bunkers[].cache.loading`
 - `war.battle.works.bunkers[].cache.sight`
 - `war.battle.works.bunkers[].charges`
+- `war.battle.works.bunkers[].is_blown_up`
+- `war.battle.works.bunkers[].is_known`
 - `war.battle.works.bunkers[].ready_at`
 - `war.battle.works.bunkers[].seen_until`
 - `war.battle.works.bunkers[].spot.x`
@@ -619,9 +628,11 @@ Each one that is written, arrives or is lost is noted.
 - `sector.tank_companies[].dispatches.engineers`
 - `sector.tank_companies[].dispatches.men`
 - `sector.tank_companies[].dispatches.orders[].arrives_at`
+- `sector.tank_companies[].dispatches.orders[].asked`
 - `sector.tank_companies[].dispatches.orders[].carrier`
 - `sector.tank_companies[].dispatches.orders[].event`
 - `sector.tank_companies[].dispatches.orders[].leaves_at`
+- `sector.tank_companies[].dispatches.orders[].passed_on`
 - `sector.tank_companies[].dispatches.orders[].task`
 - `sector.tank_companies[].dispatches.orders[].written_at`
 - `sector.tank_companies[].dispatches.radio`
@@ -633,9 +644,11 @@ Each one that is written, arrives or is lost is noted.
 - `sector.units[].dispatches.engineers.sent_at`
 - `sector.units[].dispatches.men`
 - `sector.units[].dispatches.orders[].arrives_at`
+- `sector.units[].dispatches.orders[].asked`
 - `sector.units[].dispatches.orders[].carrier`
 - `sector.units[].dispatches.orders[].event`
 - `sector.units[].dispatches.orders[].leaves_at`
+- `sector.units[].dispatches.orders[].passed_on`
 - `sector.units[].dispatches.orders[].task`
 - `sector.units[].dispatches.orders[].written_at`
 - `sector.units[].dispatches.radio`
@@ -650,6 +663,7 @@ Each one that is written, arrives or is lost is noted.
 - `sector.units[].dispatches.reports[].getting_through`
 - `sector.units[].dispatches.reports[].is_lie`
 - `sector.units[].dispatches.reports[].mistake`
+- `sector.units[].dispatches.reports[].passed_on`
 - `sector.units[].dispatches.reports[].read.claim`
 - `sector.units[].dispatches.reports[].read.losses`
 - `sector.units[].dispatches.reports[].true_losses`
@@ -674,9 +688,11 @@ Each one that is written, arrives or is lost is noted.
 - `war.dispatches.engineers.sent_at`
 - `war.dispatches.men`
 - `war.dispatches.orders[].arrives_at`
+- `war.dispatches.orders[].asked`
 - `war.dispatches.orders[].carrier`
 - `war.dispatches.orders[].event`
 - `war.dispatches.orders[].leaves_at`
+- `war.dispatches.orders[].passed_on`
 - `war.dispatches.orders[].task`
 - `war.dispatches.orders[].written_at`
 - `war.dispatches.radio`
@@ -691,6 +707,7 @@ Each one that is written, arrives or is lost is noted.
 - `war.dispatches.reports[].getting_through`
 - `war.dispatches.reports[].is_lie`
 - `war.dispatches.reports[].mistake`
+- `war.dispatches.reports[].passed_on`
 - `war.dispatches.reports[].read.claim`
 - `war.dispatches.reports[].read.losses`
 - `war.dispatches.reports[].true_losses`
@@ -774,6 +791,7 @@ What it counts is noted itself.
 - `sector.army.men_came`
 - `sector.army.books`
 - `sector.army.replaced`
+- `sector.army.replacements.crews_lack`
 - `sector.army.replacements.lost`
 - `sector.army.replacements.waiting`
 - `sector.army.tanks_behind`
@@ -781,9 +799,18 @@ What it counts is noted itself.
 - `sector.army.toll`
 - `sector.army.waits`
 - `sector.asks_for_relief`
+- `sector.contacts`
+- `sector.contacts[].at.east`
+- `sector.contacts[].at.north`
+- `sector.contacts[].by_a_patrol`
+- `sector.contacts[].met_at`
+- `sector.contacts[].unit`
 - `sector.convoys.books`
 - `sector.convoys.came`
+- `sector.convoys.closed[]`
+- `sector.convoys.closed_elsewhere[]`
 - `sector.convoys.cut_by_raiders`
+- `sector.convoys.cut_off[]`
 - `sector.convoys.depots[].lent`
 - `sector.convoys.depots[].men`
 - `sector.convoys.losses`
@@ -830,6 +857,7 @@ What it counts is noted itself.
 - `sector.platoons_saw[][][].seen_at`
 - `sector.platoons_saw[][][].tanks`
 - `sector.platoons_saw[][]`
+- `sector.replacements.crews_lack`
 - `sector.replacements.lost`
 - `sector.replacements.waiting`
 - `sector.spotted[][][].at.east`
@@ -840,6 +868,12 @@ What it counts is noted itself.
 - `sector.spotted[][][]`
 - `sector.spotted[]`
 - `sector.tank_guns[][].is_missed`
+- `sector.superiors[].in_charge.afraid`
+- `sector.superiors[].in_charge.officer.offended`
+- `sector.superiors[].in_charge.officer.service_record`
+- `sector.superiors[].in_charge.replacement_at`
+- `sector.superiors[].in_charge.since`
+- `sector.superiors[].lies`
 - `sector.units[].day_began`
 - `sector.units[].in_charge.afraid`
 - `sector.units[].in_charge.officer.offended`
@@ -1027,6 +1061,7 @@ One that breaks, works again or is lost with its men is noted.
 Who is [automatic or manual](command-levels.md#automation). It isn't something that happens in the War. Whatever they do because of it is noted.
 
 - `sector.automation`
+- `sector.repairs_by_hand`
 - `sector.is_under_the_player`
 - `sector.number`
 - `sector.units[].is_manual`
@@ -1040,6 +1075,7 @@ Each of them is stored like the player's Sector and has a trace of its own. What
 - `elsewhere`
 - `sector.beyond.finns`
 - `sector.beyond.soviets`
+- `sector.convoys.in_the_air`
 - `sector.sky.bombed`
 - `sector.sky.deeds`
 - `sector.sky.flak`
@@ -1047,3 +1083,4 @@ Each of them is stored like the player's Sector and has a trace of its own. What
 - `sector.sky.has_an_answer`
 - `sector.sky.seen`
 - `sector.sky.shot_down`
+- `sector.sky.supply_shot_down`

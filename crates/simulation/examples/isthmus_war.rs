@@ -202,6 +202,8 @@ fn in_the_air(sector: &Sector) -> String {
             What::AircraftAreSent(mission, _) => format!("gets {mission:?}"),
             What::AircraftAreRefused(mission, why) => format!("no {mission:?}: {why:?}"),
             What::AircraftBomb(side, _) => format!("bombs of {side:?}"),
+            What::AircraftDropSupplies(side, _) => format!("drops of {side:?}"),
+            What::FallForAFalseMark(side, _) => format!("false marks for {side:?}"),
             What::AircraftSpot(..) => "sightings".into(),
             What::ShootsDownAircraft(side) => format!("shot down, {side:?}"),
             What::Fares { men, .. } if men < 0 => {

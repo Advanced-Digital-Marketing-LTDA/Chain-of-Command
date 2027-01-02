@@ -129,7 +129,7 @@ fn numbers(all: &[usize]) -> PackedInt32Array {
     all.iter().map(|number| count(*number)).collect()
 }
 
-fn cut_name(by: Cut) -> &'static str {
+pub(crate) fn cut_name(by: Cut) -> &'static str {
     match by {
         Cut::Shells => "shells",
         Cut::Bombs => "bombs",
@@ -141,7 +141,7 @@ fn cut_name(by: Cut) -> &'static str {
 
 impl WarSession {
     /// Only the whole front has railways.
-    fn railways(&self) -> Option<&Railways> {
+    pub(crate) fn railways(&self) -> Option<&Railways> {
         self.session
             .front()
             .other_sectors()
@@ -215,23 +215,17 @@ impl WarSession {
         self.on_the_way(Transport::Sleds)
     }
 
-    /// Has the repair crews mend the cut closest to this place first.
+    /// Has the repair crews repair what is broken closest to this place first.
     #[func]
     fn mend_first(&mut self, at: Vector2i) {
         self.session
             .command_sector(SectorCommand::MendFirst(place(at)));
     }
 
-    /// Whether anything that the Finns hold is cut close enough to this place.
-    #[func]
-    fn can_mend_at(&self, at: Vector2i) -> bool {
-        self.railways()
-            .is_some_and(|railways| railways.is_cut_near(Side::Finns, place(at)))
-    }
-
     /// The newest Supply Report, or nothing before the first one. Goods are in kg by name, companies are
     /// numbers in `units()`, and roads are numbers from 0 to 3. `short` has the names of what each company runs
-    /// short of.
+    /// short of. `cut_off` has the place by which the enemy cuts off each company that nothing can reach, or no
+    /// place if something else is in the way.
     #[func]
     fn supply_report(&self) -> VarDictionary {
         let Some(report) = self.session.sector().supply_report() else {
@@ -244,6 +238,11 @@ impl WarSession {
             if !goods.is_empty() {
                 short.set(count(unit), &goods);
             }
+        }
+        let mut cut_off = VarDictionary::new();
+        for (unit, by) in &report.cut_off {
+            let by: Array<Vector2i> = by.iter().map(|at| vector(*at)).collect();
+            cut_off.set(count(*unit), &by);
         }
         vdict! {
             "written_at" => self.time_at(report.written_at),
@@ -258,7 +257,7 @@ impl WarSession {
             "depots" => &weights(report.depots),
             "men_waiting" => count(report.men_waiting),
             "short" => &short,
-            "cut_off" => &numbers(&report.cut_off),
+            "cut_off" => &cut_off,
             "full_roads" => &numbers(&report.full_roads),
             "cut_roads" => &numbers(&report.cut_roads),
             "rail" => &self.rail_news(&report.rail),

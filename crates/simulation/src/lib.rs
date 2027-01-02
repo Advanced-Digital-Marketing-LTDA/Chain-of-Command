@@ -2,6 +2,7 @@
 
 mod aim;
 mod air;
+mod airfields;
 mod area;
 mod armour;
 mod arms;
@@ -17,6 +18,7 @@ mod calendar;
 mod causes;
 mod clock;
 mod close_by;
+mod closed_ways;
 mod commander;
 mod convoys;
 mod corps;
@@ -30,6 +32,7 @@ mod dispatches;
 #[cfg(test)]
 mod drawn;
 mod elsewhere;
+mod engineers;
 mod expected;
 mod fieldworks;
 mod flight;
@@ -38,13 +41,16 @@ mod footwork;
 mod forts;
 mod front;
 mod front_line;
+mod gang;
 mod gathering;
 mod general;
 mod grenades;
 mod ground;
+mod gun_positions;
 mod heavy_fire;
 mod high_command;
 mod in_charge;
+mod intelligence;
 mod isthmus;
 mod isthmus_war;
 mod jobs;
@@ -75,6 +81,7 @@ mod sector;
 mod session;
 mod setting;
 mod shelling;
+mod sightings;
 mod site;
 mod skill;
 mod sky;
@@ -83,6 +90,7 @@ mod soldier_tactics;
 mod soviets;
 mod squad;
 mod squad_drill;
+mod superiors;
 mod supply;
 mod tactics;
 mod taking;
@@ -102,9 +110,11 @@ mod wounds;
 
 pub use aim::Look;
 pub use air::{
-    AirAnswer, AirMission, AirOrder, AirReport, AirRequest, CrewsTell, Deeds, Fleet, Flight,
-    Refusal, Toll,
+    AirAnswer, AirCover, AirMission, AirOrder, AirOutlook, AirPlan, AirReport, AirRequest,
+    Aircraft, CrewsTell, Deeds, Fleet, Flight, FlyingWeather, GUARDS_WITHIN, GunsAt, InBadWeather,
+    PlannedMission, Refusal, Station, Target, Toll,
 };
+pub use airfields::Airfield;
 pub use armour::TankCompany;
 pub use arms::{Arm, Kit, Rounds};
 pub use army_desk::{
@@ -126,6 +136,7 @@ pub use directives::{Directive, Goal, Judged, Reason};
 pub use dispatches::{
     Answer, Claim, Detachment, Dispatches, Mistake, News, Order, Report, Sighting, Task,
 };
+pub use engineers::{Broken, Harm, Progress, Repair, WaitsFor};
 pub use expected::{Expected, Level, Status, Times, expected, followed, unexpected};
 pub use fieldworks::{Dug, Fieldworks};
 pub use footwork::Stance;
@@ -134,8 +145,7 @@ pub use general::General;
 pub use ground::{Bunker, Cover, Works};
 pub use high_command::Effort;
 pub use isthmus::{
-    Airfield, Extent, Far, Inks, Isthmus, Kind, Name, Paint, Piece, REGIONS, Sheet, Stands,
-    Surface, Walk,
+    Extent, Far, Inks, Isthmus, Kind, Name, Paint, Piece, REGIONS, Sheet, Stands, Surface, Walk,
 };
 pub use jobs::Trade;
 pub use links::{Carrier, Location, RadioHelp, wire};
@@ -152,17 +162,19 @@ pub use relations::{Harshness, Officer, Punishment, Regard, Relations, Strength,
 pub use save::SaveError;
 pub use scene::{Dead, Formation, Hit, SeenShot, Standing, Wire, Wreck};
 pub use sector::{
-    Arrivals, BATTALION, CALLED_OFF_AFTER, Guns, Mission, Sector, SectorCommand, Victory,
+    Arrivals, BATTALION, CALLED_OFF_AFTER, Guns, Mission, REGIMENT, Sector, SectorCommand, Victory,
 };
 pub use session::Session;
 pub use setting::{Commander, Land, Line, Setting};
 pub use shelling::Crater;
+pub use sightings::{Discovery, Enemy, EnemyUnit, Finder, Size};
 pub use site::Site;
 pub use skill::{PlayerSkills, Seasoning};
 pub use soldier::{Duty, Job, JobKind, SoldierDay, SoldierPost};
 pub use soviets::Group;
 pub use squad::{SquadOrder, SquadPost, SquadReport, SquadTask};
 pub use squad_drill::{Judgement, SquadDrill};
+pub use superiors::{Change, Leads, OfficerName, PassedOn, Superior};
 pub use supply::{Books, Good, Goods, Priority, Tally};
 pub use taking::Found;
 pub use tank::{CantHunt, Model, Tank, TankState};
@@ -175,5 +187,5 @@ pub use unit_battle::UnitBattle;
 pub use war::{Alert, Command, Deed, Post, RollCall, War};
 pub use water::{Frozen, Ice, Water};
 pub use weather::{Forecast, Weather};
-pub use whole_front::{Taken, WholeFront};
+pub use whole_front::{GunsToMove, Taken, WholeFront};
 pub use wounds::{HitBy, Wounds};

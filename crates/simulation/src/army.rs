@@ -122,7 +122,7 @@ pub(crate) struct Army {
     pub(crate) men_came: usize,
     /// How many had fallen when the day began, and who comes for them.
     lost_before: usize,
-    replacements: Replacements,
+    pub(crate) replacements: Replacements,
     /// Of everyone who ever came, those who replaced someone.
     replaced: usize,
     pub(crate) tanks_came: usize,
@@ -231,7 +231,7 @@ impl Army {
 
     /// How many are missing whom nobody has replaced and nobody is on the way for.
     pub fn lacks(&self) -> usize {
-        self.losses()
+        (self.losses() + self.replacements.crews_lack())
             .saturating_sub(self.replaced + self.replacements.waiting())
     }
 
