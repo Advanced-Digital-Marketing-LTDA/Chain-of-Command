@@ -23,6 +23,8 @@ const BELOW_THE_CAMERA := 60.0
 const WIRE_WITHIN := 560.0
 ## Snow beyond the pieces that are loaded.
 const SNOW_REACHES := 2400.0
+## It lies this deep, in metres, so that it doesn't fill what is dug.
+const BELOW_ALL_HOLES := 1.5
 ## Trees this close to someone's eyes have all their branches. From above, all of them do.
 const BRANCHES_WITHIN := 130.0
 const FROM_ABOVE := 2000.0
@@ -31,8 +33,7 @@ const PLACE := 12
 const KINDS: Array[String] = ["finn", "soviet", "runner", "leader"]
 
 ## The nearby and the distant model of each kind of tree, spruces first.
-var _tree_models: Array[Mesh] = [Models.mesh("spruce"), Models.mesh("spruce_far"), Models.mesh("pine"), Models.mesh("pine_far")]
-var _drifts := NoiseShapes.texture(512, 7.0, true)
+var _tree_models: Array[Mesh] = [Models.tree("spruce"), Models.tree("spruce_far"), Models.tree("pine"), Models.tree("pine_far")]
 var _branches_within := BRANCHES_WITHIN
 var _wire := MeshInstance3D.new()
 var _cuts := MultiMeshInstance3D.new()
@@ -205,7 +206,7 @@ func show_ground(around: Vector2) -> void:
 	if walk != null:
 		_isthmus.load_around(WarSession.place_under(around))
 		return
-	_ground.position = Vector3(around.x, -0.3, around.y)
+	_ground.position = Vector3(around.x, -BELOW_ALL_HOLES, around.y)
 	var here := Vector2(-around.x, around.y)
 	for corner in _pieces.keys():
 		if _from_piece(corner, here) > KEEPS_WITHIN:
@@ -299,7 +300,7 @@ func _from_piece(corner: Vector2i, here: Vector2) -> float:
 
 func _load_piece(corner: Vector2i) -> void:
 	var piece := MeshInstance3D.new()
-	piece.mesh = LandMesh.build(corner, _drifts)
+	piece.mesh = LandMesh.build(corner)
 	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for index in _tree_models.size():
 		var trees := MultiMeshInstance3D.new()

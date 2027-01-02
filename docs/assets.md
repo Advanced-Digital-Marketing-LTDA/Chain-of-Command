@@ -1,8 +1,8 @@
 # Models and sounds
 
-Every model and every sound of the game is made by a script in this repo. None of them was downloaded, and all are [CC0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain).
+Every model and every sound of the game is made by a script in this repo. What covers the models are photographs from [Poly Haven](https://polyhaven.com/license), which the scripts download. All of it is [CC0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain).
 
-The scripts need Python with `bpy`, `numpy`, `scipy` and `soundfile`. Run one again after changing it, for example with `python art/models.py`, and commit what it writes. Nobody has to open Blender.
+The scripts need Python with `bpy`, `numpy`, `scipy`, `pillow` and `soundfile`. Run one again after changing it, for example with `python art/models.py`, and commit what it writes. Nobody has to open Blender.
 
 ## Models
 
@@ -12,8 +12,8 @@ The scripts need Python with `bpy`, `numpy`, `scipy` and `soundfile`. Run one ag
 | `leader.men`, `leader_far.men` | The Platoon Leader | `art/men.py` | CC0 |
 | `runner.men`, `runner_far.men` | Runner | `art/men.py` | CC0 |
 | `soviet.men`, `soviet_far.men` | Soviet soldier | `art/men.py` | CC0 |
-| `spruce.glb`, `spruce_far.glb` | Spruce | `art/models.py` | CC0 |
-| `pine.glb`, `pine_far.glb` | Pine | `art/models.py` | CC0 |
+| `spruce.glb`, `spruce_mid.glb`, `spruce_far.glb` | Spruce | `art/trees.py` | CC0 |
+| `pine.glb`, `pine_mid.glb`, `pine_far.glb` | Pine | `art/trees.py` | CC0 |
 | `t26_hull.glb`, `t26_hull_wreck.glb`, `t26_turret.glb`, `t26_turret_wreck.glb` | T-26 tank, and its wreck | `art/models.py` | CC0 |
 | `t28_hull.glb`, `t28_hull_wreck.glb`, `t28_turret.glb`, `t28_turret_wreck.glb` | T-28 tank, and its wreck | `art/models.py` | CC0 |
 | `truck_white.glb` | Finnish truck | `art/models.py` | CC0 |
@@ -25,6 +25,7 @@ The scripts need Python with `bpy`, `numpy`, `scipy` and `soundfile`. Run one ag
 | `tank_gun.glb` | Anti-tank gun | `art/models.py` | CC0 |
 | `bunker.glb` | Bunker | `art/models.py` | CC0 |
 | `ruin.glb` | Destroyed bunker | `art/models.py` | CC0 |
+| `foxhole.glb` | Foxhole for one man | `art/models.py` | CC0 |
 | `house.glb` | House | `art/models.py` | CC0 |
 | `crater.glb` | Shell crater | `art/models.py` | CC0 |
 | `blood.glb` | Blood on the snow | `art/models.py` | CC0 |
@@ -40,6 +41,14 @@ The scripts need Python with `bpy`, `numpy`, `scipy` and `soundfile`. Run one ag
 The ground of the Summa battle, the trench, the barbed wire, the sky, the falling snow and the smoke have no files. The game builds them while it runs.
 
 The ground of the Karelian Isthmus is made from maps and measurements of others: [its sources](isthmus.md#sources).
+
+## Photographs
+
+| Files in `game/textures` | What it is | Source | License |
+| --- | --- | --- | --- |
+| `surfaces_color.jpg`, `surfaces_shape.webp` | Cloth, steel, wood, stone, snow, earth and bark | `art/textures.py`, from [poly_wool_herringbone](https://polyhaven.com/a/poly_wool_herringbone), [green_metal_rust](https://polyhaven.com/a/green_metal_rust), [rust_coarse_01](https://polyhaven.com/a/rust_coarse_01), [rough_wood](https://polyhaven.com/a/rough_wood), [weathered_planks](https://polyhaven.com/a/weathered_planks), [rough_concrete](https://polyhaven.com/a/rough_concrete), [red_brick](https://polyhaven.com/a/red_brick), [snow_02](https://polyhaven.com/a/snow_02), [snow_floor](https://polyhaven.com/a/snow_floor), [brown_mud_03](https://polyhaven.com/a/brown_mud_03), [snow_03](https://polyhaven.com/a/snow_03), [pine_bark](https://polyhaven.com/a/pine_bark), [bark_brown_02](https://polyhaven.com/a/bark_brown_02) | CC0 |
+| `spruce.webp`, `spruce_snow.webp`, `spruce_far.webp`, `spruce_far_snow.webp` | Branches of a spruce, and a whole one | `art/trees.py`, from [fir_tree_01](https://polyhaven.com/a/fir_tree_01) | CC0 |
+| `pine.webp`, `pine_snow.webp`, `pine_far.webp`, `pine_far_snow.webp` | Branches of a pine, and a whole one | `art/trees.py`, from [pine_tree_01](https://polyhaven.com/a/pine_tree_01) | CC0 |
 
 ## Sounds
 
