@@ -586,7 +586,7 @@ func show_war() -> void:
 	var none: Array[Dictionary] = []
 	_map.show_enemy_units(none if _level == Level.PLATOON else _war.enemies_as(ENEMIES[_level]))
 	_map.show_tank_guns(_war.known_tank_guns())
-	_flights.show_flights(_war.flights_in_the_air())
+	_flights.show_flights(_war.flights_in_the_air(), _war.ships_in_sight())
 	if WarText.is_the_isthmus:
 		_map.show_lines(_war.lines())
 		_show_the_order_from_above()
@@ -643,7 +643,7 @@ func _show_the_defenses() -> void:
 		_map.show_fieldworks(_war.fieldworks(), forts)
 	var fort := _place_buttons[FORT]
 	fort.visible = not forts.is_empty()
-	fort.text = "Fort, %d shells" % forts.reduce(func(all: int, one: Dictionary) -> int: return all + one.shells, 0)
+	fort.text = "Fort, %d shells" % forts.reduce(func(all: int, one: Dictionary) -> int: return all + one.shells - one.for_ships, 0)
 	if not fort.visible and _picking == FORT:
 		pick_a_place_for("")
 	var answers := _war.air_answers()

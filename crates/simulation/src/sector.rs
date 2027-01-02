@@ -990,6 +990,7 @@ impl Sector {
             alerts.push(Alert::ReportArrived);
         }
         alerts.extend(self.sky.takes_the_answer());
+        alerts.append(&mut self.sky.ships);
         if self.troubles().next().is_some() {
             alerts.push(Alert::TroubleReported);
         }

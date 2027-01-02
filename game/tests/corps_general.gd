@@ -263,7 +263,19 @@ func _check_a_plan(mission: String) -> void:
 	await release_key(key)
 	check(reads(AirDesk.PROMPTS[mission]), "the player is asked where")
 	check(_screen._cover.visible == (mission == "interception"), "the map shows where fighters are in time while the player picks a place for them")
-	_screen.pick(Vector2(point.at))
+	if mission == "ship_attack":
+		_screen.pick(Vector2(point.at))
+		await frames(2)
+		check(not planner.visible and _screen._picking == mission, "nobody is sent for a ship where none is")
+		var ships := war.ships_in_sight()
+		if ships.is_empty():
+			await press_key(KEY_ESCAPE)
+			await release_key(KEY_ESCAPE)
+			return
+		point = {"at": ships[0].goes_to}
+		_screen.pick(ships[0].at)
+	else:
+		_screen.pick(Vector2(point.at))
 	await frames(2)
 	check(_screen._cover.visible == (mission == "interception"), "and as long as they are planned")
 	if mission == "interception":
@@ -404,6 +416,7 @@ func _check_the_reports() -> void:
 	var war: WarSession = game.war
 	for _report in 20:
 		_check_a_report(_any_report())
+		_check_a_sea_fight()
 	if war.corps_air().flights.is_empty():
 		return
 	await fast_forward_until(func() -> bool: return not war.corps_air().reports.is_empty())
@@ -419,6 +432,8 @@ func _any_report() -> Dictionary:
 	numbers.shuffle()
 	var toll := func() -> Dictionary: return {"men": numbers.pop_back(), "trucks": numbers.pop_back(), "goods": float(numbers.pop_back()), "cuts": numbers.pop_back(), "aircraft": numbers.pop_back(), "craters": numbers.pop_back()}
 	var told := {"finns": toll.call(), "soviets": toll.call(), "burns": randf() < 0.5, "places": numbers.pop_back(), "men": numbers.pop_back(), "tanks": numbers.pop_back(), "has_fought": true, "shot_down": numbers.pop_back(), "dropped": float(numbers.pop_back()), "reached": float(numbers.pop_back()), "taken": float(numbers.pop_back())}
+	if randf() < 0.8:
+		told.ship = {"name": "Marat", "hits": numbers.pop_back(), "near": numbers.pop_back(), "sank": randf() < 0.5}
 	var sent: int = randi_range(1, 4)
 	return {"mission": WarText.AIR_MISSIONS.keys().pick_random(), "sent": sent, "came_back": randi_range(0, sent), "escort_sent": 0, "escort_came_back": 0, "told": told}
 
@@ -430,10 +445,30 @@ func _check_a_report(report: Dictionary) -> void:
 	var numbers: Array = [told.men, told.tanks, told.places, told.shot_down]
 	if WarText.FLOWN_BY[report.mission] == "bombers":
 		numbers += told.finns.values() + told.soviets.values()
+	if report.mission == "ship_attack" and told.has("ship"):
+		numbers += [told.ship.hits, told.ship.near]
 	numbers += [told.dropped, told.reached, told.taken]
-	var words := RegEx.create_from_string("\\d+").search_all(text).map(func(found: RegExMatch) -> int: return int(found.get_string()))
+	var words := _numbers_in(text)
 	var reads_all := numbers.all(func(number: float) -> bool: return int(number) in words)
 	check(reads_all if report.came_back else words.is_empty(), "the report of the %s says what is known" % report.mission)
+
+
+func _numbers_in(text: String) -> Array:
+	return RegEx.create_from_string("\\d+").search_all(text).map(func(found: RegExMatch) -> int: return int(found.get_string()))
+
+
+## The player reads how a ship fought the coastal fort: every number of a fight that is over, or that goes on.
+func _check_a_sea_fight() -> void:
+	var numbers := range(2, 99)
+	numbers.shuffle()
+	var fight := {"name": "Marat", "sailed_at": 0, "ended_at": randi_range(0, 86400 * 90), "ended": ["goes_home", "is_driven_off", "sinks"].pick_random()}
+	for what: String in ["shells", "silenced", "fort_shells", "fort_hits", "fort_near", "bomb_hits", "bombs_near"]:
+		fight[what] = numbers.pop_back()
+	var now := fight.merged({"is_firing": randf() < 0.5, "turns_back": randf() < 0.5, "left": numbers.pop_back() / 100.0})
+	for text: String in [WarText.sea_fight(fight), WarText.ship_in_sight(now)]:
+		var words := _numbers_in(text)
+		for what: String in ["shells", "silenced", "fort_shells", "fort_hits", "fort_near", "bomb_hits", "bombs_near"]:
+			check(fight[what] in words, "the %s of a sea fight are told" % what)
 
 
 ## A division that has asked gets what the player says.

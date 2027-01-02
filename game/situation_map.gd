@@ -473,7 +473,7 @@ func _draw_fort(fort: Dictionary) -> void:
 	var at := _fort(fort)
 	MapSigns.fort(self, at)
 	_written.append(_around(at, FORT))
-	_write_above(at - Vector2(0.0, FORT.y / 2.0 + 5.0), "Fort %s, %d shells" % [fort.name, fort.shells], FINNISH)
+	_write_above(at - Vector2(0.0, FORT.y / 2.0 + 5.0), "Fort %s, %d shells" % [fort.name, fort.shells - fort.for_ships], FINNISH)
 
 
 func _fort(fort: Dictionary) -> Vector2:
@@ -557,7 +557,7 @@ func _get_tooltip(at: Vector2) -> String:
 			return "A battalion of our artillery. Its guns reach %.1f km" % (_guns.range / 1000.0)
 	for fort in _forts:
 		if _around(_fort(fort), FORT).has_point(at):
-			return "The coastal fort %s has naval guns: %s, which reach %d km" % [fort.name, fort.guns, roundi(fort.reach / 1000.0)]
+			return WarText.fort(fort)
 	var unit := MapSigns.enemy_unit_at(_enemy_units, at, spot)
 	if unit:
 		return WarText.enemy_unit(unit, true)
@@ -769,6 +769,7 @@ func _key_lines() -> Array[Dictionary]:
 		lines.append(MapSigns.line("Fort with naval guns", func(at: Vector2) -> void: MapSigns.fort(self, at), 0.7))
 		for flight: Array in Flights.SIGNS:
 			lines.append(Flights.line(self, flight))
+		lines.append(Flights.line_of_ships(self))
 	lines.append(MapSigns.line("Finns", func(at: Vector2) -> void: draw_rect(_around(at, ENEMY), FINNISH)))
 	lines.append(MapSigns.line("Surrounded", func(at: Vector2) -> void: MapSigns.surrounded(self, at), 0.45))
 	lines.append(MapSigns.line("Soviets", func(at: Vector2) -> void: draw_rect(_around(at, ENEMY), SOVIET)))

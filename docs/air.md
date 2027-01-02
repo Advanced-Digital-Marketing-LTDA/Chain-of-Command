@@ -21,6 +21,7 @@ Andrew's decisions of 1 January 2027:
 | --- | --- | --- | --- | --- |
 | Interdiction | T | | 3 bombers | Bomb a depot, a railway or houses behind the front. Their bombs fall within 100 m of a depot or a railway, or all over a village. |
 | Airfield attack | F | | 3 bombers | Bomb the aircraft, the fuel and bombs, and the runway of a Soviet airfield. Every one of them is on the map. |
+| [Ship attack](battleships.md#air-missions-against-ships) | B | | 3 bombers | Bomb a Soviet battleship off Koivisto that the coastal fort has in sight |
 | Close air support | G | T | 3 bombers | Bomb troops. The bombs fall up to 300 m from the place. |
 | Fighter patrol | V | V | 4 fighters | Circle over the place for about 40 minutes and attack Soviet aircraft within 5 km |
 | Interception | I | | 4 fighters | Wait on the ground for 12 hours, and [meet Soviet bombers](#interceptions) that go to a place within 30 km |
@@ -60,6 +61,7 @@ Each Finnish bomber drops 5 bombs of 100 kg.
 When a flight has landed, its crews tell what they did. The report stays in the Air tab for a day, for the Corps General, the Division General and the General of the Army.
 
 - **Bombers:** how many Soviets were hit, how much of their supplies was destroyed and how many trucks or columns of sleds, where a railway was cut, how many aircraft were destroyed on the ground, the craters in a runway, and whether houses burn. Hits on Finns are told too, and so is that the bombs hit nothing.
+- **Bombers against a ship:** whether they found it, how many bombs hit it and how many landed close, and whether it sank
 - **Fighters:** whether they met Soviet aircraft, and how many they shot down
 - **Everyone:** how many Soviets they saw, in how many places, and how many of them were shot down. If nobody came back, nobody knows what they did.
 

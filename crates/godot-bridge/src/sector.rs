@@ -2,7 +2,7 @@
 
 use godot::prelude::*;
 use simulation::{
-    BATTALION, CALLED_OFF_AFTER, Claim, Dug, Feature, Fieldworks, Fort, Leads, Mission, Officer,
+    BATTALION, CALLED_OFF_AFTER, Claim, Dug, Feature, Fieldworks, FortNow, Leads, Mission, Officer,
     Order, Point, Sector, SectorCommand, Side, StrategicPoint, Strength, Superior, Task,
     Temperament, Unit, Victory,
 };
@@ -331,17 +331,27 @@ impl WarSession {
     }
 
     /// Every coastal fort that the Finns hold and that reaches the front of the player's division: its name, its
-    /// guns, where it is, how far they reach, and how many shells it has left.
+    /// guns, where it is, how far they reach, how many shells it has left, how many of them it keeps
+    /// `for_ships`, and how many of `all` its guns are
+    /// `working`.
     #[func]
     fn forts(&self) -> Array<VarDictionary> {
         let forts = self.session.sector().forts();
-        let describe = |(fort, shells): (&Fort, usize)| {
+        let describe = |FortNow {
+                            fort,
+                            shells,
+                            for_ships,
+                            guns,
+                        }: FortNow| {
             vdict! {
                 "name" => fort.name.as_str(),
                 "guns" => fort.guns.as_str(),
                 "at" => vector(fort.at),
                 "reach" => fort.reach,
                 "shells" => count(shells),
+                "all" => count(fort.count),
+                "for_ships" => count(for_ships),
+                "working" => count(guns),
             }
         };
         forts.map(describe).collect()

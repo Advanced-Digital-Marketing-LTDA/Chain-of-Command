@@ -135,7 +135,7 @@ The war starts on 30 November 1939 and runs by itself, with AI generals at every
 - **The clock** goes back to normal speed when something important happens to the command the player has, and when any Strategic Point is lost, major or minor, anywhere on the front.
 - **Supply, until step 8:** each division's real daily amount appears at the nearest station that its side holds, and trucks take it from there.
 - **Ice:** the lakes, the rivers and Vyborg Bay freeze as [the cold](weather.md#ice) has it, first for men and later for tanks. Until then nobody crosses open water, so it decides where the Soviets can go in the first weeks. In March 1940 the ice on the bay was [thick enough for heavy tanks](https://en.wikipedia.org/wiki/Battle_of_Vyborg_Bay_(1940)), and the Soviets crossed it to get behind Viipuri.
-- **Coastal forts:** [Koivisto and Kaarnajoki](https://en.wikipedia.org/wiki/Winter_War) have their real guns, which can't be moved. The generals nearby can ask them for fire. There are no ships.
+- **Coastal forts:** [Koivisto and Kaarnajoki](https://en.wikipedia.org/wiki/Winter_War) have their real guns, which can't be moved. The generals nearby can ask them for fire. Soviet [battleships](battleships.md) shell Koivisto until the sea freezes.
 - **Surrender:** a Division General who surrenders gives up only their own division, and the War goes on. The player is then the nearest other Division General and starts from zero.
 - **Winning, until step 11:** the Soviets win by holding all of Viipuri for 24 hours. Finland wins if [no Soviets are left on its territory](whole-front.md#the-course-of-the-war) on 13 March 1940 or any day after it. Only the Isthmus counts until then. Until one of the two happens, the War goes on.
 

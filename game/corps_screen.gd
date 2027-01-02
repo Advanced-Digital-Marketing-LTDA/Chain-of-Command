@@ -166,7 +166,7 @@ func show_war() -> void:
 	var corps := _war.corps()
 	_map.shows_the_corps(corps, _chosen)
 	_map.shows_the_enemy(_war.enemy_units(), _war.unix_time())
-	_flights.show_flights(_war.flights_in_the_air())
+	_flights.show_flights(_war.flights_in_the_air(), _war.ships_in_sight())
 	_repairs.show_repairs(_war, corps.points)
 	_desk.count_the_arrivals(Desk.AIR, _air.show_war(corps))
 	_show_the_cover()
@@ -342,6 +342,12 @@ func pick(at: Vector2) -> void:
 				return
 			_desk.show_tab(Desk.AIR)
 			_air.plan_for(_picking, Vector2i(airfield.at))
+		"ship_attack":
+			var ship := _ship_at(at)
+			if ship.is_empty():
+				return
+			_desk.show_tab(Desk.AIR)
+			_air.plan_for(_picking, ship.goes_to)
 		_ when _picking in AirDesk.KEYS:
 			_desk.show_tab(Desk.AIR)
 			_air.plan_for(_picking, _target_at(at))
@@ -353,6 +359,14 @@ func _enemy_airfield_at(at: Vector2) -> Dictionary:
 	for landmark in IsthmusWalk.landmarks():
 		if landmark.kind == "airfield" and landmark.side == "soviets" and Vector2(landmark.at).distance_to(at) <= CLOSE_ENOUGH * _map.metres:
 			return landmark
+	return {}
+
+
+## The battleship whose sign is close to where the player clicked.
+func _ship_at(at: Vector2) -> Dictionary:
+	for ship in _war.ships_in_sight():
+		if ship.at.distance_to(at) <= CLOSE_ENOUGH * _map.metres:
+			return ship
 	return {}
 
 

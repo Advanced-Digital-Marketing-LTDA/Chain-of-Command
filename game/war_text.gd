@@ -136,6 +136,7 @@ const AIR_MISSIONS: Dictionary[String, String] = {
 	"close_support": "Close air support",
 	"interdiction": "Interdiction",
 	"airfield_attack": "Airfield attack",
+	"ship_attack": "Ship attack",
 	"air_patrol": "Fighter patrol",
 	"interception": "Interception",
 	"reconnaissance": "Reconnaissance",
@@ -166,6 +167,7 @@ const FLOWN_BY: Dictionary[String, String] = {
 	"close_support": "bombers",
 	"interdiction": "bombers",
 	"airfield_attack": "bombers",
+	"ship_attack": "bombers",
 	"air_patrol": "fighters",
 	"interception": "fighters",
 	"reconnaissance": "scouts",
@@ -184,7 +186,7 @@ const IF_IT_IS_BAD: Dictionary[String, String] = {
 	"flies": "They go in bad weather too.",
 }
 ## What bombs go for, as `WarSession.air_outlook()` names it.
-const TARGETS: Dictionary[String, String] = {"depot": "the supplies", "railway": "the railway", "houses": "the houses", "airfield": "the airfield"}
+const TARGETS: Dictionary[String, String] = {"depot": "the supplies", "railway": "the railway", "houses": "the houses", "airfield": "the airfield", "ship": "the battleship"}
 ## What a flight is doing.
 const PHASES: Dictionary[String, String] = {
 	"gets_ready": "getting ready, there at %s",
@@ -505,6 +507,8 @@ static func air_outlook(mission: String, outlook: Dictionary) -> String:
 			text += " of the aircraft, fuel and bombs there." if outlook.target == "airfield" else "."
 		if outlook.has("craters"):
 			text += " About %d %s should hit the runway. One is enough to close it until it is repaired." % [roundi(outlook.craters), "bomb" if roundi(outlook.craters) == 1 else "bombs"]
+		if outlook.has("ship_hits"):
+			text += " About %s of their bombs should hit it and %s land close. One hit or %d close ones drive it off." % [_few(outlook.ship_hits), _few(outlook.ship_near), WarSession.near_misses_drive_off()]
 		lines.append(text)
 	elif bombs:
 		lines.append("Their bombs fall up to 300 m from there and hit anyone.")
@@ -555,7 +559,7 @@ static func air_report(report: Dictionary) -> String:
 	var told: Dictionary = report.told
 	var lines: Array[String] = []
 	if FLOWN_BY[report.mission] == "bombers":
-		lines.append(_bombs_did(told))
+		lines.append(_bombs_on_a_ship(told) if report.mission == "ship_attack" else _bombs_did(told))
 	if told.dropped >= 1.0:
 		lines.append("They dropped %s of supplies. %s reached our men and %s fell to the enemy." % [_weight(told.dropped), _weight(told.reached), _weight(told.taken)])
 	elif report.mission == "supply_drop":
@@ -575,6 +579,64 @@ static func air_report(report: Dictionary) -> String:
 		lines.append("%s and %d of %d fighters shot down." % ["%d of %s" % [lost, count_aircraft(FLOWN_BY[report.mission], report.sent)], escort, report.escort_sent] if lost + escort else "All came back.")
 	else:
 		lines.append("%d of %d shot down." % [lost, report.sent] if lost else "All came back.")
+	return " ".join(lines)
+
+
+## A small number that is an average.
+static func _few(number: float) -> String:
+	return "%.1f" % number if number < 10.0 else "%d" % roundi(number)
+
+
+static func _bombs_on_a_ship(told: Dictionary) -> String:
+	var lines: Array[String] = ["They found no ship."]
+	if told.has("ship"):
+		var ship: Dictionary = told.ship
+		lines = ["They found the %s: %s, and %s close to it." % [ship.name, _count(ship.hits, "bomb hit it", "bombs hit it"), _count(ship.near, "landed", "landed")]]
+		if ship.sank:
+			lines.append("It sank.")
+	if _toll(told.soviets, "Soviets") or _toll(told.finns, "Finns"):
+		lines.append(_bombs_did(told))
+	return " ".join(lines)
+
+
+static func _count(number: int, one: String, more: String) -> String:
+	return "%s %s" % [number if number else "no", one if number == 1 else more]
+
+
+## What is written below the sign of a battleship.
+static func ship_on_the_map(ship: Dictionary) -> String:
+	return "%s, %s" % [ship.name, "turns back" if ship.turns_back else "firing" if ship.is_firing else "on its way"]
+
+
+## A coastal fort, as `WarSession.forts()` describes it.
+static func fort(its: Dictionary) -> String:
+	var works := "All of them work." if its.working == its.all else "%d of %d work." % [its.working, its.all]
+	var keeps := " It keeps %d more shells for battleships until the sea freezes." % its.for_ships if its.for_ships else ""
+	return "The coastal fort %s has naval guns: %s, which reach %d km. %s%s" % [its.name, its.guns, roundi(its.reach / 1000.0), works, keeps]
+
+
+## A battleship that the lookouts see, as `WarSession.ships_in_sight()` describes it.
+static func ship_in_sight(ship: Dictionary) -> String:
+	var does := "is on its way home" if ship.turns_back else "fires at the coastal fort" if ship.is_firing else "is on its way to the coastal fort"
+	return "The %s %s, with %s of its strength. %s" % [ship.name, does, percent(ship.left), _sea_fight_so_far(ship)]
+
+
+## What one battleship did, as `WarSession.sea_fights()` describes it.
+static func sea_fight(fight: Dictionary) -> String:
+	const ENDS: Dictionary[String, String] = {"goes_home": "went home", "is_driven_off": "was driven off", "sinks": "sank"}
+	return "%s, %s: %s at %s. %s" % [date(fight.ended_at), fight.name, ENDS[fight.ended], clock(fight.ended_at), _sea_fight_so_far(fight)]
+
+
+static func _sea_fight_so_far(fight: Dictionary) -> String:
+	var lines: Array[String] = []
+	if fight.shells:
+		lines.append("It fired %d %s and silenced %s." % [fight.shells, "shell" if fight.shells == 1 else "shells", _count(fight.silenced, "gun", "guns")])
+	else:
+		lines.append("It fired no shells." if fight.has("ended") else "It has fired no shells yet.")
+	if fight.fort_shells:
+		lines.append("The fort fired %d back: %s, %d close." % [fight.fort_shells, _count(fight.fort_hits, "hit", "hits"), fight.fort_near])
+	if fight.bomb_hits + fight.bombs_near:
+		lines.append("Our bombers: %s, %d close." % [_count(fight.bomb_hits, "hit", "hits"), fight.bombs_near])
 	return " ".join(lines)
 
 

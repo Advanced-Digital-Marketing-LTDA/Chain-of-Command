@@ -43,6 +43,8 @@ pub(crate) struct Sky {
     /// For each side, when an aircraft with its Supply was last shot down here, and when any came last.
     pub supply_shot_down: [Option<u64>; 2],
     pub supply_came: [Option<u64>; 2],
+    /// What the lookouts of its coastal fort have to tell its general.
+    pub ships: Vec<Alert>,
 }
 
 impl Sky {
@@ -59,6 +61,7 @@ impl Sky {
             bombed: None,
             supply_shot_down: [None; 2],
             supply_came: [None; 2],
+            ships: Vec::new(),
         }
     }
 
@@ -217,8 +220,8 @@ impl Sector {
                 let place = Point::from(place);
                 (self.holders.holder_at(place) == Side::Finns).then_some(place)
             }
-            // Its airfield counts them.
-            Emplacement::Airfield(_) => None,
+            // Its airfield or ship counts them.
+            Emplacement::Airfield(_) | Emplacement::Ship => None,
             Emplacement::BehindTheSoviets(number) => {
                 let held = self
                     .holders

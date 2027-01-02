@@ -14,6 +14,7 @@ The pilot is being built one step at a time. So far you can play the war on the 
 - [First person, closer to a real shooter](docs/first-person-feel.md): the plan for a weapon with weight, a body and hands
 - [The whole front](docs/whole-front.md): the plan for the war beyond Summa, with aircraft and weather
 - [The air](docs/air.md): aircraft, Air Missions and anti-aircraft guns
+- [The battleships and the coastal fort](docs/battleships.md): Soviet battleships off Koivisto, the fort that fires back, and Air Missions against them
 - [Kinds of Air Mission, and enemies on every map](docs/air-and-reconnaissance.md): the plan for interdiction, interception and more, and how every map shows what reconnaissance finds
 - [Flying an Air Mission in IL-2](docs/il-2.md): the plan for flying them in another game and bringing the result back
 - [Ship battles in War on the Sea](docs/war-on-the-sea.md): the same for the navy, in the wider war
@@ -126,6 +127,7 @@ As the Corps General:
 | H, then 1 to 9 or 0 | Have it hold that line |
 | A, R, W | Have it attack, take over a line, or wait in reserve, at the place you click next |
 | T, V, L | Send bombers, fighters or reconnaissance to the place you click next |
+| B | Send bombers against the battleship you click next |
 | U | Automate air missions, or stop it |
 | N | Show the next tab on the right |
 | Esc | Pick no place after all |

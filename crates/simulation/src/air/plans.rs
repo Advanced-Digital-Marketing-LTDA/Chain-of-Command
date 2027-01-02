@@ -13,6 +13,7 @@ use super::{
 use crate::airfields::part_on_the_strip;
 use crate::calendar::Day;
 use crate::day::{DAY, HOUR};
+use crate::navy::part_on_a_ship;
 use crate::terrain::Point;
 use crate::war::steps_in;
 use crate::whole_front::MEETS_EVERY;
@@ -280,6 +281,10 @@ impl AirForce {
             can_fly: !never_flies_in(weather),
             bombs: bombs.round() as usize,
             craters: (target == Target::Airfield).then(|| bombs * part_on_the_strip(reach)),
+            on_the_ship: (target == Target::Ship).then(|| {
+                let (hit, near) = part_on_a_ship(reach);
+                (bombs * hit, bombs * near)
+            }),
             destroys: destroys(target, bombs, reach).filter(|_| bombs > 0.0),
             free: most.map_or(0, |(_, free)| free),
             free_escort: if plan.mission.can_have_an_escort() {

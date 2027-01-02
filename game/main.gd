@@ -10,6 +10,9 @@ const ALERTS: Dictionary[String, String] = {
 	"our_guns_fire": "Our guns are firing close to you. Keep your men away from where the shells land.",
 	"bombs_fall": "Aircraft are dropping bombs close to you. Time is back to normal speed.",
 	"airfield_bombed": "Soviet aircraft have bombed one of our airfields. The Air tab shows the damage.",
+	"battleship_sighted": "A Soviet battleship is off Koivisto and goes for the coastal fort. The Air tab tells more.",
+	"battleship_driven_off": "The Soviet battleship has had enough and turns back.",
+	"battleship_sunk": "The Soviet battleship has sunk!",
 	"aircraft_answered": "Your corps has answered you about aircraft.",
 	"attack_began": "Soviet infantry and tanks are coming out of the far trees. Keep down with C to let the tanks drive past.",
 	"soviets_close": "Soviets are close by. Time is back to normal speed.",
@@ -743,6 +746,8 @@ func _press_as_corps_general(key: Key) -> void:
 			_corps.press_for_aircraft("interdiction")
 		KEY_F:
 			_corps.press_for_aircraft("airfield_attack")
+		KEY_B:
+			_corps.press_for_aircraft("ship_attack")
 		KEY_G:
 			_corps.press_for_aircraft("close_support")
 		KEY_V:

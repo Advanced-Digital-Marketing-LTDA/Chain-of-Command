@@ -20,6 +20,7 @@ use crate::front::ENOUGH_TO_LEAD;
 use crate::high_command::HighCommand;
 use crate::intelligence::Intelligence;
 use crate::long_war::{stations_are_watched, who_arrives, works_are_shared};
+use crate::navy::{Navy, SeaFight, ShipInSight};
 use crate::outcome::Outcome;
 use crate::points::Holders;
 use crate::railways::Railways;
@@ -523,6 +524,26 @@ impl WholeFront {
     /// What was taken in the minute before the Sectors last met, anywhere on the front.
     pub fn taken(&self) -> &[Taken] {
         &self.taken
+    }
+
+    /// The Soviet battleships that the lookouts on the coast see.
+    pub fn ships_in_sight(&self, now: u64) -> impl Iterator<Item = ShipInSight> {
+        self.air_force.navy.in_sight(now)
+    }
+
+    /// What every battleship did that has left its harbour and isn't at sea any more, the last one at the end.
+    pub fn sea_fights(&self) -> &[SeaFight] {
+        self.air_force.navy.fights()
+    }
+
+    /// How many shells and bombs that land close to a battleship drive it off.
+    pub fn near_misses_drive_off() -> usize {
+        Navy::near_misses_drive_off()
+    }
+
+    /// What a battleship is called.
+    pub fn ship_name(ship: usize) -> &'static str {
+        Navy::name(ship)
     }
 
     /// How many aircraft the Finns and the Soviets have lost over the front.

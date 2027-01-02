@@ -188,7 +188,7 @@ struct Day {
 }
 
 /// Something that needs the player now.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Alert {
     ShellingBegan,
     /// The Finnish guns fire close to the platoon.
@@ -262,6 +262,10 @@ pub enum Alert {
     GoodToFly,
     /// Bombs have landed on a Finnish airfield.
     AirfieldBombed,
+    /// The lookouts of a coastal fort see a Soviet battleship, or it has had enough, or sinks.
+    BattleshipSighted,
+    BattleshipDrivenOff,
+    BattleshipSunk,
     /// Bombs fall close to the platoon.
     BombsFall,
     /// A company of the player's division has written that something is wrong.
@@ -290,7 +294,11 @@ impl Alert {
     pub(crate) fn can_wait(self) -> bool {
         matches!(
             self,
-            Self::ReportArrived | Self::AircraftAnswered | Self::AirfieldBombed
+            Self::ReportArrived
+                | Self::AircraftAnswered
+                | Self::AirfieldBombed
+                | Self::BattleshipDrivenOff
+                | Self::BattleshipSunk
         )
     }
 
