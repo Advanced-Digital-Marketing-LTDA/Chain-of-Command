@@ -346,10 +346,12 @@ impl Platoon {
         someone_goes && !self.way.is_empty() && !self.is_fighting() && !self.by_hand
     }
 
-    /// It digs in where it stays. An attack takes it out of its holes.
-    pub(crate) fn digs(&mut self, steps: u64) {
+    /// It digs in where it stays, and only begins while it is quiet. An attack takes it out of its holes.
+    pub(crate) fn digs(&mut self, is_quiet: bool, steps: u64) {
         let attacks = self.fight.as_ref().is_some_and(Fight::is_an_attack);
-        self.digging.goes_on(self.way.is_empty() && !attacks, steps);
+        let stays = self.way.is_empty() && !attacks;
+        let is_quiet = is_quiet && !self.is_fighting();
+        self.digging.goes_on_if_quiet(stays, is_quiet, steps);
     }
 
     fn footing(&self) -> Footing {

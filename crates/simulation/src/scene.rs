@@ -60,6 +60,8 @@ pub struct Formation {
     /// Where it looks, as a bearing in radians to the right of north.
     pub faces: f32,
     pub in_a_trench: bool,
+    /// How deep the holes of its men are, from 0 to 1.
+    pub digs: f32,
     /// How far ahead of the first men its tanks are.
     pub tanks_ahead: f32,
     /// The barbed wire that they go through, if there is any.
@@ -133,6 +135,7 @@ impl Formation {
             at,
             faces: 0.0,
             in_a_trench: false,
+            digs: 0.0,
             tanks_ahead: 0.0,
             wire: None,
             bunkers: 0,
@@ -497,6 +500,7 @@ impl Sector {
         let standing = Formation {
             faces,
             in_a_trench,
+            digs: platoon.digging.foxholes(self.land, platoon.at),
             ..Formation::of(Side::Finns, number, platoon.men, platoon.at)
         };
         let Some(fight) = &platoon.fight else {
@@ -520,6 +524,7 @@ impl Sector {
                     scene.distance / platoon.at.distance(soviets).max(1.0),
                 ),
                 in_a_trench: false,
+                digs: 0.0,
                 ..fighting
             }
         } else {
@@ -571,6 +576,7 @@ impl Sector {
                 .goes_to()
                 .map_or(0.0, |next| Site::bearing(group.at, next)),
             in_a_trench: false,
+            digs: group.digging.foxholes(self.land, group.at),
             tanks_ahead: TANKS_AHEAD,
             wire: None,
             bunkers: 0,
@@ -689,6 +695,7 @@ mod tests {
         },
         faces: SOUTH,
         in_a_trench: false,
+        digs: 0.0,
         tanks_ahead: TANKS_AHEAD,
         wire: None,
         bunkers: 2,

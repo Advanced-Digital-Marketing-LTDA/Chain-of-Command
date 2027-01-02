@@ -100,6 +100,12 @@ impl WarSession {
         self.session.war().battle().player_eyes()
     }
 
+    /// How much bullets and shells that only just missed the player trouble them, from 0 to 1.
+    #[func]
+    fn startled(&self) -> f32 {
+        self.session.war().battle().player().startled()
+    }
+
     /// Which way the player faces, in radians to the left of -z.
     #[func]
     fn player_heading(&self) -> f32 {

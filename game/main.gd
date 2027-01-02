@@ -168,6 +168,7 @@ var _heard_at := 0
 ## Whether the mouse turns the player's head.
 var _holds_the_mouse := false
 var _snow := FallingSnow.new()
+var _under_fire := UnderFire.new()
 var _sounds := Sounds.new()
 var _log := PlayLog.new()
 var _causes := CausesScreen.new()
@@ -213,7 +214,9 @@ func _ready() -> void:
 	add_child(_sounds)
 	add_child(_causes)
 	add_child(_automation)
+	add_child(_under_fire)
 	_eyes.sounded.connect(_sounds.play_own)
+	_sounds.burst_beside.connect(_shell_bursts_beside)
 	_hud.announced.connect(_note)
 	_hud.pause_pressed.connect(toggle_pause)
 	_hud.speed_pressed.connect(play_at)
@@ -870,6 +873,14 @@ func _send_squads(command: Callable) -> void:
 		command.call(squad, _spot_for(squad, to))
 
 
+## From 0 to 1, where 1 is right next to the player.
+func _shell_bursts_beside(near: float) -> void:
+	if _in_first_person():
+		_eyes.is_shaken(near)
+		_under_fire.throws_snow(near)
+		_sounds.ring(near)
+
+
 func _in_first_person() -> bool:
 	return war.post() in ["squad_leader", "soldier"] or war.post() == "platoon_leader" and _leads_in_person
 
@@ -895,6 +906,7 @@ func _choose_the_view() -> void:
 		_camera.make_current()
 	_daylight.show_haze(in_person)
 	_eye_level.visible = in_person
+	_under_fire.visible = false
 	_snow.visible = in_person
 	_hud.place_messages(BELOW_THE_COMPASS if in_person else 0.0, 0.0)
 
@@ -905,6 +917,7 @@ func _choose_post() -> void:
 	_sounds.fall_silent()
 	war = null
 	_eye_level.hide()
+	_under_fire.hide()
 	_day_end.hide()
 	_leader.hide()
 	_general.hide()
@@ -1098,6 +1111,7 @@ func _show_war(delta: float) -> void:
 	if in_person:
 		_eyes.show_war(war, delta)
 		_eye_level.show_war(war, _eyes)
+		_under_fire.show_war(war, delta)
 		_battlefield.show_moving(war, _present_chosen_squads(), war.player_spot(), SHOWN_IN_PERSON, true)
 		_daylight.cast_shadows_up_to(SHADOWS_IN_PERSON)
 		_snow.fall(_eyes.position, _daylight.on_everything(), war.is_paused(), weather)

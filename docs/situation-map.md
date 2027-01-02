@@ -139,9 +139,9 @@ The ground changes how well men and tanks fight, on both sides. Attack is how mu
 | Hill, on top of the above | 20% less | 1.3 times | 30% less | 23% less |
 | Trench | As the ground | 3 times | As the ground | 1.7 times |
 
-| Dug in, outside a trench | As the ground | 1.7 times, at most as good as a trench | As the ground | As the ground |
+| Foxholes | As the ground | 3 times, the same as a trench | As the ground | As the ground |
 
-Infantry of both sides digs in after two hours in one place, and loses that when it moves or attacks.
+Infantry of both sides [digs foxholes](under-fire.md#foxholes) within two hours in one place, and loses them when it moves or attacks.
 
 A road counts as the ground beside it. The platoon that a player leads fights man by man, where each tree and trench counts by itself.
 

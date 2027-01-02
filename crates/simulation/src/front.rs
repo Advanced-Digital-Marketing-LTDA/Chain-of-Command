@@ -1812,7 +1812,9 @@ impl Front {
             let its_works = all.find(|(site, _)| *site == to).map(|(_, works)| works);
             its_works.expect("it is one of them").clone()
         } else {
-            self.works_as_they_are(to)
+            let mut works = self.works_as_they_are(to);
+            works.keeps_the_holes_of(self.war.battle().works(), &self.site, &to);
+            works
         };
         let tank_gun = self.sector.tank_gun_at(to.line()).filter(|_| to.is_built);
         self.war.is_measured_from(&self.site, &to, works);

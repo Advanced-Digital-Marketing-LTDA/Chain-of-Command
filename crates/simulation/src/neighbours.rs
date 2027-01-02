@@ -19,6 +19,7 @@ use crate::ranks::Placed;
 use crate::ranks::left_in;
 use crate::scene::Wreck;
 use crate::skill::{FINNS_SHOOT, SOVIETS_SHOOT};
+use crate::suppression::Scare;
 use crate::tank::{Tank, TankState};
 use crate::terrain::Point;
 use crate::trace::{EventId, Thing, Who};
@@ -108,6 +109,8 @@ pub(crate) struct Crossfire {
     pub strangers: Vec<Stranger>,
     /// Shots at them, by their place in that list.
     pub away: Vec<(usize, Harm)>,
+    /// Those of them whom bullets have only just missed.
+    pub scares: Vec<(usize, Scare)>,
     /// Shots from there at this fight's own men, until its next step.
     pub comes: Vec<(usize, Harm)>,
     /// Tanks and guns in other fights, for whoever can harm them.
@@ -754,6 +757,14 @@ impl Front {
     pub(crate) fn shots_arrive(&mut self, from: Fight) {
         let crossfire = &mut self.fight_mut(from).crossfire;
         let strangers = std::mem::take(&mut crossfire.strangers);
+        for (at, scare) in std::mem::take(&mut crossfire.scares) {
+            let (there, man) = strangers[at].who;
+            let (here, its) = (*self.fight(from).1, *self.fight(there).1);
+            let from = here.moved(scare.from, &its);
+            let battle = self.fight_mut(there);
+            battle.is_startled(man, Scare { from, ..scare });
+        }
+        let crossfire = &mut self.fight_mut(from).crossfire;
         for (at, harm) in std::mem::take(&mut crossfire.away) {
             let (there, man) = strangers[at].who;
             self.fight_mut(there).crossfire.comes.push((man, harm));

@@ -52,6 +52,7 @@ The ground of the Karelian Isthmus is made from maps and measurements of others:
 | `explosion_0.ogg`, `explosion_1.ogg`, `explosion_2.ogg`, `explosion_far_0.ogg`, `explosion_far_1.ogg`, `explosion_far_2.ogg` | Artillery shell | `art/sounds.py` | CC0 |
 | `grenade_0.ogg`, `grenade_1.ogg`, `grenade_2.ogg` | Grenade, charge and small shell | `art/sounds.py` | CC0 |
 | `whiz_0.ogg`, `whiz_1.ogg`, `whiz_2.ogg` | Bullet that flies past | `art/sounds.py` | CC0 |
+| `ringing.ogg` | Ears that ring after a shell | `art/sounds.py` | CC0 |
 | `step_0.ogg`, `step_1.ogg`, `step_2.ogg`, `step_3.ogg`, `step_4.ogg` | Step in the snow | `art/sounds.py` | CC0 |
 | `bolt.ogg` | Rifle bolt | `art/sounds.py` | CC0 |
 | `clip.ogg` | Loading a clip | `art/sounds.py` | CC0 |

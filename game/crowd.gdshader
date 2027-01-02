@@ -10,6 +10,7 @@ uniform float seconds = 0.0;
 
 const int WALKS = 9;
 const int RUNS = 17;
+const int DIGS = 25;
 const float CYCLE = 8.0;
 const float STANDS_BELOW = 0.15;
 const float RUNS_FROM = 2.1;
@@ -20,7 +21,13 @@ void vertex() {
 	float who = INSTANCE_CUSTOM.z;
 	int next = row;
 	float part = 0.0;
-	if (speed > STANDS_BELOW) {
+	if (row == DIGS) {
+		// A spadeful takes three and a half seconds, and everyone digs in his own time.
+		float at = fract(seconds * (0.26 + 0.06 * who) + who) * CYCLE;
+		row = DIGS + int(at);
+		next = DIGS + (int(at) + 1) % int(CYCLE);
+		part = smoothstep(0.0, 1.0, fract(at));
+	} else if (speed > STANDS_BELOW) {
 		bool runs = speed > RUNS_FROM;
 		float strides = seconds * (runs ? 1.45 : 0.95) + who;
 		float at = fract(strides) * CYCLE;

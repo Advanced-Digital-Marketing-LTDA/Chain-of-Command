@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::battle::{Battle, Fighter, Spot};
 use crate::flight::{FURTHEST, Load};
 use crate::footwork::Stance;
+use crate::foxholes::DEEP;
 use crate::heavy_fire::Hard;
 use crate::neighbours::Harm;
 use crate::people::Person;
@@ -217,7 +218,7 @@ impl Line {
     }
 
     /// How far along it is closest to this spot.
-    fn along(&self, spot: Spot) -> f32 {
+    pub(crate) fn along(&self, spot: Spot) -> f32 {
         let (x, z) = (spot.x - self.from.x, spot.z - self.from.z);
         x * self.ahead.x + z * self.ahead.z
     }
@@ -247,6 +248,10 @@ impl Line {
 }
 
 impl Bullet {
+    pub(crate) fn line(&self) -> Line {
+        self.line
+    }
+
     /// How far away it is meant to strike. Only men are in its way before that.
     fn clears(&self) -> f32 {
         match self.aim {
@@ -285,7 +290,10 @@ impl Landing {
 
 impl Battle {
     pub(crate) fn floor(&self, spot: Spot) -> f32 {
-        if self.works.dug_in_at(spot) == Some(Cover::Trench) {
+        let dug = self.works.is_dug_up(spot);
+        if dug > 0.0 {
+            -dug
+        } else if self.works.dug_in_at(spot) == Some(Cover::Trench) {
             IN_A_TRENCH
         } else {
             0.0
@@ -483,7 +491,10 @@ impl Battle {
             .retain(|it| now.saturating_sub(it.at) < SHOWS_FOR);
         for bullet in std::mem::take(&mut self.bullets) {
             let (from, to) = (bullet.gets(now - 1), bullet.gets(now));
-            match self.first_on(&bullet, (from, to)) {
+            let first = self.first_on(&bullet, (from, to));
+            let ends = first.map_or(to, |(_, metres)| metres);
+            self.goes_past(&bullet, (from, ends), first.is_some());
+            match first {
                 Some((struck, metres)) => self.strikes(&bullet, struck, metres, now, random),
                 None if to >= FURTHEST => {}
                 None => self.bullets.push(bullet),
@@ -585,7 +596,11 @@ impl Battle {
 
     /// How high the feet and the head are of this man of a group.
     fn reaches_in(&self, group: &Formation, man: usize, spot: Spot) -> (f32, f32) {
-        let floor = if group.in_a_trench { IN_A_TRENCH } else { 0.0 };
+        let floor = if group.in_a_trench {
+            IN_A_TRENCH
+        } else {
+            -DEEP * group.digs
+        };
         let feet = self.height_of(spot) + floor;
         (feet, feet + height_in(group.stance_of(man)))
     }
@@ -768,6 +783,7 @@ mod tests {
             at,
             faces: 0.0,
             in_a_trench: false,
+            digs: 0.0,
             tanks_ahead: 0.0,
             wire: None,
             bunkers: 0,

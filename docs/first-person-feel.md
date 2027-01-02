@@ -30,7 +30,7 @@ These are ideas to learn from. Their code isn't used.
 | No crosshair | A crosshair, unless the player aims | 1 |
 | The muzzle stays up after a shot | It comes back by itself in 0.3 seconds | 1 |
 | Breath and a rest steady the aim | Only crouching does | 1 |
-| Near misses are felt | They are heard, and nerves make the aim worse | 2 |
+| Near misses are felt | They [blur and shake the view](under-fire.md), for the AI too. Built. | 2 |
 | Walls and woods change the sound | Only distance does | 2 |
 | Walking, running and sprinting | One pace, 3.5 m a second, at once in every direction | 3 |
 | Lying down, leaning, climbing | Standing and crouching. The AI's men can lie down, the player can't. | 3 |

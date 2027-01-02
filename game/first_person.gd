@@ -29,6 +29,12 @@ const ONE_ROUND := 1.5
 ## part of the way that is left in a second.
 const LOOKS_AHEAD_AFTER := 1.5
 const TURNS_AHEAD := 2.5
+## How far the view shakes at worst under fire and beside a shell, in radians, how fast, and how long a shell
+## shakes it, in seconds.
+const TREMBLES := 0.012
+const SHELL_SHAKES := 0.07
+const SHAKES_AT := 21.0
+const SHELL_LASTS := 1.2
 
 var heading := 0.0
 var pitch := 0.0
@@ -45,6 +51,9 @@ var _was := Vector2.INF
 var _walked := 0.0
 var _since_turned := 0.0
 var _bandages := 0.0
+## What is left of the last shell that shook the view, from 1 to 0, and how long it has been shaking.
+var _shaken := 0.0
+var _shakes_for := 0.0
 ## How many sounds of loading are still to come.
 var _loads := 0
 
@@ -77,6 +86,20 @@ func turn(by: Vector2) -> void:
 	heading = wrapf(heading - by.x * turns, -PI, PI)
 	pitch = clampf(pitch - by.y * turns, -STEEPEST, STEEPEST)
 	_handling.turn(Vector2(-by.x * turns, pitch - looked))
+
+
+## A shell has burst beside the player, where 1 is right next to them.
+func is_shaken(near: float) -> void:
+	_shaken = maxf(_shaken, near)
+
+
+## How far the view is off at this moment, as turns to the left and up, and as a tilt.
+func _shake(startled: float, moves: float) -> Vector3:
+	_shaken = move_toward(_shaken, 0.0, moves / SHELL_LASTS)
+	_shakes_for += moves
+	var by := TREMBLES * startled + SHELL_SHAKES * _shaken * _shaken
+	var at := _shakes_for * SHAKES_AT
+	return Vector3(sin(at) + sin(at * 2.3), sin(at * 1.3 + 1.0) + sin(at * 2.9), sin(at * 0.9 + 2.0)) * by / 2.0
 
 
 ## Everything that is drawn has moved by this much, as x and z.
@@ -156,7 +179,8 @@ func show_war(war: WarSession, delta: float) -> void:
 	var looks_up := lerpf(pitch, BANDAGES_AT, _bandages)
 	# Whoever looks through binoculars holds them in the same hands.
 	var shakes := _handling.barrel() if through_binoculars else Vector2.ZERO
-	rotation = Vector3(looks_up + shakes.y, heading + shakes.x, 0.6 if has_fallen else 0.0)
+	var shock := Vector3.ZERO if has_fallen else _shake(war.startled(), moves)
+	rotation = Vector3(looks_up + shakes.y + shock.y, heading + shakes.x + shock.x, 0.6 if has_fallen else shock.z)
 	var wanted := SEES
 	if through_binoculars:
 		wanted = THROUGH_BINOCULARS
