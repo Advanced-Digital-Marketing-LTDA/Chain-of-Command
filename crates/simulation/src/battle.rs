@@ -524,8 +524,6 @@ pub struct Battle {
     dark: Option<u64>,
     /// How far one sees through the air now, in metres.
     visibility: f32,
-    /// Whether engineers have come and gone since midnight.
-    engineers_were_here: bool,
     /// Where the Soviets of this wave wait for the platoon, if they don't come to it.
     they_stay_at: Option<Spot>,
     /// How far men get on skis in one step here, while the platoon is on its way over the country.
@@ -606,7 +604,6 @@ impl Battle {
             in_the_sector: false,
             dark: None,
             visibility: CLEAR,
-            engineers_were_here: false,
             they_stay_at: None,
             on_the_way: None,
             marches_by_hand: None,
@@ -1083,9 +1080,6 @@ impl Battle {
             self.man_comes(usual, random);
         }
         self.is_equipped();
-        if self.engineer_stands() || std::mem::take(&mut self.engineers_were_here) {
-            self.works.rebuild_a_bunker();
-        }
         if !self.wave_fighting {
             self.works.mend_the_wire();
         }
@@ -1938,9 +1932,7 @@ impl Battle {
         let gone = self.fighters.iter().filter(|man| has_left(man));
         self.left.extend(gone.map(|man| man.person));
         self.fighters.retain(|man| !has_left(man));
-        let anyone = self.fighters.len() < before;
-        self.engineers_were_here |= anyone;
-        anyone
+        self.fighters.len() < before
     }
 
     /// Whether an engineer who has come can still work.
@@ -2868,6 +2860,7 @@ impl Battle {
             });
             if !bunker.destroyed && (0..close).any(|_| random.chance(BLOWS_UP_A_BUNKER)) {
                 self.lose_a_bunker(index, random, events);
+                self.works.bunkers_mut()[index].is_blown_up = true;
             }
         }
     }

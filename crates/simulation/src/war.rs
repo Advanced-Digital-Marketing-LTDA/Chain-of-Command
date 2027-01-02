@@ -258,6 +258,10 @@ pub enum Alert {
     AircraftAnswered,
     /// A division asks the player for aircraft, who commands the corps.
     AirSupportAskedFor,
+    /// The weather has become good to fly in, for a Corps General who decides about aircraft.
+    GoodToFly,
+    /// Bombs have landed on a Finnish airfield.
+    AirfieldBombed,
     /// Bombs fall close to the platoon.
     BombsFall,
     /// A company of the player's division has written that something is wrong.
@@ -284,7 +288,10 @@ pub enum Alert {
 impl Alert {
     /// Whether the player reads of it whenever they like, and time goes on as fast as before.
     pub(crate) fn can_wait(self) -> bool {
-        matches!(self, Self::ReportArrived | Self::AircraftAnswered)
+        matches!(
+            self,
+            Self::ReportArrived | Self::AircraftAnswered | Self::AirfieldBombed
+        )
     }
 
     /// Whether nobody marches on after this.

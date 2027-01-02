@@ -8,7 +8,7 @@ signal takes_corps(name: String)
 const MAP := 3
 ## What the strip above the map and the bar below it take, in pixels.
 const AROUND_THE_MAP := 130.0
-const RULES := "You know only what your Division Generals write, every six hours and when something goes wrong. They can miscount, exaggerate, or hide bad news if they fear you. They obey, put off or refuse your Orders, or say that they obey and don't. A general whom you remove is replaced at once, and the others fear you more. Every evening at 21:00 the General of the Army judges the corps by the last Order and writes the next one. Below 25 Standing you lose the corps. Time goes on at night. All aircraft of the corps are yours to send, and your divisions have to ask you for them, each once a day for every kind. Without an answer within 15 minutes they get none. Bombs cut railways and destroy what lies in depots. The mouse wheel zooms the map, and dragging it moves it."
+const RULES := "You know only what your Division Generals write, every six hours and when something goes wrong. They can miscount, exaggerate, or hide bad news if they fear you. They obey, put off or refuse your Orders, or say that they obey and don't. A general whom you remove is replaced at once, and the others fear you more. Every evening at 21:00 the General of the Army judges the corps by the last Order and writes the next one. Below 25 Standing you lose the corps. Time goes on at night. All aircraft of the corps are yours to send, now or at a day and time that you choose, and your divisions have to ask you for them, each once a day for every kind. More bombers destroy more, and darkness and bad weather each take up to half of the chance to hit. Without an answer within 15 minutes they get none. Bombs cut railways and destroy what lies in depots. The mouse wheel zooms the map, and dragging it moves it."
 ## What is picked next, with a number key for a line and on the map for anything else.
 const HOLD := "hold"
 const ATTACK := "attack"
@@ -31,6 +31,9 @@ var _desk: Desk
 var _strip: OrderStrip
 var _air: AirDesk
 var _flights: Flights
+var _repairs := RepairList.new()
+## Around what the player has chosen in the list of repairs.
+var _marker: MarkedPlace
 ## One button for every corps on the front.
 var _every_corps := HBoxContainer.new()
 ## How each division is, in a line or two.
@@ -64,6 +67,8 @@ func _ready() -> void:
 	var overview := _desk.add_tab(Desk.OVERVIEW)
 	_divisions = VBoxContainer.new()
 	overview.add_child(_divisions)
+	_repairs.chosen.connect(func(at: Vector2i) -> void: _marker.mark(at))
+	Ui.section(overview, "Repairs").add_child(_repairs)
 	Ui.section(overview, "Rules").add_child(Ui.paragraph(RULES, Desk.TEXT_WIDTH, &"QuietLabel"))
 	var request := HBoxContainer.new()
 	_ask = Ui.button("Ask the army for a division", func() -> void: _war.corps_asks_for_a_division())
@@ -122,6 +127,7 @@ func begin(war: WarSession, walk: IsthmusWalk) -> void:
 	_map.picked.connect(pick)
 	_flights = Flights.new(_map.spot, _map.key)
 	_map.add_child(_flights)
+	_marker = MarkedPlace.new(_map)
 	_prompt = _desk.show_map(_map)
 	_desk.forget_the_news()
 	_air.begin(war)
@@ -156,6 +162,7 @@ func show_war() -> void:
 	var corps := _war.corps()
 	_map.shows_the_corps(corps, _chosen)
 	_flights.show_flights(_war.flights_in_the_air())
+	_repairs.show_repairs(_war, corps.points)
 	_desk.count_the_arrivals(Desk.AIR, _air.show_war(corps))
 	if corps == _shown:
 		return
@@ -312,9 +319,24 @@ func pick(at: Vector2) -> void:
 			if there < 0:
 				return
 			_war.corps_waits_behind(_chosen, there)
-		"strike", "fighters", "reconnaissance":
-			_war.corps_sends_aircraft(_picking, _target_at(at))
+		"airfield_attack":
+			var airfield := _enemy_airfield_at(at)
+			if airfield.is_empty():
+				return
+			_desk.show_tab(Desk.AIR)
+			_air.plan_for(_picking, Vector2i(airfield.at))
+		_ when _picking in AirDesk.KEYS:
+			_desk.show_tab(Desk.AIR)
+			_air.plan_for(_picking, _target_at(at))
 	pick_for("")
+
+
+## The Soviet airfield whose sign is close to where the player clicked.
+func _enemy_airfield_at(at: Vector2) -> Dictionary:
+	for landmark in IsthmusWalk.landmarks():
+		if landmark.kind == "airfield" and landmark.side == "soviets" and Vector2(landmark.at).distance_to(at) <= CLOSE_ENOUGH * _map.metres:
+			return landmark
+	return {}
 
 
 ## A Strategic Point close to where the player clicked, or else a railway, or else the place itself.

@@ -721,13 +721,15 @@ proptest! {
         prop_assert!(pixel[1] > 200, "{pixel:?}");
     }
 
-    /// Aircraft need dry and even ground.
+    /// Aircraft need dry and even ground, or the ice of a lake.
     #[test]
-    fn airfields_lie_on_dry_ground(which in 0..isthmus().airfields().len(), east in -200i32..200, north in -200i32..200) {
-        let field = Point::from(isthmus().airfields()[which].at);
-        prop_assert!(Isthmus::inside(field).distance(field) < 1.0);
-        let at = Point { east: field.east + east as f32, north: field.north + north as f32 };
-        prop_assert!(isthmus().mostly(at) != Ground::Ice);
+    fn airfields_lie_on_dry_ground_or_on_ice(which in any::<prop::sample::Index>(), east in -200i32..200, north in -200i32..200) {
+        let all = crate::Airfield::all();
+        let field = which.get(&all);
+        let middle = field.at();
+        prop_assume!(Isthmus::inside(middle).distance(middle) < 1.0);
+        let at = Point { east: middle.east + east as f32, north: middle.north + north as f32 };
+        prop_assert_eq!(isthmus().mostly(at) == Ground::Ice, field.is_on_ice(), "{}", field.name());
     }
 
     /// From close up and from afar.

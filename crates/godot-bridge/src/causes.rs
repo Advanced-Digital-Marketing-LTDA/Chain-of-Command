@@ -4,8 +4,9 @@
 use godot::prelude::*;
 use simulation::{
     AirMission, Answer, Claim, Command, Cut, Effort, Ending, EventId, FightResult, Goal, Happening,
-    Ice, JobKind, Judgement, Land, Move, Place, Priority, Punishment, RadioHelp, Reason, Refusal,
-    Response, Roll, Sector, Side, SquadTask, Task, Transport, Victory, Water, What, Who, Word,
+    Harm, Ice, JobKind, Judgement, Land, Move, Place, Priority, Punishment, RadioHelp, Reason,
+    Refusal, Response, Roll, Sector, Side, SquadTask, Task, Transport, Victory, Water, What, Who,
+    Word,
 };
 
 use crate::{WarSession, claim_name, map, supplies};
@@ -121,6 +122,7 @@ fn matter(what: What) -> &'static str {
         | What::OrdersABunker(_)
         | What::OrdersToBurn(_)
         | What::AsksAFort(_)
+        | What::MovesGuns(..)
         | What::AsksForAircraft(..) => "commands",
         What::IsDirected(_)
         | What::AircraftAreSent(..)
@@ -156,7 +158,8 @@ fn matter(what: What) -> &'static str {
         | What::SovietGunsFire
         | What::ShootsAt(_)
         | What::BunkerIsLost
-        | What::BunkerIsRebuilt
+        | What::BunkerIsRebuilt(..)
+        | What::AirfieldIsBombed { .. }
         | What::BunkerIsBuilt(_)
         | What::DigsATrench(_)
         | What::HousesBurn(_)
@@ -191,6 +194,8 @@ fn matter(what: What) -> &'static str {
         | What::HitsAnOwnMan
         | What::MurdersAnOwnMan => "fates",
         What::DepotsAreFilled { .. }
+        | What::AirfieldIsRepaired(_)
+        | What::RepairCrewsFall(_)
         | What::TruckIsLoaded { .. }
         | What::TruckIsLost(..)
         | What::NoWayThrough
@@ -503,17 +508,30 @@ fn words(sector: &Sector, what: What) -> String {
             "the corps sends no {}, because {}",
             aircraft(mission),
             match refusal {
-                Refusal::Dark => "it would be dark by then",
-                Refusal::Weather => "nobody flies in this weather",
+                Refusal::Weather => "the weather is too bad",
                 Refusal::Lost => "it has none",
                 Refusal::NoneLeft => "all of them have flown today",
                 Refusal::InTheAir => "all of them are in the air",
                 Refusal::OthersFirst => "the last ones are kept for other generals",
                 Refusal::CorpsRefuses => "its general said no",
+                Refusal::NoAirfield => "no airfield is open",
             }
         ),
         What::AircraftBomb(side, _) => format!("{} aircraft drop bombs {{place}}", whose(side)),
         What::AircraftSpot(side, _) => format!("{} aircraft see enemies {{place}}", whose(side)),
+        What::AirfieldIsBombed {
+            side: whose,
+            craters,
+            aircraft,
+            loads,
+            ..
+        } => format!(
+            "bombs hit the {} airfield {{place}}: {craters} craters in the runway, {aircraft} aircraft destroyed, \
+             fuel and bombs for {loads} aircraft lost",
+            side(whose)
+        ),
+        What::AirfieldIsRepaired(_) => "the runway {place} is repaired".into(),
+        What::MovesGuns(mm, _) => format!("sends {mm} mm anti-aircraft guns {{place}}"),
         What::ShootsDownAircraft(side) => format!("shoots down a {} aircraft", whose(side)),
         What::MovesTheFront(line) => {
             let name = Land::name_of_line(line, &[sector.land()]);
@@ -635,7 +653,13 @@ fn words(sector: &Sector, what: What) -> String {
         What::SovietGunsFire => "the Soviet guns fire".into(),
         What::ShootsAt(group) => format!("shoots at {}", name(sector, Who::Soviets(group))),
         What::BunkerIsLost => "loses a bunker".into(),
-        What::BunkerIsRebuilt => "a bunker is repaired".into(),
+        What::BunkerIsRebuilt(_, Harm::Damaged) => {
+            "engineers have repaired a bunker {place}".into()
+        }
+        What::BunkerIsRebuilt(_, Harm::Destroyed) => {
+            "engineers have built a bunker of logs in place of the lost one {place}".into()
+        }
+        What::RepairCrewsFall(number) => format!("the repair crews lose {}", men(number)),
         What::WireIsCut => "its telephone wire is cut".into(),
         What::WireIsMended => "its telephone works again".into(),
         What::RadioIsLost => "its radio is lost".into(),
@@ -739,8 +763,11 @@ fn words(sector: &Sector, what: What) -> String {
 
 fn aircraft(mission: AirMission) -> &'static str {
     match mission {
-        AirMission::Strike => "bombers",
-        AirMission::Fighters => "fighters",
+        AirMission::CloseSupport => "bombers against troops",
+        AirMission::Interdiction => "bombers against supplies",
+        AirMission::AirfieldAttack => "bombers against an airfield",
+        AirMission::Patrol => "fighters on patrol",
+        AirMission::Interception => "fighters against bombers",
         AirMission::Reconnaissance => "reconnaissance aircraft",
     }
 }
@@ -771,6 +798,10 @@ fn place(what: What) -> Option<Place> {
         | What::AsksForAircraft(_, place)
         | What::AircraftAreSent(_, place)
         | What::AircraftBomb(_, place)
+        | What::AirfieldIsBombed { at: place, .. }
+        | What::AirfieldIsRepaired(place)
+        | What::MovesGuns(_, place)
+        | What::BunkerIsRebuilt(place, _)
         | What::AircraftSpot(_, place)
         | What::CallsShells(place)
         | What::SendsAPatrol(place)

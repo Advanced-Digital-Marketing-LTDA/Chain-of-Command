@@ -12,9 +12,9 @@ use crate::convoys::Transport;
 use crate::railways::Cut;
 use crate::war::steps_in;
 use crate::{
-    AirMission, Answer, Claim, Command, Effort, Ending, Goal, Good, Ice, JobKind, Line, Place,
-    Priority, Punishment, RadioHelp, Reason, Refusal, Response, Side, SquadTask, Task, Victory,
-    Water, Word,
+    AirMission, Answer, Claim, Command, Effort, Ending, Goal, Good, Harm, Ice, JobKind, Line,
+    Place, Priority, Punishment, RadioHelp, Reason, Refusal, Response, Side, SquadTask, Task,
+    Victory, Water, Word,
 };
 
 /// The trace is asked about someone thousands of times in every minute of War. Its keys are small numbers
@@ -149,6 +149,19 @@ pub enum What {
     AircraftSpot(Side, Place),
     /// Anti-aircraft guns shoot down an aircraft of this side.
     ShootsDownAircraft(Side),
+    /// Bombs on an airfield of this side: craters in the strip, aircraft destroyed on the ground, and for how many
+    /// of them fuel and bombs were lost.
+    AirfieldIsBombed {
+        side: Side,
+        at: Place,
+        craters: usize,
+        aircraft: usize,
+        loads: usize,
+    },
+    /// All craters are filled.
+    AirfieldIsRepaired(Place),
+    /// Anti-aircraft guns of so many millimetres go to this place.
+    MovesGuns(u32, Place),
     /// Most of the division is at another of its lines, which is its front from now on.
     MovesTheFront(Line),
 
@@ -253,7 +266,10 @@ pub enum What {
     SovietGunsFire,
     ShootsAt(usize),
     BunkerIsLost,
-    BunkerIsRebuilt,
+    /// Engineers have mended it, or built one of logs in its place.
+    BunkerIsRebuilt(Place, Harm),
+    /// So many men of the engineers or the railway crews.
+    RepairCrewsFall(usize),
 
     /// What binds the levels together.
     WireIsCut,
@@ -418,6 +434,8 @@ pub(crate) enum Thing {
     RadioLost(Who),
     /// The last help sent to someone.
     Engineers(Who),
+    /// Why a bunker is lost, by its number.
+    Ruin(u64),
     /// What engineers have last repaired there.
     Repairs(Who),
     Radio(Who),
@@ -450,6 +468,8 @@ pub(crate) enum Thing {
     Bombs(u32),
     Bombed(Side),
     BombsNear,
+    /// The bombs on an airfield, by its number, until it is repaired.
+    Airfield(usize),
     /// The last shells from the tanks of a group.
     TanksShell(usize),
     Depots,

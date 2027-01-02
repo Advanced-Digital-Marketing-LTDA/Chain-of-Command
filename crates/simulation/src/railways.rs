@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 use crate::air::CUTS_WITHIN;
 use crate::convoys::weight;
 use crate::day::{DAY, HOUR};
+use crate::engineers::{Broken as WhatIsBroken, Progress, Repair, WaitsFor};
+use crate::gang::{Conditions, Gang};
 use crate::isthmus::Isthmus;
 use crate::points::Side;
 use crate::sector::{Mission, Sector};
@@ -59,6 +61,12 @@ const WAITS_FOR_REPAIRS: u64 = DAY;
 /// Repair crews of each division on each side, how fast they get around, in metres a second, and how far
 /// away they work, in metres.
 const CREWS: usize = 2;
+/// How many men there are in each, and the chance that one of them falls when shells or bombs hit the place where
+/// they work.
+const CREW: usize = 50;
+const FALLS: f32 = 0.05;
+/// The general of a division hears of every cut this close to Headquarters, in metres.
+const CONCERNS_WITHIN: f32 = 20_000.0;
 const CREWS_GO: f32 = 4.0;
 const WORK_WITHIN: f32 = 40_000.0;
 /// They don't work this close to enemies.
@@ -373,8 +381,9 @@ struct Broken {
     /// Who holds it.
     side: Side,
     by: Cut,
-    /// How much work is left.
-    left: u64,
+    since: u64,
+    /// How many steps of work are left for a full crew.
+    left: f32,
 }
 
 /// Men who mend railways and roads for a division.
@@ -384,6 +393,9 @@ struct Crew {
     division: usize,
     at: Point,
     job: Option<u64>,
+    gang: Gang,
+    /// How many have fallen since their division last heard of them.
+    fallen: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -434,6 +446,8 @@ struct Line {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Railways {
     random: SeededRandom,
+    /// The minute that it is.
+    now: u64,
     /// Who holds each stop.
     holders: Vec<Side>,
     broken: Vec<Broken>,
@@ -481,6 +495,7 @@ impl Railways {
         let network = Network::get();
         Self {
             random: SeededRandom::new(seed),
+            now: 0,
             holders: Vec::new(),
             broken: Vec::new(),
             next_number: 0,
@@ -496,11 +511,15 @@ impl Railways {
 
     /// A minute goes by, at the end of which all Sectors have met.
     pub(crate) fn go_on(&mut self, now: u64, sectors: &mut [&mut Sector]) {
+        self.now = now;
         self.divisions_are_counted(sectors);
         let everyone = Everyone::of(sectors);
         self.stops_change_hands(sectors);
         self.lines_are_attacked(now, sectors, &everyone);
         self.crews_go_on(sectors, &everyone);
+        if now.is_multiple_of(HOUR) {
+            self.crews_get_men(sectors);
+        }
         if now.is_multiple_of(DAY) {
             self.a_day_comes(sectors);
         }
@@ -526,6 +545,8 @@ impl Railways {
                     division,
                     at: sector.middle_of(side),
                     job: None,
+                    gang: Gang::of(CREW, CREW),
+                    fallen: 0,
                 };
                 self.crews.extend([crew; CREWS]);
             }
@@ -570,6 +591,9 @@ impl Railways {
     fn is_cut_at(&mut self, on: (usize, f32), by: Cut) -> bool {
         let (section, metres) = on;
         let at = point_on(&Network::get().sections[section].way, metres);
+        if matches!(by, Cut::Shells | Cut::Bombs) {
+            self.crews_are_hit(at);
+        }
         self.breaks(at, Some(on), false, self.holder_on(on), by)
     }
 
@@ -578,6 +602,28 @@ impl Railways {
         let on = Network::get().lorries_by(at);
         let on = on.filter(|on| self.holder_on(*on) == side);
         self.breaks(at, on, true, side, Cut::Raiders);
+    }
+
+    /// Whoever works there takes the same shells and bombs as the track.
+    fn crews_are_hit(&mut self, at: Point) {
+        for crew in &mut self.crews {
+            if crew.job.is_some() && crew.at.is_within(IS_HIT_WITHIN, at) {
+                crew.fallen += crew.gang.is_hit(FALLS, &mut self.random);
+            }
+        }
+    }
+
+    /// Crews fill up with new men who wait for their division.
+    fn crews_get_men(&mut self, sectors: &mut [&mut Sector]) {
+        for crew in &mut self.crews {
+            let sector = &mut sectors[crew.division];
+            let waiting = match crew.side {
+                Side::Finns => &mut sector.replacements,
+                Side::Soviets => &mut sector.army.replacements,
+            };
+            let men = waiting.leave(crew.gang.lacks());
+            crew.gang.gets(men);
+        }
     }
 
     fn breaks(
@@ -601,7 +647,8 @@ impl Railways {
             is_road,
             side,
             by,
-            left: by.takes(),
+            since: self.now,
+            left: by.takes() as f32,
         });
         self.next_number += 1;
         self.has_changed = true;
@@ -706,6 +753,10 @@ impl Railways {
 
     fn crews_go_on(&mut self, sectors: &mut [&mut Sector], everyone: &Everyone) {
         if self.broken.is_empty() {
+            for crew in &mut self.crews {
+                crew.job = None;
+                crew.gang.rests(MEETS_EVERY);
+            }
             return;
         }
         let owners = self.broken.iter().map(|it| self.owner_of(it, sectors));
@@ -721,15 +772,21 @@ impl Railways {
             let crew = self.crews[number];
             let is_free = &free[crew.side as usize];
             let its = |job: u64| self.broken.iter().position(|it| it.number == job);
-            let ordered = sectors[crew.division].mends_first(crew.side);
+            let sector = &sectors[crew.division];
+            let ordered = sector.mends_first(crew.side);
+            let waits = crew.side == Side::Finns && sector.repairs_by_hand;
             let job = crew.job.and_then(its).filter(|it| is_free[*it]);
             let job = match (job, ordered) {
                 // A new Order comes before what a crew has begun.
                 (Some(job), None) => Some(job),
                 _ => self.job_for(number, is_free, ordered),
             };
+            let job = job.filter(|it| !waits || is_meant(ordered, &self.broken[*it]));
             self.crews[number].job = job.map(|it| self.broken[it].number);
-            let Some(job) = job else { continue };
+            let Some(job) = job else {
+                self.crews[number].gang.rests(MEETS_EVERY);
+                continue;
+            };
             let to = self.broken[job].at;
             let crew = &mut self.crews[number];
             let goes = CREWS_GO * (MEETS_EVERY / steps_in(1)) as f32;
@@ -738,11 +795,18 @@ impl Railways {
                 crew.at = crew.at.towards(to, goes / away);
             } else {
                 crew.at = to;
-                self.broken[job].left = self.broken[job].left.saturating_sub(MEETS_EVERY);
+                let here = conditions(sector.land, to, self.now);
+                self.broken[job].left -= crew.gang.works(MEETS_EVERY, here);
             }
         }
         let count = self.broken.len();
-        self.broken.retain(|it| it.left > 0);
+        for crew in &mut self.crews {
+            let its = self.broken.iter().find(|it| Some(it.number) == crew.job);
+            if its.is_some_and(|it| it.left <= 0.0) {
+                crew.gang.craft.repairs_something();
+            }
+        }
+        self.broken.retain(|it| it.left > 0.0);
         self.has_changed |= self.broken.len() < count;
     }
 
@@ -754,13 +818,10 @@ impl Railways {
         let others = others.filter(|(other, it)| *other != number && it.side == crew.side);
         let taken: Vec<u64> = others.filter_map(|(_, it)| it.job).collect();
         let own = self.lines[crew.side as usize][crew.division].cut;
-        let meant = |broken: &Broken| {
-            ordered.is_some_and(|at| broken.at.is_within(MEANT_WITHIN, Point::from(at)))
-        };
         let rank = |broken: &Broken| {
             let is_own = own.is_some_and(|it| it.at == Place::from(broken.at));
             match () {
-                () if meant(broken) => 0,
+                () if is_meant(ordered, broken) => 0,
                 () if is_own => 1,
                 () => 2,
             }
@@ -863,7 +924,7 @@ impl Railways {
         let seconds = |steps: u64| (steps / steps_in(1)) as f32;
         let has_crew = |broken: &Broken| self.crews.iter().any(|it| it.job == Some(broken.number));
         self.way(side, from, to, |section| {
-            let takes = |it: &Broken| it.left + if has_crew(it) { HOUR } else { DAY };
+            let takes = |it: &Broken| it.left as u64 + if has_crew(it) { HOUR } else { DAY };
             Some(self.cuts_on(section).map(|it| seconds(takes(it))).sum())
         })
     }
@@ -1219,11 +1280,67 @@ impl Railways {
     }
 
     /// When the crew that has this job should be done.
-    fn is_mended_at(&self, at: Place, now: u64) -> Option<u64> {
+    fn is_mended_at(&self, at: Place, land: Land) -> Option<u64> {
         let broken = self.broken.iter().find(|it| Place::from(it.at) == at)?;
         let crews = self.crews.iter().filter(|it| it.job == Some(broken.number));
-        let takes = crews.map(|crew| steps_in((crew.at.distance(broken.at) / CREWS_GO) as u64));
-        Some(now + takes.min()? + broken.left)
+        crews
+            .filter_map(|crew| self.is_done_at(crew, broken, land))
+            .min()
+    }
+
+    fn is_done_at(&self, crew: &Crew, broken: &Broken, land: Land) -> Option<u64> {
+        let way = steps_in((crew.at.distance(broken.at) / CREWS_GO) as u64);
+        let here = conditions(land, broken.at, self.now);
+        Some(self.now + way + crew.gang.needs(broken.left, here)?)
+    }
+
+    /// Everything that is broken in this division, from bunkers to railways, with who works on it.
+    pub fn all_repairs(&self, division: usize, sector: &Sector) -> Vec<Repair> {
+        let mut all = sector.repairs();
+        if division < self.lines[Side::Finns as usize].len() {
+            all.extend(self.repairs(division, sector));
+        }
+        all
+    }
+
+    /// Every cut of the Finns that this division has to do with: on the way of its own trains, one that its crews
+    /// work on, or one close by.
+    fn repairs(&self, division: usize, sector: &Sector) -> Vec<Repair> {
+        let own = self.lines[Side::Finns as usize][division].cut;
+        let headquarters = sector.land.ground.headquarters.into();
+        let is_automatic = !sector.repairs_by_hand;
+        let ordered = sector.mends_first(Side::Finns);
+        let all = self.broken.iter().filter(|it| it.side == Side::Finns);
+        let all = all.filter_map(|broken| {
+            let crew = self.crews.iter().find(|it| it.job == Some(broken.number));
+            let concerns = broken.at.is_within(CONCERNS_WITHIN, headquarters)
+                || own.is_some_and(|it| it.at == Place::from(broken.at))
+                || crew.is_some_and(|it| it.division == division);
+            let progress = match crew {
+                Some(it) if it.at == broken.at => Progress::Works,
+                Some(_) => Progress::Goes,
+                None if sector.is_too_close_to_enemies(broken.at) => {
+                    Progress::Waits(WaitsFor::Enemies)
+                }
+                None if !is_automatic && !is_meant(ordered, broken) => {
+                    Progress::Waits(WaitsFor::AnOrder)
+                }
+                None => Progress::Waits(WaitsFor::ACrew),
+            };
+            concerns.then(|| Repair {
+                what: if broken.is_road {
+                    WhatIsBroken::Road(broken.by)
+                } else {
+                    WhatIsBroken::Railway(broken.by)
+                },
+                at: broken.at.into(),
+                since: broken.since,
+                progress,
+                men: crew.map_or(0, |it| it.gang.men()),
+                done_at: crew.and_then(|it| self.is_done_at(it, broken, sector.land)),
+            })
+        });
+        all.collect()
     }
 
     fn divisions_hear(&mut self, now: u64, sectors: &mut [&mut Sector]) {
@@ -1233,9 +1350,15 @@ impl Railways {
             if sector.convoys.cut_by_raiders != roads {
                 sector.convoys.cut_by_raiders.clone_from(&roads);
             }
+            let own = |it: &&mut Crew| it.side == Side::Finns && it.division == division;
+            let crews = self.crews.iter_mut().filter(own);
+            let fallen = crews.map(|it| std::mem::take(&mut it.fallen)).sum();
+            if fallen > 0 {
+                sector.repair_crews_fall(fallen);
+            }
             let line = self.lines[Side::Finns as usize][division];
             let cut = line.cut.map(|cut| LineCut {
-                mended_at: self.is_mended_at(cut.at, now),
+                mended_at: self.is_mended_at(cut.at, sector.land),
                 ..cut
             });
             let news = &mut sector.convoys.rail;
@@ -1303,6 +1426,19 @@ impl Railways {
     pub fn cuts(&self, side: Side) -> impl Iterator<Item = (Point, Cut)> {
         let own = self.broken.iter().filter(move |it| it.side == side);
         own.map(|it| (it.at, it.by))
+    }
+}
+
+/// Whether an Order to mend what is cut at that place is about this.
+fn is_meant(ordered: Option<Place>, broken: &Broken) -> bool {
+    ordered.is_some_and(|at| broken.at.is_within(MEANT_WITHIN, at.into()))
+}
+
+/// What it is like for a crew there. They work on through the night.
+fn conditions(land: Land, at: Point, now: u64) -> Conditions {
+    Conditions {
+        weather: land.weather(at, now),
+        dark: land.is_dark(now),
     }
 }
 
@@ -1805,7 +1941,7 @@ mod tests {
                 jobs.dedup();
                 prop_assert_eq!(jobs.len(), count);
                 for old in &before {
-                    let left = rails.broken.iter().find(|it| it.number == old.number).map_or(0, |it| it.left);
+                    let left = rails.broken.iter().find(|it| it.number == old.number).map_or(0.0, |it| it.left);
                     if left < old.left {
                         let owner = rails.holder_on(old.on.unwrap());
                         prop_assert!(!everyone.has_enemies_of(owner, old.at));
@@ -1823,6 +1959,72 @@ mod tests {
                     prop_assert!(crews().any(|it| it.job.is_some_and(goes_there)));
                 }
             }
+        }
+
+        /// The player's crews wait until they are sent, and everyone else's go by themselves.
+        #[test]
+        fn crews_wait_for_the_player_who_sends_them_by_hand(
+            seed: u64, section in any::<prop::sample::Index>(), by_hand: bool, is_sent: bool,
+        ) {
+            let (mut rails, mut sectors) = front(seed);
+            goes_on(&mut rails, &mut sectors, 0..1);
+            let tracks = Network::get().sections.iter().enumerate().filter(|(_, it)| !it.is_road);
+            let tracks: Vec<usize> = tracks.map(|(number, _)| number).collect();
+            let section = *section.get(&tracks);
+            rails.is_cut_at((section, Network::get().sections[section].long / 2.0), Cut::Bombs);
+            prop_assume!(!rails.broken.is_empty());
+            let at = rails.broken[0].at;
+            for sector in &mut sectors {
+                sector.repairs_by_hand = by_hand;
+                sector.convoys.mend_first = is_sent.then(|| at.into());
+            }
+            let could = {
+                let (mut rails, mut sectors) = (rails.clone(), sectors.clone());
+                sectors.iter_mut().for_each(|it| it.repairs_by_hand = false);
+                goes_on(&mut rails, &mut sectors, 1..2);
+                rails.crews.iter().filter(|it| it.side == Side::Finns && it.job.is_some()).count()
+            };
+            goes_on(&mut rails, &mut sectors, 1..2);
+            let go = rails.crews.iter().filter(|it| it.side == Side::Finns && it.job.is_some()).count();
+            prop_assert_eq!(go, if by_hand && !is_sent { 0 } else { could });
+        }
+
+        /// Shells hit only the crews at work close to where they land. New men fill the gaps, as long as some wait.
+        #[test]
+        fn crews_lose_men_and_get_new_ones(
+            seed: u64, away in 0.0..600.0_f32, works: bool, shellings in 1..40_usize, waiting in 0..200_usize,
+        ) {
+            let (mut rails, mut sectors) = front(seed);
+            goes_on(&mut rails, &mut sectors, 0..1);
+            for sector in &mut sectors {
+                sector.replacements.those_sent();
+                sector.army.replacements.those_sent();
+            }
+            let crew = &mut rails.crews[0];
+            crew.job = works.then_some(0);
+            let (at, division) = (crew.at, crew.division);
+            for _ in 0..shellings {
+                rails.crews_are_hit(Point { east: at.east + away, ..at });
+            }
+            let crew = &rails.crews[0];
+            prop_assert_eq!(crew.gang.men() + crew.fallen, CREW);
+            prop_assert!(crew.fallen == 0 || works && away <= IS_HIT_WITHIN);
+            prop_assert!(crew.fallen > 0 || !works || away > IS_HIT_WITHIN || shellings < 5);
+            let lacks: usize = rails.crews.iter().filter(|it| it.division == division).map(|it| it.gang.lacks()).sum();
+            let side = crew.side;
+            let of_both = |sectors: &[Sector]| match side {
+                Side::Finns => sectors[division].replacements.waiting(),
+                Side::Soviets => sectors[division].army.replacements.waiting(),
+            };
+            match side {
+                Side::Finns => sectors[division].replacements.wait(waiting),
+                Side::Soviets => sectors[division].army.replacements.wait(waiting),
+            }
+            rails.crews_get_men(&mut sectors.iter_mut().collect::<Vec<_>>());
+            let still: usize = rails.crews.iter().filter(|it| it.division == division).map(|it| it.gang.lacks()).sum();
+            let came = lacks - still;
+            prop_assert_eq!(came, lacks.min(waiting));
+            prop_assert_eq!(of_both(&sectors), waiting - came);
         }
 
         /// A cut road stops the lorries that go by there. Its own side sees it and can mend it, and the other

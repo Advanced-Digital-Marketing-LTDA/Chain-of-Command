@@ -4,10 +4,13 @@ extends RefCounted
 ## for some and where all of them are. The bar below the map sends them.
 
 ## The buttons of each Air Mission, by their key.
-const KEYS: Dictionary[String, String] = {"strike": "T", "fighters": "V", "reconnaissance": "L"}
+const KEYS: Dictionary[String, String] = {"interdiction": "T", "airfield_attack": "F", "close_support": "G", "air_patrol": "V", "interception": "I", "reconnaissance": "L"}
 const PROMPTS: Dictionary[String, String] = {
-	"strike": "Click what the bombers should hit: a station, a railway, a crossroads or any other place. Esc cancels.",
-	"fighters": "Click where the fighters should wait for Soviet aircraft. Esc cancels.",
+	"interdiction": "Click what the bombers should destroy behind the front: a depot, a station, a railway or a town. Esc cancels.",
+	"airfield_attack": "Click the Soviet airfield that the bombers should attack. Esc cancels.",
+	"close_support": "Click the troops that the bombers should hit. Esc cancels.",
+	"air_patrol": "Click where the fighters should wait in the air for Soviet aircraft. Esc cancels.",
+	"interception": "Click what the fighters should guard. They wait on the ground until Soviet bombers come. Esc cancels.",
 	"reconnaissance": "Click where an aircraft should look for the enemy. Esc cancels.",
 }
 const AUTOMATE := "Automate air missions"
@@ -16,10 +19,20 @@ const AUTOMATE := "Automate air missions"
 var buttons: Dictionary[String, Button] = {}
 
 var _war: WarSession
+var _flying := Ui.paragraph("", Desk.TEXT_WIDTH)
+var _tells := CheckBox.new()
+var _planner := AirPlanner.new()
+## The request that the planner is open for, or nothing if the corps sends them itself.
+var _answers := {}
+var _planned: VBoxContainer
+var _points := []
+## The minute that the flying weather is of.
+var _minute := 0
 var _fleets: VBoxContainer
 var _requests: VBoxContainer
 var _flights: VBoxContainer
 var _reports := AirReports.new()
+var _airfields := AirfieldList.new(true)
 var _orders: VBoxContainer
 ## The last decision, where the player has just pressed a button.
 var _last := Ui.paragraph("", 0.0, &"SmallLabel")
@@ -28,10 +41,20 @@ var _shown := {}
 
 
 func _init(tab: VBoxContainer, bottom: VBoxContainer, pick_for: Callable) -> void:
+	tab.add_child(_flying)
+	_tells.text = "Tell me when it is good to fly"
+	_tells.tooltip_text = "Once a day at most, as soon as it is light and the weather is good."
+	_tells.focus_mode = Control.FOCUS_NONE
+	_tells.toggled.connect(func(wants: bool) -> void: _war.hear_of_flying_weather(wants))
+	tab.add_child(_tells)
+	_planner.decided.connect(_send)
+	tab.add_child(_planner)
 	_requests = Ui.section(tab, "Divisions ask for")
+	_planned = Ui.section(tab, "Planned")
 	_flights = Ui.section(tab, "Air Missions now")
 	Ui.section(tab, "Back from Air Missions").add_child(_reports)
 	_fleets = Ui.section(tab, "Aircraft of the corps")
+	Ui.section(tab, "Airfields").add_child(_airfields)
 	_orders = Ui.section(tab, "Decided today")
 	bottom.add_child(_last)
 	var row := HFlowContainer.new()
@@ -60,15 +83,38 @@ static func automate(war: WarSession) -> void:
 func begin(war: WarSession) -> void:
 	_war = war
 	_shown = {}
+	_minute = 0
+	_planner.close()
+
+
+## The player says how this Air Mission is flown.
+func plan_for(mission: String, at: Vector2i) -> void:
+	_answers = {}
+	_planner.open(_war, _war.usual_air_plan(mission, at), _points)
+
+
+func _send(plan: Dictionary) -> void:
+	if _answers:
+		_war.corps_answers_for_aircraft(_answers.division, _answers.mission, plan)
+	else:
+		_war.corps_sends_aircraft(plan)
 
 
 ## When each request that waits for an answer was made, and when each Air Mission on the list ended.
 func show_war(corps: Dictionary) -> Array:
 	var air := _war.corps_air()
+	_points = corps.points
+	if _war.unix_time() / 60 != _minute:
+		_minute = _war.unix_time() / 60
+		_flying.text = WarText.flying_weather(_war.flying_weather(), _war.unix_time())
+	_tells.set_pressed_no_signal(_war.hears_of_flying_weather())
+	_planner.show_war()
 	_automate.set_pressed_no_signal(_war.is_air_automatic())
+	_airfields.show_airfields(_war)
 	if air != _shown:
 		_shown = air
 		_show_the_requests(air.requests, corps.points)
+		_show_what_is_planned(air.planned, corps.points)
 		_show_the_flights(air, corps.points)
 		_show_the_fleets(air.fleets)
 		_show_the_orders(air.orders, corps.points)
@@ -84,14 +130,31 @@ func _show_the_requests(requests: Array, points: Array) -> void:
 	for request: Dictionary in requests:
 		_requests.add_child(Ui.paragraph(WarText.air_request(request, points), Desk.TEXT_WIDTH))
 		var answers := HBoxContainer.new()
-		answers.add_child(Ui.button("Send them", _answer.bind(request, true)))
-		answers.add_child(Ui.button("Refuse", _answer.bind(request, false)))
+		answers.add_child(Ui.button("Send", _answer.bind(request, request.plan)))
+		answers.add_child(Ui.button("Plan", _plan_an_answer.bind(request)))
+		answers.add_child(Ui.button("Refuse", _answer.bind(request, {})))
 		Ui.share(answers)
 		_requests.add_child(answers)
 
 
-func _answer(request: Dictionary, is_allowed: bool) -> void:
-	_war.corps_answers_for_aircraft(request.division, request.mission, is_allowed)
+func _answer(request: Dictionary, plan: Dictionary) -> void:
+	_war.corps_answers_for_aircraft(request.division, request.mission, plan)
+	if request == _answers:
+		_planner.close()
+
+
+func _plan_an_answer(request: Dictionary) -> void:
+	_answers = request
+	_planner.open(_war, request.plan, _points, request.name)
+
+
+func _show_what_is_planned(all: Array, points: Array) -> void:
+	_clear(_planned)
+	for planned: Dictionary in all:
+		_planned.add_child(Ui.paragraph(WarText.planned_mission(planned, points), Desk.TEXT_WIDTH))
+		_planned.add_child(Ui.button("Call it off", func() -> void: _war.corps_calls_off_aircraft(planned.id)))
+	if all.is_empty():
+		_planned.add_child(Ui.label("Nothing.", &"QuietLabel"))
 
 
 func _show_the_flights(air: Dictionary, points: Array) -> void:
@@ -117,10 +180,12 @@ func _show_the_orders(orders: Array, points: Array) -> void:
 func _show_the_fleets(fleets: Array) -> void:
 	_clear(_fleets)
 	_fleets.add_child(AirOverview.make_a_table(fleets))
-	for fleet: Dictionary in fleets:
-		buttons[fleet.mission].text = WarText.aircraft_left(fleet)
-		buttons[fleet.mission].disabled = not WarText.can_set_out(fleet)
-		buttons[fleet.mission].tooltip_text = WarText.fleet(fleet)
+	for mission in buttons:
+		var its: Dictionary = fleets.filter(func(fleet: Dictionary) -> bool: return fleet.aircraft == WarText.FLOWN_BY[mission])[0]
+		buttons[mission].text = WarText.aircraft_left(mission, its)
+		# Whoever has flown today can still be planned for another day.
+		buttons[mission].disabled = its.left == 0
+		buttons[mission].tooltip_text = WarText.fleet(its)
 
 
 func _clear(box: VBoxContainer) -> void:

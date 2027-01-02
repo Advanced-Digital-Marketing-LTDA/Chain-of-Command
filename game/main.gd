@@ -9,6 +9,7 @@ const ALERTS: Dictionary[String, String] = {
 	"shelling_began": "Shelling has begun. Time is back to normal speed.",
 	"our_guns_fire": "Our guns are firing close to you. Keep your men away from where the shells land.",
 	"bombs_fall": "Aircraft are dropping bombs close to you. Time is back to normal speed.",
+	"airfield_bombed": "Soviet aircraft have bombed one of our airfields. The Air tab shows the damage.",
 	"aircraft_answered": "Your corps has answered you about aircraft.",
 	"attack_began": "Soviet infantry and tanks are coming out of the far trees. Keep down with C to let the tanks drive past.",
 	"soviets_close": "Soviets are close by. Time is back to normal speed.",
@@ -293,6 +294,9 @@ func _announce(alert: String) -> void:
 		return
 	if alert == "air_support_asked_for":
 		_hud.announce(WarText.air_requests(war.corps_air().requests, war.corps().points))
+		return
+	if alert == "good_to_fly":
+		_hud.announce(WarText.flying_weather(war.flying_weather(), war.unix_time()))
 		return
 	if alert == "army_answered":
 		_hud.announce(WarText.army_answer(war.corps()))
@@ -736,9 +740,15 @@ func _press_as_corps_general(key: Key) -> void:
 		KEY_W:
 			_corps.pick_for(CorpsScreen.WAIT)
 		KEY_T:
-			_corps.press_for_aircraft("strike")
+			_corps.press_for_aircraft("interdiction")
+		KEY_F:
+			_corps.press_for_aircraft("airfield_attack")
+		KEY_G:
+			_corps.press_for_aircraft("close_support")
 		KEY_V:
-			_corps.press_for_aircraft("fighters")
+			_corps.press_for_aircraft("air_patrol")
+		KEY_I:
+			_corps.press_for_aircraft("interception")
 		KEY_L:
 			_corps.press_for_aircraft("reconnaissance")
 		KEY_U:

@@ -2,6 +2,7 @@
 
 mod aim;
 mod air;
+mod airfields;
 mod area;
 mod armour;
 mod arms;
@@ -30,6 +31,7 @@ mod dispatches;
 #[cfg(test)]
 mod drawn;
 mod elsewhere;
+mod engineers;
 mod expected;
 mod fieldworks;
 mod flight;
@@ -38,6 +40,7 @@ mod footwork;
 mod forts;
 mod front;
 mod front_line;
+mod gang;
 mod gathering;
 mod general;
 mod grenades;
@@ -102,9 +105,11 @@ mod wounds;
 
 pub use aim::Look;
 pub use air::{
-    AirAnswer, AirMission, AirOrder, AirReport, AirRequest, CrewsTell, Deeds, Fleet, Flight,
-    Refusal, Toll,
+    AirAnswer, AirMission, AirOrder, AirOutlook, AirPlan, AirReport, AirRequest, Aircraft,
+    CrewsTell, Deeds, Fleet, Flight, FlyingWeather, GunsAt, InBadWeather, PlannedMission, Refusal,
+    Target, Toll,
 };
+pub use airfields::Airfield;
 pub use armour::TankCompany;
 pub use arms::{Arm, Kit, Rounds};
 pub use army_desk::{
@@ -126,6 +131,7 @@ pub use directives::{Directive, Goal, Judged, Reason};
 pub use dispatches::{
     Answer, Claim, Detachment, Dispatches, Mistake, News, Order, Report, Sighting, Task,
 };
+pub use engineers::{Broken, Harm, Progress, Repair, WaitsFor};
 pub use expected::{Expected, Level, Status, Times, expected, followed, unexpected};
 pub use fieldworks::{Dug, Fieldworks};
 pub use footwork::Stance;
@@ -134,8 +140,7 @@ pub use general::General;
 pub use ground::{Bunker, Cover, Works};
 pub use high_command::Effort;
 pub use isthmus::{
-    Airfield, Extent, Far, Inks, Isthmus, Kind, Name, Paint, Piece, REGIONS, Sheet, Stands,
-    Surface, Walk,
+    Extent, Far, Inks, Isthmus, Kind, Name, Paint, Piece, REGIONS, Sheet, Stands, Surface, Walk,
 };
 pub use jobs::Trade;
 pub use links::{Carrier, Location, RadioHelp, wire};
@@ -175,5 +180,5 @@ pub use unit_battle::UnitBattle;
 pub use war::{Alert, Command, Deed, Post, RollCall, War};
 pub use water::{Frozen, Ice, Water};
 pub use weather::{Forecast, Weather};
-pub use whole_front::{Taken, WholeFront};
+pub use whole_front::{GunsToMove, Taken, WholeFront};
 pub use wounds::{HitBy, Wounds};

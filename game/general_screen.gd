@@ -22,9 +22,10 @@ const FORT := "fort"
 const BURN := "burn"
 const BUNKER := "bunker"
 const MEND := "mend"
+const AUTOMATE_REPAIRS := "Automate repairs"
 ## What the corps can be asked for.
-const STRIKE := "strike"
-const FIGHTERS := "fighters"
+const STRIKE := "close_support"
+const FIGHTERS := "air_patrol"
 const SCOUTS := "reconnaissance"
 ## What the whole division does at a place, and not a unit of it.
 const FOR_THE_DIVISION: Array[String] = [GUNS, FORT, BURN, BUNKER, MEND, STRIKE, FIGHTERS, SCOUTS]
@@ -47,7 +48,7 @@ const PROMPTS: Dictionary[String, String] = {
 	FORT: "Choose where the coastal fort should fire. It hits anyone who is there. Click, or use the arrow keys and Enter. Esc cancels.",
 	BURN: "Choose the houses that your men should burn. The nearest platoon lights them if it is within 800 m. Click, or use the arrow keys and Enter. Esc cancels.",
 	BUNKER: "Choose the trench where a concrete bunker should be built. It takes 146 days without a fight there. Click, or use the arrow keys and Enter. Esc cancels.",
-	MEND: "Choose the cut in a railway or road that the repair crews should mend first. Click, or use the arrow keys and Enter. Esc cancels.",
+	MEND: "Choose the bunker, or the cut in a railway or road, that the repair crews should go to first. Click, or use the arrow keys and Enter. Esc cancels.",
 	STRIKE: "Choose the troops that the bombers should hit. Their bombs fall up to 300 m from there and hit anyone. Click, or use the arrow keys and Enter. Esc cancels.",
 	FIGHTERS: "Choose where the fighters should wait for Soviet aircraft. Click, or use the arrow keys and Enter. Esc cancels.",
 	SCOUTS: "Choose where an aircraft should look for the enemy. Click, or use the arrow keys and Enter. Esc cancels.",
@@ -56,7 +57,7 @@ const PROMPTS: Dictionary[String, String] = {
 const NOT_THERE: Dictionary[String, String] = {
 	FORT: "No fort can fire there now. It has to be within reach, held by the Finns, and done with its last mission.",
 	BUNKER: "Bunkers are built in the trenches of the map, where one is missing. Choose a place closer to one.",
-	MEND: "Nothing that we hold is cut there. Choose a place closer to one of the crosses.",
+	MEND: "Nothing that we hold is broken there. The Overview tab lists what is.",
 }
 
 const COSTS_THE_BATTLE := "The Soviets win the battle if you surrender."
@@ -134,7 +135,15 @@ var _is_not_there := false
 var _relief: Button
 ## What the corps has answered last.
 var _air: Label
+## Whether the aircraft that the division asks for wait for good weather.
+var _waits := CheckBox.new()
 var _flights: Flights
+var _repairs := RepairList.new()
+## Around what the player has chosen in the list of repairs.
+var _marker: MarkedPlace
+## Says how many engineers are free.
+var _free_engineers := Ui.paragraph("", Desk.TEXT_WIDTH)
+var _automate_repairs: Button
 var _air_overview: AirOverview
 var _automate: Button
 var _for_the_isthmus: Array[Control] = []
@@ -150,6 +159,7 @@ func _ready() -> void:
 	_map.place_pressed.connect(_pick)
 	_flights = Flights.new(_map.spot, _map.key)
 	_map.add_child(_flights)
+	_marker = MarkedPlace.new(_map)
 	_prompt = _desk.show_map(_map)
 	_build_support(_desk.bottom)
 	_build_unit(_desk.add_tab(Desk.ORDERS))
@@ -194,11 +204,15 @@ func _build_support(bottom: VBoxContainer) -> void:
 	bottom.add_child(row)
 	_add_place_button(row, GUNS, "", "G")
 	_add_place_button(row, FORT, "", "F")
-	for mission: String in WarText.AIR_MISSIONS:
+	for mission: String in WarText.ASKED_FOR:
 		_add_place_button(row, mission, WarText.AIR_MISSIONS[mission], {STRIKE: "T", FIGHTERS: "V", SCOUTS: "L"}[mission])
 	_add_place_button(row, BURN, "Burn a village", "B")
 	_add_place_button(row, BUNKER, "Build a bunker", "K")
 	_add_place_button(row, MEND, "Repair", "M")
+	_waits.text = "Aircraft wait for good weather"
+	_waits.tooltip_text = "If the weather is bad, the aircraft that you ask for look again each day at the same time. Without this they stay at home."
+	_waits.focus_mode = Control.FOCUS_NONE
+	row.add_child(_waits)
 	_relief = Ui.tagged("", "R", func() -> void: _war.ask_for_relief())
 	row.add_child(_relief)
 	_automate = AirDesk.make_the_automate_button(func() -> void: AirDesk.automate(_war))
@@ -206,7 +220,7 @@ func _build_support(bottom: VBoxContainer) -> void:
 	for task in FOR_THE_DIVISION:
 		if task != GUNS:
 			_for_the_isthmus.append(_place_buttons[task])
-	_for_the_isthmus.append_array([_relief, _air, _automate])
+	_for_the_isthmus.append_array([_relief, _air, _waits, _automate])
 
 
 func _build_overview(stack: VBoxContainer) -> void:
@@ -216,6 +230,14 @@ func _build_overview(stack: VBoxContainer) -> void:
 	Ui.section(stack, "Weather").add_child(_weather)
 	_staff = Ui.paragraph("", Desk.TEXT_WIDTH)
 	Ui.section(stack, "Supplies and skill").add_child(_staff)
+	var repairs := Ui.section(stack, "Repairs")
+	_automate_repairs = Ui.button(AUTOMATE_REPAIRS, func() -> void: _war.automate_repairs(not _war.are_repairs_automatic()), &"TaggedChoice")
+	_automate_repairs.toggle_mode = true
+	_automate_repairs.tooltip_text = "Engineers and railway crews find their own work. Otherwise they wait until you send them, with Repair or Send engineers."
+	repairs.add_child(_automate_repairs)
+	repairs.add_child(_free_engineers)
+	_repairs.chosen.connect(func(at: Vector2i) -> void: _marker.mark(at))
+	repairs.add_child(_repairs)
 	var rules := Ui.section(stack, "How you win and how you are judged")
 	rules.add_child(Ui.button("Rules", func() -> void: _rules.visible = not _rules.visible))
 	_rules = Ui.paragraph("", Desk.TEXT_WIDTH, &"QuietLabel")
@@ -594,6 +616,10 @@ func _show_the_staff() -> void:
 	var leaders := _war.leaders_skill()
 	lines.append("Skill of the Platoon Leaders: ours %d%%, Soviet %d%%." % [leaders.x, leaders.y])
 	_staff.text = "\n".join(lines)
+	_automate_repairs.set_pressed_no_signal(_war.are_repairs_automatic())
+	var engineers := _war.engineers()
+	_free_engineers.text = "%d of %d platoons of engineers are free." % [engineers.free, engineers.all]
+	_repairs.show_repairs(_war, _war.strategic_points())
 
 
 func _show_the_defenses() -> void:
@@ -625,7 +651,7 @@ func _show_the_defenses() -> void:
 ## Each kind can be asked for once a day.
 func _offer_aircraft(fleet: Dictionary) -> void:
 	var button := _place_buttons[fleet.mission]
-	button.text = WarText.aircraft_left(fleet)
+	button.text = WarText.aircraft_left(fleet.mission, fleet)
 	button.disabled = not fleet.can_be_asked_for or not WarText.can_set_out(fleet)
 	if fleet.is_asked_for:
 		button.tooltip_text = "The corps has to answer you."
@@ -786,8 +812,9 @@ func _show_unit(units: Array[Dictionary]) -> void:
 		_record.text = "A new commander is on the way. It takes 20 to 35 minutes."
 	for button in _punish:
 		button.disabled = unit.awaits_a_replacement
-	_engineers.disabled = unit.engineers_sent
-	_engineers.text = "Engineers sent" if unit.engineers_sent else "Send engineers"
+	var none_are_free: bool = _war.engineers().free == 0
+	_engineers.disabled = unit.engineers_sent or none_are_free
+	_engineers.text = "Engineers sent" if unit.engineers_sent else ("No engineers free" if none_are_free else "Send engineers")
 	_radio.visible = unit.radio_needs != ""
 	if _radio.visible:
 		_radio.text = WarText.RADIO_HELP[unit.radio_needs]
@@ -900,7 +927,7 @@ func _pick(place: Vector2i) -> void:
 		BURN:
 			_war.burn(place)
 		STRIKE, FIGHTERS, SCOUTS:
-			_war.ask_for_aircraft(_picking, place)
+			_war.ask_for_aircraft(_picking, place, _waits.button_pressed)
 		BUNKER:
 			_is_not_there = not _war.can_build_a_bunker_at(place)
 			_war.build_a_bunker(place)

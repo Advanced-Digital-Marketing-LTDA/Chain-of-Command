@@ -86,6 +86,8 @@ pub struct Automation {
     choices: Vec<(Whom, bool)>,
     /// Whether the Staffs ask for aircraft and send them on their own, whoever else is manual.
     air: bool,
+    /// Whether engineers and railway crews wait until the player sends them.
+    repairs_by_hand: bool,
 }
 
 impl Automation {
@@ -100,6 +102,15 @@ impl Automation {
             Whom::All(_) => *before != whom,
         });
         self.choices.push((whom, is_automatic));
+    }
+
+    /// Whether everything that is broken is repaired without an Order.
+    pub fn are_repairs_automatic(&self) -> bool {
+        !self.repairs_by_hand
+    }
+
+    pub(crate) fn leaves_repairs_to_the_staffs(&mut self, is_automatic: bool) {
+        self.repairs_by_hand = !is_automatic;
     }
 
     pub(crate) fn leaves_the_air_to_the_staffs(&mut self, is_automatic: bool) {
@@ -145,8 +156,7 @@ impl Front {
         let was_led = self.general_is_the_ai();
         let mut automation = self.sector.automation.clone();
         automation.choose(whom, is_automatic);
-        let number = self.sector.number;
-        self.sector.is_automated_as(&automation, number);
+        self.the_division_is_automated_as(&automation);
         if !was_led && self.general_is_the_ai() {
             self.general.takes_over(&self.sector);
         }
@@ -156,8 +166,27 @@ impl Front {
     pub fn automates_the_air(&mut self, is_automatic: bool) {
         let mut automation = self.sector.automation.clone();
         automation.leaves_the_air_to_the_staffs(is_automatic);
+        self.the_division_is_automated_as(&automation);
+    }
+
+    fn the_division_is_automated_as(&mut self, automation: &Automation) {
         let number = self.sector.number;
-        self.sector.is_automated_as(&automation, number);
+        self.sector.is_automated_as(automation, number);
+        self.repairs_wait_for_the_player();
+    }
+
+    /// Only a Division General can send crews. They find their own work under any other, whatever the player chose.
+    pub(crate) fn repairs_wait_for_the_player(&mut self) {
+        let by_hand = !self.sector.automation.are_repairs_automatic();
+        self.sector.repairs_by_hand = by_hand && self.seat() == Seat::BranchGeneral;
+    }
+
+    /// The engineers and railway crews of the player's division find their own work, or wait until the player sends
+    /// them. It changes nothing else.
+    pub fn automates_repairs(&mut self, is_automatic: bool) {
+        let mut automation = self.sector.automation.clone();
+        automation.leaves_repairs_to_the_staffs(is_automatic);
+        self.the_division_is_automated_as(&automation);
     }
 
     /// Whether the AI leads the player's division. While the player is its general, it does so only if they
@@ -276,6 +305,7 @@ impl Sector {
     pub(crate) fn is_automated_as(&mut self, automation: &Automation, division: usize) {
         self.automation = automation.clone();
         self.number = division;
+        self.repairs_by_hand = false;
         let mut chain = self.roll.chain(division);
         for (number, unit) in self.units.iter_mut().enumerate() {
             chain.push(Leader::Company(number));
@@ -451,6 +481,20 @@ mod tests {
             let rung = Whom::All(Rung::Division);
             front.automates(rung, is_manual);
             prop_assert_eq!(front.sector().automation().is_air_automatic(), is_automatic);
+        }
+
+        /// Crews only wait for the player who can send them, and whoever is manual stays so.
+        #[test]
+        fn repairs_are_automated_apart_from_everyone_else((mut front, who) in a_front(), is_manual: bool, is_automatic: bool) {
+            front.automates(Whom::One(who), !is_manual);
+            let before = (front.mixtures(), front.sector().automation().is_air_automatic());
+            front.automates_repairs(is_automatic);
+            prop_assert_eq!((front.mixtures(), front.sector().automation().is_air_automatic()), before);
+            prop_assert_eq!(front.sector().automation().are_repairs_automatic(), is_automatic);
+            let is_general = front.post() == Post::BranchGeneral;
+            prop_assert_eq!(front.sector.repairs_by_hand, is_general && !is_automatic);
+            front.automates(Whom::All(Rung::Division), is_manual);
+            prop_assert_eq!(front.sector.repairs_by_hand, is_general && !is_automatic);
         }
 
         #[test]

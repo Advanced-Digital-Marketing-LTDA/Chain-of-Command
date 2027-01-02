@@ -21,7 +21,7 @@ use serde::Deserialize;
 use crate::ground::LINE;
 use crate::land::{CELL, trees_where};
 use crate::terrain::{HALF_A_RIVER, HALF_A_ROAD, divide, is_cleared_by};
-use crate::{Ground, Land, Place, Point, SeededRandom, Side, Site, Strongpoint, Terrain, Tree};
+use crate::{Ground, Land, Place, Point, SeededRandom, Site, Strongpoint, Terrain, Tree};
 use lines::{Lines, Places};
 use packed::{Covers, Heights};
 use way::Ways;
@@ -84,16 +84,6 @@ struct ByHand {
     roads: Vec<Vec<Place>>,
     /// Water that is too narrow to be seen on the maps at this size, but that nobody wades through.
     straits: Vec<Vec<Place>>,
-    airfields: Vec<Airfield>,
-}
-
-/// Where aircraft start and land.
-#[derive(Debug, Deserialize)]
-pub struct Airfield {
-    pub name: String,
-    pub at: Place,
-    /// Whose it was on the first day.
-    pub side: Side,
 }
 
 /// The same for what lies beyond the Isthmus.
@@ -340,10 +330,6 @@ impl Isthmus {
     pub(crate) fn in_summa(&self, at: Point) -> Option<Point> {
         let (there, outside) = self.on_summas_map(at);
         (outside == 0.0).then_some(there)
-    }
-
-    pub fn airfields(&self) -> &[Airfield] {
-        &self.by_hand.airfields
     }
 
     /// The widest roads on the maps of the time in a region, which had a hard surface.

@@ -43,6 +43,9 @@ var _sure: VBoxContainer
 var _prompt: Label
 var _reports: VBoxContainer
 var _flights: Flights
+var _repairs := RepairList.new()
+## Around what the player has chosen in the list of repairs.
+var _marker: MarkedPlace
 var _air: AirOverview
 var _chosen := ""
 var _picking := ""
@@ -60,6 +63,8 @@ func _ready() -> void:
 	var overview := _desk.add_tab(Desk.OVERVIEW)
 	_every_corps = VBoxContainer.new()
 	overview.add_child(_every_corps)
+	_repairs.chosen.connect(func(at: Vector2i) -> void: _marker.mark(at))
+	Ui.section(overview, "Repairs").add_child(_repairs)
 	Ui.section(overview, "Rules").add_child(Ui.paragraph(RULES, Desk.TEXT_WIDTH, &"QuietLabel"))
 	_main_effort = HBoxContainer.new()
 	_desk.bottom.add_child(_main_effort)
@@ -109,6 +114,7 @@ func begin(war: WarSession, walk: IsthmusWalk) -> void:
 	_map.picked.connect(pick)
 	_flights = Flights.new(_map.spot, _map.key)
 	_map.add_child(_flights)
+	_marker = MarkedPlace.new(_map)
 	_prompt = _desk.show_map(_map)
 	_desk.forget_the_news()
 	var army := war.army()
@@ -132,6 +138,7 @@ func show_war() -> void:
 	var army := _war.army()
 	_map.shows_the_army(army, _chosen)
 	_flights.show_flights(_war.flights_in_the_air())
+	_repairs.show_repairs(_war, army.points)
 	var corps: Array = army.corps.map(func(one: Dictionary) -> String: return one.name)
 	# The divisions in the reserve have aircraft of their own.
 	_air.show_war(_war, corps + [army.name], army.points)

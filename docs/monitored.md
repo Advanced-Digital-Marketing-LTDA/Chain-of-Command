@@ -507,10 +507,7 @@ Who attacks whom, every loss and the end of it are noted.
 - `sector.army.groups[].has_a_barrage`
 - `sector.army.groups[].is_busy`
 - `sector.army.groups[].shot_at`
-- `sector.lost_bunkers`
-- `sector.lost_bunkers[][]`
-- `sector.lost_bunkers[][].east`
-- `sector.lost_bunkers[][].north`
+- `sector.engineers`
 - `sector.units[].fights`
 - `sector.units[].in_charge.officer.fights`
 - `sector.units[].platoons[].attacks_alone`
@@ -591,6 +588,8 @@ Who attacks whom, every loss and the end of it are noted.
 - `war.battle.works.bunkers[].cache.loading`
 - `war.battle.works.bunkers[].cache.sight`
 - `war.battle.works.bunkers[].charges`
+- `war.battle.works.bunkers[].is_blown_up`
+- `war.battle.works.bunkers[].is_known`
 - `war.battle.works.bunkers[].ready_at`
 - `war.battle.works.bunkers[].seen_until`
 - `war.battle.works.bunkers[].spot.x`
@@ -1027,6 +1026,7 @@ One that breaks, works again or is lost with its men is noted.
 Who is [automatic or manual](command-levels.md#automation). It isn't something that happens in the War. Whatever they do because of it is noted.
 
 - `sector.automation`
+- `sector.repairs_by_hand`
 - `sector.is_under_the_player`
 - `sector.number`
 - `sector.units[].is_manual`

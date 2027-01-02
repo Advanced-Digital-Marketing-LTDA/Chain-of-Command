@@ -17,7 +17,7 @@ use crate::ranks::{Held, Rank, left_in};
 use crate::skill::Skills;
 use crate::soldier::SoldierPost;
 use crate::terrain::{Mover, Point, Strongpoint};
-use crate::trace::{Thing, Who};
+use crate::trace::{Thing, What, Who};
 use crate::war::{Parted, steps_in};
 use crate::water::Frozen;
 use crate::whole_front::WholeFront;
@@ -1149,6 +1149,7 @@ impl Front {
 
     /// Leads a platoon that the sector has led until now.
     fn leads_another(&mut self, platoon: (usize, usize), someone: Option<Someone>) {
+        self.bunkers_are_shared();
         self.leaves_works(self.war.battle().works().clone());
         // Nothing is left of the last fight but what is written down here.
         let last = self.war.battle().clone();
@@ -1792,6 +1793,7 @@ impl Front {
 
     /// The platoon stays where it is, and the ground around it becomes this one.
     fn goes_to(&mut self, to: Site) {
+        self.bunkers_are_shared();
         // It may be the same strongpoint, which stays as damaged as it is.
         self.leaves_works(self.war.battle().works().clone());
         let works = if to.is_built {
@@ -1805,6 +1807,7 @@ impl Front {
         self.war.is_measured_from(&self.site, &to, works);
         self.war.has_a_tank_gun(tank_gun);
         self.site = to;
+        self.bunkers_are_shared();
         let metres = to
             .line()
             .distance(self.sector.land.ground.headquarters.into()) as u32;
@@ -1827,8 +1830,35 @@ impl Front {
         works
     }
 
+    /// The sector hears of the bunkers that were lost around the player's platoon, and the platoon sees those that
+    /// engineers have repaired.
+    fn bunkers_are_shared(&mut self) {
+        if !self.site.is_built {
+            return;
+        }
+        let (line, works) = (self.site.line(), &mut self.war.battle.works);
+        let (damaged, destroyed) = works.newly_lost();
+        if damaged + destroyed > 0 {
+            let is_it = |what: &What| *what == What::BunkerIsLost;
+            let mut lost = (self.sector.trace.all().rev()).filter(|(_, it)| is_it(&it.what));
+            let why = lost.next().map(|(id, _)| id);
+            drop(lost);
+            self.sector
+                .bunkers_are_lost(line, (damaged, destroyed), why);
+        }
+        works.has_lost(self.sector.bunkers_lost_at(line));
+    }
+
     /// The player's platoon sees what has just been dug or burnt around it.
     fn finds_what_has_changed(&mut self) {
+        if self
+            .sector
+            .steps()
+            .is_multiple_of(crate::sector::LOOKS_EVERY)
+        {
+            self.bunkers_are_shared();
+            self.repairs_wait_for_the_player();
+        }
         let count = self.sector.fieldworks().count();
         if count != self.fieldworks_known {
             self.fieldworks_known = count;
@@ -2051,6 +2081,7 @@ impl Front {
             self.sector.platoon(self.platoon).morale,
             usual_morale(&relations, &self.sector, unit),
         );
+        self.bunkers_are_shared();
         let left = self.war.battle().works().clone();
         self.leaves_works(left);
         self.war = War::in_the_sector(
@@ -2502,18 +2533,6 @@ mod tests {
     }
 
     #[test]
-    fn a_strongpoint_stays_damaged_when_its_leader_leaves_and_comes_back() {
-        let mut front = Front::new(1);
-        let mut damaged = front.war.battle().works().clone();
-        damaged.bunkers_mut()[0].destroyed = true;
-        let site = front.site;
-        front.war.is_measured_from(&site, &site, damaged.clone());
-        front.switch();
-        front.switch();
-        assert_eq!(front.war.battle().works(), &damaged);
-    }
-
-    #[test]
     fn a_leader_who_comes_back_is_sent_where_the_company_went_meanwhile() {
         let mut front = Front::new(5);
         front.step();
@@ -2559,6 +2578,60 @@ mod tests {
         for (site, works) in front.strongpoints().filter(|(site, _)| **site != own) {
             let are_close = front.sector.soviets_within(TOO_CLOSE, site.line());
             assert_eq!(works.gaps().is_empty(), !are_close);
+        }
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig { cases: 16, ..Default::default() })]
+
+        /// The same bunkers are destroyed when the leader comes back, and the sector has heard of them by then.
+        #[test]
+        fn a_strongpoint_stays_damaged_when_its_leader_leaves_and_comes_back(
+            seed: u64, lost in proptest::collection::vec(proptest::prelude::any::<bool>(), 2),
+        ) {
+            let mut front = Front::new(seed);
+            let mut damaged = front.war.battle().works().clone();
+            for (bunker, is_lost) in damaged.bunkers_mut().iter_mut().zip(&lost) {
+                bunker.destroyed = *is_lost;
+            }
+            let site = front.site;
+            front.war.is_measured_from(&site, &site, damaged.clone());
+            front.switch();
+            front.switch();
+            for bunker in damaged.bunkers_mut() {
+                bunker.is_known = bunker.destroyed;
+            }
+            proptest::prop_assert_eq!(front.war.battle().works(), &damaged);
+        }
+
+        /// The sector knows of each bunker that is lost around the player once, and what became of it. Once engineers
+        /// have repaired them, they stand around the player as well.
+        #[test]
+        fn bunkers_around_the_player_are_the_same_ones(
+            seed: u64, lost in proptest::collection::vec(proptest::option::of(proptest::prelude::any::<bool>()), 1..4),
+        ) {
+            let mut front = Front::new(seed);
+            front.war.battle.works = Works::new();
+            let line = front.site.line();
+            let bunkers = front.war.battle.works.bunkers_mut();
+            for (bunker, harm) in bunkers.iter_mut().zip(&lost) {
+                bunker.destroyed = harm.is_some();
+                bunker.is_blown_up = *harm == Some(true);
+            }
+            let (all, blown_up) = bunkers.iter().fold((0, 0), |(all, up), it| {
+                (all + usize::from(it.destroyed), up + usize::from(it.is_blown_up))
+            });
+            for _ in 0..2 {
+                front.bunkers_are_shared();
+                proptest::prop_assert_eq!(front.sector.bunkers_lost_at(line), all);
+                let harms = front.sector.repairs().into_iter().filter(|it| {
+                    it.what == crate::Broken::Bunker(crate::Harm::Destroyed)
+                });
+                proptest::prop_assert_eq!(harms.count(), blown_up);
+            }
+            front.sector.engineers = crate::engineers::Engineers::of_a_division(line);
+            front.bunkers_are_shared();
+            proptest::prop_assert!(front.war.battle.works.bunkers().iter().all(|it| !it.destroyed));
         }
     }
 
@@ -3063,7 +3136,7 @@ mod tests {
             let target = front.site.line().into();
             let flights: Vec<crate::Flight> = flights.into_iter().zip(0..).map(|((later, is_ours), id)| {
                 let side = if is_ours { Side::Finns } else { Side::Soviets };
-                let flight = crate::Flight::on_its_way(side, crate::AirMission::Strike, target);
+                let flight = crate::Flight::on_its_way(side, crate::AirMission::CloseSupport, target);
                 // They come from different airfields and meet here.
                 let leaves_at = 2 * crate::war::HOUR + later - flight.arrives_at();
                 crate::Flight { id, leaves_at, ..flight }
@@ -3072,7 +3145,8 @@ mod tests {
             let craters = front.war.craters().len();
             let (mut alerts, mut fallen) = (Vec::new(), 0);
             let (men, mut hit) = (front.war.battle().alive(), vec![[0; 2]; flights.len()]);
-            for now in 2 * crate::war::HOUR..2 * crate::war::HOUR + 400 + crate::air::BOMBS_FALL_FOR {
+            let until = flights.iter().map(|it| it.arrives_at() + it.bombs_fall_for()).max().unwrap();
+            for now in 2 * crate::war::HOUR..=until {
                 front.sector.steps = now;
                 fallen += flights.iter().filter(|it| it.lands_a_bomb(now).is_some()).count();
                 front.is_bombed(&mut alerts);
