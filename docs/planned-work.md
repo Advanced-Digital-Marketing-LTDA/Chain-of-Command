@@ -105,6 +105,12 @@ Andrew named this phase on 1 January 2027. It comes after phase 4.
 | A playable navy, where a Theater needs it | COC-31 |
 | [Ship battles](war-on-the-sea.md) that the player fights in War on the Sea, with their result counted in the War | COC-129 |
 
+## After World War II
+
+| What | Task |
+| --- | --- |
+| [World War I, Korea, Vietnam and modern wars,](outside-games.md) with air and sea battles fought in outside games | COC-132 |
+
 ## Tests and tools
 
 | What | Task |
