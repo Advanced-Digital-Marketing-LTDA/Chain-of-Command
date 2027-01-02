@@ -98,7 +98,7 @@ Andrew named this phase on 1 January 2027. It comes after phase 4.
 | [Engineers who repair bunkers](phase-5.md#engineers-who-repair-bunkers), and can be seen at work | COC-85 |
 | [Requesting defenses:](phase-5.md#requesting-defenses) trenches, wire, bunkers and gun positions, in a realistic building time | COC-105 |
 | [Captured supplies:](phase-5.md#captured-supplies) whoever overruns a place or convoy takes what is really left there | COC-91 |
-| [Extreme cold and attrition:](phase-5.md#extreme-cold-and-attrition) at about -40 °C unprepared men freeze, most of all away from the roads, and vehicles stop and need repair afterwards, in every War | COC-134 |
+| [Extreme cold and attrition:](phase-5.md#extreme-cold-and-attrition) at about -40 °C unprepared men freeze, most of all away from the roads, guns jam, and vehicles stop and need repair afterwards, in every War | COC-134 |
 | [Motti and the war's other tactics](phase-5.md#motti-and-the-wars-other-tactics) against columns stuck on forest roads | COC-92 |
 | [Airfields on ice](cut-off-supply.md#still-a-plan-airfields-on-ice) of units that are cut off, where supply aircraft land and take wounded men out | COC-122 |
 | Germany's invasion of the Soviet Union in 1941: [several fronts](supreme-commander.md#several-fronts), for which the Supreme Commander decides what each gets and goes after, an economy in which single factories are built, and [diplomacy that can delay or prevent a war](leader.md#when-it-starts) | COC-30 |

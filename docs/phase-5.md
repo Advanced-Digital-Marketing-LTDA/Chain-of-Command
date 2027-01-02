@@ -399,10 +399,31 @@ A unit's attrition rate is the part of its men that it loses each day without a 
 - **Medicine:** without medical supplies, more of the frostbitten die.
 - **The AI knows it.** A commander of unprepared men keeps them on roads and in villages, which is what makes a motti possible.
 
+### When things freeze
+
+Andrew asked on 2 January 2027 whether it was really -40 °C. Equipment that isn't made ready for the winter fails step by step, and -40 °C is where the last of it stops.
+
+| Temperature | What really happened |
+| --- | --- |
+| Below -10 °C | The engines of the Soviet 44th Division [couldn't be started any more](https://warfarehistorynetwork.com/article/the-winter-wars-classic-victory/), so they ran all the time |
+| Below -15 °C | The oil in Soviet rifles [froze](https://warfarehistorynetwork.com/article/the-winter-wars-classic-victory/). The Finns used alcohol and glycerine instead |
+| -34 °C | Near Moscow, German [rifle bolts jammed, firing pins broke and the recoil liquid of the guns froze](https://allworldwars.com/Effects-of-Climate-on-Combat-in-European-Russia.html) |
+| -35 °C | At Tikhvin, [one of five German tanks could still fire](https://www.armyupress.army.mil/Portals/7/combat-studies-institute/csi-books/chew.pdf) |
+| -40 °C | Batteries give [practically no current](https://www.globalsecurity.org/military/library/policy/army/fm/9-207/ch1.htm) |
+
+On the Raate road it was [between -30 and -40 °C](https://www.armyupress.army.mil/Portals/7/combat-studies-institute/csi-books/chew.pdf) in early January 1940.
+
+### Weapons in extreme cold
+
+- **From -15 °C on,** rifles and machine guns with the wrong oil jam more often, and guns fire more slowly. It gets worse with each degree.
+- **At -40 °C** the machine guns, artillery and tank guns of an unprepared unit are silent until they are warmed. Its rifles fire now and then.
+- **The right oil** is part of being prepared. Finns have it. A unit without it can wipe its weapons dry, or warm them in a hut or over a fire.
+- **Soviet oil:** one source says that their rifles froze, and [another](https://www.armyupress.army.mil/Portals/7/combat-studies-institute/csi-books/chew.pdf) that Soviet weapons had oil for the winter. So it differs between units, like their clothing.
+
 ### Vehicles in extreme cold
 
-1. **Before it:** the colder it is, the more fuel vehicles burn, because their engines have to keep running. Whoever runs out of fuel can't start again.
-2. **At about -40 °C** trucks and tanks of both sides stop. A tank that stands still can still fire, as a bunker. The Supply that trucks carry stops with them, and units live off what they have.
+1. **Before it:** the colder it is, the more fuel vehicles burn, because their engines have to keep running from -10 °C on. Whoever runs out of fuel can't start again, and more of them break down with each degree.
+2. **At -40 °C** every truck and tank of both sides stops. A tank that stands still is a bunker, as long as its gun and its men are kept warm. The Supply that trucks carry stops with them, and units live off what they have.
 3. **Trains** get slower and break down more often.
 4. **Horse sleds and men on skis** go on. So Finns in the woods still get Supply, and a Soviet division that depends on trucks doesn't.
 5. **Afterwards** no vehicle is ready at once. Each one needs repair.
@@ -424,13 +445,13 @@ A unit's attrition rate is the part of its men that it loses each day without a 
 - **Losses:** [at least 61,506 Soviets](https://en.wikipedia.org/wiki/Winter_War) were sick or frostbitten in the Winter War. Most of their soldiers had proper winter clothing, but not every unit did, and the army had no proper winter tents.
 - **Out in the open:** in December 1941, the German Fourth Army counted [2,000 frostbitten men and half as many losses to the enemy](https://allworldwars.com/Effects-of-Climate-on-Combat-in-European-Russia.html). One German company lost 65 of its 93 men in a single night. Russians fought for villages to have shelter for the night, and were too weak to fight after one outside.
 - **Small wounds** from frost [often became deadly](https://warfarehistorynetwork.com/article/the-winter-wars-classic-victory/) at Suomussalmi.
-- **Engines:** those of the 44th Division [couldn't start below about -10 °C](https://warfarehistorynetwork.com/article/the-winter-wars-classic-victory/), so they ran all the time and wasted fuel. In the next war the Germans lit fires under theirs, and [only a few started](https://allworldwars.com/Effects-of-Climate-on-Combat-in-European-Russia.html). Batteries give [practically no current at -40 °C](https://www.globalsecurity.org/military/library/policy/army/fm/9-207/ch1.htm).
+- **Engines:** in the next war the Germans lit fires under theirs, and [only a few started](https://allworldwars.com/Effects-of-Climate-on-Combat-in-European-Russia.html).
 - **Trains:** in the first winter in Russia, [70% of the German locomotives broke down](https://allworldwars.com/Effects-of-Climate-on-Combat-in-European-Russia.html).
 - **Repair:** work on vehicles can take [five times as long below -29 °C](https://www.globalsecurity.org/military/library/policy/army/fm/9-207/ch1.htm).
 
 No source found so far says how long a whole division needed to get its vehicles going again. The repair table is Claude's proposal, and so are the slower trains.
 
-**Done when:** in extreme cold, an unprepared column that leaves the road loses men about four times as fast as one that stays on it, its trucks and tanks stand still, a prepared unit beside it fights on, and the vehicles come back step by step afterwards. The same holds in every War.
+**Done when:** in extreme cold, an unprepared column that leaves the road loses men about four times as fast as one that stays on it, its guns jam, its trucks and tanks stand still, a prepared unit beside it fights on, and the vehicles come back step by step afterwards. The same holds in every War.
 
 ## Order of work
 
