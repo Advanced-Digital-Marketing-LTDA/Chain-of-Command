@@ -62,6 +62,22 @@ For the Finns, the player flies fighters: patrols, interceptions and the escort 
 3. **Reading the log** and applying it
 4. **The button** in the Air tab and the screens around it
 
+## Ships of the Winter War
+
+On 2 January 2027 Andrew asked to add whatever of the sea war fits the Winter War (COC-133). IL-2 fits best, because its Gulf of Finland map has the real ships:
+
+| Ship | In the War | In IL-2 |
+| --- | --- | --- |
+| Battleships Marat and Oktyabrskaya Revolutsiya | [Shelled the forts of the Isthmus](https://en.wikipedia.org/wiki/Naval_warfare_in_the_Winter_War) in December 1939 | `Marat`, for both |
+| Destroyers | Came with the battleships | `Destroyer_USSR_Type7` |
+
+- **In this game:** until [the sea freezes](weather.md#ice), Soviet battleships shell the [coastal forts](long-war.md#coastal-forts) at Koivisto, and the forts fire back. Near misses [drove the real ones off](https://en.wikipedia.org/wiki/Battleships_in_World_War_II).
+- **In the air:** a general can send an Air Mission against the ships, and the player can fly its escort in IL-2. Ships damaged or sunk there are damaged or sunk here.
+- **Left out:** the cruiser Kirov at Russarö, the destroyers at Utö, and the Finnish coastal ships at Turku. IL-2 has the Kirov and both coastal ships, but its map begins at Helsinki, farther east.
+- **Left out too:** submarines. Soviet ones sank [five merchant ships](https://en.wikipedia.org/wiki/Naval_warfare_in_the_Winter_War), but the player is always Finnish.
+
+War on the Sea and Silent Hunter III don't serve the Winter War: the first plays in the Pacific, with no Baltic mod found, and in the second the player always commands a German U-boat.
+
 ## Names and places
 
 The file needs IL-2's own names. They are in the [database of Scorched Earth](https://sourceforge.net/projects/seow/files/sedb/), a free tool that runs campaigns in IL-2. Positions are in metres from the south-west corner of the map.
@@ -85,8 +101,10 @@ The map covers the whole Isthmus, from Helsinki to Leningrad.
 - Do the troops on the ground shoot at each other, face the right way and stand on dry ground?
 - How many of them can there be before IL-2 slows down?
 
-- Does a mission for one player write all of the events into the log? They are documented for the server that runs missions for several players.
-- Does it run on Andrew's PC, which has Linux?
+Two questions are answered:
+
+- **The log works for one player too.** The [Mission Log Reader](https://www.mission4today.com/index.php?name=Downloads&file=details&id=357) reads `eventlog.lst` after single missions, offline and online.
+- **IL-2 runs on Linux.** Players rate it [platinum](https://www.protondb.com/app/15320), lately gold.
 
 ## Chosen by Claude
 
