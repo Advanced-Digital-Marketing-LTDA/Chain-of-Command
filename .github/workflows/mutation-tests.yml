@@ -85,7 +85,8 @@ jobs:
           fallback: none
       - run: cargo nextest run --no-run --profile mutants --locked --package simulation
       # The finished programs are half of it, and every mutant makes new ones in seconds. Without them no machine
-      # spends its time on the download.
+      # spends its time on the download. The Cargo of rust-toolchain.toml puts what it builds of a package into
+      # target/debug/build/<package>/<hash>/out, test programs too, and no longer into target/debug/deps.
       - run: find target/debug/build/simulation target/debug/examples -type f -perm -u+x -delete
       - run: tar --zstd -cf target.tar.zst target
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
