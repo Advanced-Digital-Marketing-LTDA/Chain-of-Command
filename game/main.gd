@@ -255,6 +255,7 @@ func _ready() -> void:
 	add_child(_automation)
 	add_child(_under_fire)
 	_eyes.sounded.connect(_sounds.play_own)
+	_eyes.was_hit.connect(_under_fire.reddens)
 	_sounds.burst_beside.connect(_shell_bursts_beside)
 	_hud.announced.connect(_note)
 	_hud.pause_pressed.connect(toggle_pause)

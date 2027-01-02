@@ -231,6 +231,19 @@ mod tests {
             prop_assert_eq!(found.is_some(), hides);
         }
 
+        #[test]
+        fn men_of_both_sides_are_hit_less_in_it((east, north) in ground(), is_soviet: bool) {
+            let mut battle = in_the_country(east, north);
+            battle.fighters[MAN].role = if is_soviet { Role::Soviet(0) } else { Role::Finn(0) };
+            let exposed = |battle: &Battle| battle.exposed(&battle.fighters[MAN], 0);
+            let (is_dug_in, before) = (battle.works.is_dug_in(Spot::new(0.0, 0.0)), exposed(&battle));
+            battle.has_dug(1.0);
+            let after = exposed(&battle);
+            prop_assert!(after < before || is_dug_in);
+            battle.fighters[MAN].role = if is_soviet { Role::Finn(0) } else { Role::Soviet(0) };
+            prop_assert_eq!(exposed(&battle), after);
+        }
+
         /// A hole that has only been begun is gone once its man is, and any other stays.
         #[test]
         fn what_was_dug_stays_when_its_man_goes((east, north) in ground(), done in 0.0..1.0_f32, falls: bool) {

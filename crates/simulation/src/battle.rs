@@ -3014,8 +3014,9 @@ impl Battle {
                 && tank.spot.distance(target.spot) <= BEHIND
         };
         let cover = self.works.cover_at(target.spot);
-        // Attackers don't know the trench, so it is only good for the platoon.
-        let cover = if target.role.is_soviet() && cover == Cover::Trench {
+        // Attackers don't know the trench, so it is only good for the platoon. A foxhole hides anyone.
+        let knows_it = !target.role.is_soviet() || self.works.is_in_a_foxhole(target.spot);
+        let cover = if !knows_it && cover == Cover::Trench {
             Cover::Trees
         } else {
             cover

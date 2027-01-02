@@ -4,6 +4,8 @@ extends Camera3D
 
 ## Something of the player's own is heard, by the names of `Sounds`.
 signal sounded(sound: String)
+## The player has been hit.
+signal was_hit
 
 const SEES := 72.0
 const OVER_THE_SIGHTS := 48.0
@@ -35,6 +37,9 @@ const TREMBLES := 0.012
 const SHELL_SHAKES := 0.07
 const SHAKES_AT := 21.0
 const SHELL_LASTS := 1.2
+## How far the head jerks down and to the side from a hit, in radians, and for how long, in seconds.
+const FLINCHES := 0.14
+const FLINCH_LASTS := 0.45
 
 var heading := 0.0
 var pitch := 0.0
@@ -54,6 +59,9 @@ var _bandages := 0.0
 ## What is left of the last shell that shook the view, from 1 to 0, and how long it has been shaking.
 var _shaken := 0.0
 var _shakes_for := 0.0
+## How often the player has been hit, and what is left of their flinch from the last one, from 1 to 0.
+var _hits := 0
+var _flinches := 0.0
 ## How many sounds of loading are still to come.
 var _loads := 0
 
@@ -75,6 +83,8 @@ func begin(war: WarSession) -> void:
 	_handling = WeaponHandling.new()
 	_eyes = war.player_eyes()
 	_was = war.player_spot()
+	_hits = war.wounds().hits
+	_flinches = 0.0
 	make_current()
 
 
@@ -174,13 +184,16 @@ func show_war(war: WarSession, delta: float) -> void:
 	var follows := _handling.goes_on(moves, war, over_the_sights, rests, holds_breath and over_the_sights)
 	heading = wrapf(heading + follows.x, -PI, PI)
 	pitch = clampf(pitch + follows.y, -STEEPEST, STEEPEST)
-	var bandages: bool = war.wounds().bandaging >= 0.0
+	var wounds := war.wounds()
+	_flinch(wounds.hits, moves)
+	var bandages: bool = wounds.bandaging >= 0.0
 	_bandages = move_toward(_bandages, 1.0 if bandages else 0.0, 3.0 * delta)
 	var looks_up := lerpf(pitch, BANDAGES_AT, _bandages)
 	# Whoever looks through binoculars holds them in the same hands.
 	var shakes := _handling.barrel() if through_binoculars else Vector2.ZERO
 	var shock := Vector3.ZERO if has_fallen else _shake(war.startled(), moves)
-	rotation = Vector3(looks_up + shakes.y + shock.y, heading + shakes.x + shock.x, 0.6 if has_fallen else shock.z)
+	var jerk := FLINCHES * sin(_flinches * PI)
+	rotation = Vector3(looks_up + shakes.y + shock.y - jerk, heading + shakes.x + shock.x, 0.6 if has_fallen else shock.z + jerk)
 	var wanted := SEES
 	if through_binoculars:
 		wanted = THROUGH_BINOCULARS
@@ -191,6 +204,16 @@ func show_war(war: WarSession, delta: float) -> void:
 	_rifle.is_a(war.arm())
 	_rifle.show_it(moves, over_the_sights, war.seconds_until_ready(), Vector2(bob, absf(bob)) * 0.4, _handling.barrel())
 	_hear_the_loading(war)
+
+
+## A new hit jerks the head and throws the aim off.
+func _flinch(hits: int, moves: float) -> void:
+	_flinches = move_toward(_flinches, 0.0, moves / FLINCH_LASTS)
+	if hits > _hits:
+		_flinches = 1.0
+		_handling.is_hit(randf())
+		was_hit.emit()
+	_hits = hits
 
 
 ## A magazine and a clip are heard once, single rounds one by one.

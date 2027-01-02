@@ -1,13 +1,14 @@
 class_name UnderFire
 extends CanvasLayer
-## What bullets and shells close by do to the player's eyes: the view blurs, darkens at its edges, and snow
-## that a shell has thrown up gets into it.
+## What bullets and shells do to the player's eyes: the view blurs and darkens at its edges, snow that a shell
+## has thrown up gets into it, and a hit reddens it.
 
 const SHADER := "
 shader_type canvas_item;
 uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_linear_mipmap;
 uniform float startled;
 uniform float snow;
+uniform float pain;
 uniform vec2 size;
 uniform float seed;
 float chance(vec2 at) {
@@ -42,6 +43,8 @@ void fragment() {
 		seen += textureLod(screen, SCREEN_UV + side * off, blurs).rgb * 0.15;
 	}
 	seen *= 1.0 - startled * 0.75 * smoothstep(0.35, 1.0, edge);
+	float grey = dot(seen, vec3(0.3, 0.55, 0.15));
+	seen = mix(seen, vec3(0.5 * grey + 0.28, 0.01, 0.01), pain * mix(0.3, 0.95, smoothstep(0.1, 0.9, edge)));
 	vec2 at = UV * size / size.y;
 	float lies = max(max(flakes(at, 7.0, 0.85), flakes(at, 19.0, 0.8)), 0.7 * flakes(at, 50.0, 0.8));
 	COLOR = vec4(mix(seen, vec3(0.93, 0.95, 0.98), lies * snow), 1.0);
@@ -49,10 +52,13 @@ void fragment() {
 "
 ## How long thrown snow stays in the eyes, in seconds.
 const SNOW_LASTS := 2.5
+## How long the view stays red after a hit, in seconds.
+const PAIN_LASTS := 1.6
 
 var _view := ColorRect.new()
 var _looks := ShaderMaterial.new()
 var _snow := 0.0
+var _pain := 0.0
 
 
 func _init() -> void:
@@ -73,10 +79,17 @@ func throws_snow(near: float) -> void:
 	_looks.set_shader_parameter("seed", randf() * 10.0)
 
 
+## The player has been hit.
+func reddens() -> void:
+	_pain = 1.0
+
+
 func show_war(war: WarSession, delta: float) -> void:
 	_snow = move_toward(_snow, 0.0, delta / SNOW_LASTS)
 	var startled := 0.0 if war.player_has_fallen() else war.startled()
-	visible = startled > 0.0 or _snow > 0.0
+	_pain = move_toward(_pain, 0.0, delta / PAIN_LASTS)
+	visible = startled > 0.0 or _snow > 0.0 or _pain > 0.0
+	_looks.set_shader_parameter("pain", _pain)
 	_looks.set_shader_parameter("startled", startled)
 	_looks.set_shader_parameter("snow", _snow)
 	_looks.set_shader_parameter("size", _view.size)

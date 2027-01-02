@@ -32,6 +32,12 @@ impl WeaponHandling {
         self.handling.kick(war.kit().arm, steadied, chance);
     }
 
+    /// The player is hit. `chance` from 0 to 1 says to which side that throws their aim.
+    #[func]
+    fn is_hit(&mut self, chance: f32) {
+        self.handling.is_hit(chance);
+    }
+
     /// So many seconds pass. Returns how far the view follows the last kicks.
     #[func]
     fn goes_on(

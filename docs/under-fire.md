@@ -35,4 +35,5 @@ Bullets and shells that only just miss trouble everyone they pass, on both sides
 
 - The view blurs and darkens at its edges, and shakes. The weapon sways up to two and a half times as far.
 - A shell within 45 metres, or a grenade within 18, shakes the view and throws snow into it. The player's ears ring for up to 7 seconds, and everything else sounds dull until then.
+- A hit jerks the head, reddens the view for a second and a half, and throws the aim off by up to 14 degrees. The player has to bring half of that back.
 - The player chooses for themselves when to get down.

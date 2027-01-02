@@ -32,6 +32,8 @@ const COMES_BACK: f32 = 16.0;
 /// more often.
 const GOES_ASIDE: f32 = 0.35;
 const TO_THE_RIGHT: f32 = 0.6;
+/// How far a hit throws the barrel off, in radians. As much of it stays as of a kick.
+const HIT_THROWS: f32 = 0.24;
 /// For how long someone can hold their breath, and how long they need for the next time, in seconds.
 const HOLDS_FOR: f32 = 6.0;
 const GETS_IT_BACK_IN: f32 = 9.0;
@@ -147,7 +149,19 @@ impl Handling {
     /// weapon lets through.
     pub fn kick(&mut self, arm: Arm, steadied: f32, chance: f32) {
         let up = TURNS_UP * arm.pushes_back() * steadied;
-        let all = Turn::new(up * GOES_ASIDE * (1.0 - TO_THE_RIGHT - chance), up);
+        self.is_pushed(Turn::new(
+            up * GOES_ASIDE * (1.0 - TO_THE_RIGHT - chance),
+            up,
+        ));
+    }
+
+    /// Something hits the player, and throws their aim off. `chance` from 0 to 1 says to which side.
+    pub fn is_hit(&mut self, chance: f32) {
+        let (up, left) = (chance * TAU).sin_cos();
+        self.is_pushed(Turn::new(left, up).times(HIT_THROWS));
+    }
+
+    fn is_pushed(&mut self, all: Turn) {
         self.kicked = self.kicked.and(all.times(1.0 - STAYS));
         self.climbs = self.climbs.and(all.times(STAYS));
     }
@@ -318,6 +332,27 @@ mod tests {
             prop_assert!(later.far() < SAME);
             let (softer, stays_lower, _) = fires(steadied);
             prop_assert!(softer.up < at_once.up && stays_lower.up < stays.up);
+        }
+
+        #[test]
+        fn a_hit_throws_the_aim_off_to_any_side_and_further_than_a_kick(
+            (before, arm, _) in any_handling(), chance in 0.0..1.0_f32, steadied in 0.0..1.0_f32,
+        ) {
+            let thrown = |hit: f32| {
+                let mut handling = before;
+                handling.is_hit(hit);
+                let at_once = handling.barrel().and(before.barrel().times(-1.0));
+                (at_once, handling.goes_on(3.0, arm, 0.0, false), handling.barrel())
+            };
+            let (at_once, stays, later) = thrown(chance);
+            let mut fired = before;
+            fired.kick(arm, steadied, chance);
+            prop_assert!(at_once.far() > fired.barrel().and(before.barrel().times(-1.0)).far());
+            prop_assert!(later.far() < SAME);
+            // From the other side it throws the other way, and the player has to bring it back.
+            let (opposite, back, _) = thrown((chance + 0.5) % 1.0);
+            prop_assert!(at_once.and(opposite).far() < SAME);
+            prop_assert!(stays.and(back.times(-1.0)).far() > at_once.far() / 2.0);
         }
 
         #[test]
