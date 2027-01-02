@@ -218,6 +218,11 @@ func _check_the_aircraft() -> void:
 	for fleet: Dictionary in air.fleets:
 		var row := [AirOverview.KINDS[fleet.aircraft], fleet.left, fleet.in_the_air, fleet.planned, fleet.can_fly, fleet.lost].map(func(it: Variant) -> String: return str(it))
 		check("|".join(row) in "|".join(told), "the %s are counted" % fleet.aircraft)
+		check(fleet.types.is_empty() or WarText.types(fleet.types) in "|".join(told), "and named by type")
+		var of_all_types: int = fleet.types.reduce(func(sum: int, type: Dictionary) -> int: return sum + type.many, 0)
+		check(of_all_types == fleet.left, "and every one of them has a type")
+	for delivery: Dictionary in war.aircraft_from_abroad():
+		check(reads(WarText.delivery(delivery)), "the player reads which aircraft come from abroad")
 	await _check_the_flying_weather()
 	for mission: String in AirDesk.KEYS:
 		var there: Array = air.fleets.filter(func(fleet: Dictionary) -> bool: return fleet.aircraft == WarText.FLOWN_BY[mission])

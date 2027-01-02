@@ -28,7 +28,8 @@ func show_war(war: WarSession, corps: Array, points: Array) -> Array:
 	var times := own.map(func(report: Dictionary) -> int: return report.ended_at)
 	var missions := war.air_missions()
 	var fleets := corps.map(func(its: String) -> Array: return war.aircraft_of(its))
-	var all := [corps, missions, fleets, reports]
+	var coming := war.aircraft_from_abroad()
+	var all := [corps, missions, fleets, reports, coming]
 	if all == _shown:
 		return times
 	_shown = all
@@ -44,6 +45,7 @@ func show_war(war: WarSession, corps: Array, points: Array) -> Array:
 	for number in corps.size():
 		var stack := Ui.section(_tab, corps[number])
 		stack.add_child(make_a_table(fleets[number]))
+		name_the_types(stack, fleets[number])
 		var its := missions.filter(func(mission: Dictionary) -> bool: return mission.corps == corps[number])
 		for mission: Dictionary in its:
 			stack.add_child(Ui.paragraph(WarText.air_mission(mission, points), Desk.TEXT_WIDTH))
@@ -55,6 +57,7 @@ func show_war(war: WarSession, corps: Array, points: Array) -> Array:
 		var list := _reports[corps[number]]
 		stack.add_child(list)
 		list.show_reports(reports.filter(func(report: Dictionary) -> bool: return report.corps == corps[number]), points)
+	list_the_deliveries(Ui.section(_tab, "From abroad"), coming)
 	Ui.section(_tab, "Airfields").add_child(_airfields)
 	return times
 
@@ -70,3 +73,18 @@ static func make_a_table(fleets: Array) -> GridContainer:
 		for title in COUNTS:
 			table.add_child(Ui.label(str(fleet[COUNTS[title]])))
 	return table
+
+
+## Which aircraft are left of each kind.
+static func name_the_types(box: VBoxContainer, fleets: Array) -> void:
+	for fleet: Dictionary in fleets:
+		if fleet.types:
+			box.add_child(Ui.paragraph("%s: %s" % [KINDS[fleet.aircraft], WarText.types(fleet.types)], Desk.TEXT_WIDTH, &"QuietLabel"))
+
+
+## The aircraft that the whole country still gets from abroad.
+static func list_the_deliveries(box: VBoxContainer, coming: Array) -> void:
+	for its: Dictionary in coming:
+		box.add_child(Ui.label(WarText.delivery(its)))
+	if coming.is_empty():
+		box.add_child(Ui.label("No more are coming.", &"QuietLabel"))
