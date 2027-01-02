@@ -3,10 +3,12 @@ use std::sync::LazyLock;
 use proptest::prelude::*;
 
 use super::*;
-use crate::{Ground, Land, Site};
+use crate::{Extent, Ground, Land, REGIONS, Site};
 
 const PIECE: u64 = UnitBattle::PIECE;
 const NORTH: f32 = 0.0;
+/// Those that begin to the west and to the east of the map's own corner, both of them far to the north.
+const FAR_REGIONS: [usize; 2] = [3, 4];
 
 fn ground() -> &'static Terrain {
     &Land::summa().setting().ground
@@ -311,6 +313,34 @@ fn bearings_and_places_fit_together() {
         assert!((ahead - 6.0).abs() < 0.001 && (right + 2.0).abs() < 0.001);
         let ahead = beside(at, bearing, 6.0, 0.0);
         assert!((Site::bearing(at, ahead) - bearing).abs() < 0.001);
+    }
+}
+
+proptest! {
+    /// The trunks and houses near a place are those of its own region, wherever that lies on the map.
+    #[test]
+    fn every_region_has_its_own_trunks_and_houses(
+        region in prop::sample::select(FAR_REGIONS.to_vec()),
+        (east, north) in (0.0..1.0_f32, 0.0..1.0_f32),
+        (close, far) in (10..60_i32, 1_000..2_500_i32),
+    ) {
+        let (ground, Extent { corner, wide, deep }) = (Terrain::of_region(region), REGIONS[region]);
+        let edge = far + 10;
+        let along = |from: i32, all: i32, part: f32| (from + edge) as f32 + part * (all - 2 * edge) as f32;
+        let at = Point { east: along(corner.east, wide, east), north: along(corner.north, deep, north) };
+        // Trees stand in steps of 4 metres.
+        let square = |within: i32| {
+            let from = |middle: f32| (middle as i32 - within).div_euclid(4) * 4 - 4;
+            (Place { east: from(at.east), north: from(at.north) }, (2 * within).div_euclid(4) * 4 + 12)
+        };
+        let is_near = |it: Point, within: i32| it.distance(at) <= within as f32;
+        let (from, side) = square(close);
+        let trees = ground.trees(from, side).into_iter().map(|tree| Point { east: -tree.x, north: tree.z });
+        let trees = trees.filter(|it| is_near(*it, close)).count();
+        prop_assert_eq!(trunks_near(ground, at, close as f32).count(), trees);
+        let (from, side) = square(far);
+        let houses = ground.houses(from, side).into_iter().filter(|it| is_near(*it, far)).count();
+        prop_assert_eq!(houses_near(ground, at, far as f32).count(), houses);
     }
 }
 

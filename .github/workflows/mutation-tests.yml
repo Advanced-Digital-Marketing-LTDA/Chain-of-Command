@@ -66,12 +66,14 @@ jobs:
           path: plan
           if-no-files-found: error
 
-  # Compiles everything once, so that each machine only has to compile its mutants.
+  # Compiles everything once, so that each machine only has to compile its mutants. The simulation and its tests
+  # are one crate, which takes more than 4 minutes, and more with each new test. So this job has longer than the
+  # others.
   compile:
     needs: plan
     if: needs.plan.outputs.parts != '[]'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

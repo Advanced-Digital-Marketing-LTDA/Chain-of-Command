@@ -29,7 +29,8 @@ GOAL = 0.8
 # How many mutants one machine has time for, and when it stops.
 SHARE = 4
 SECONDS = 225
-# GitHub starts at most 256 jobs from one list. A pull request takes this many for its sample.
+# GitHub starts at most 256 jobs from one list. A pull request takes at most this many mutants as its sample,
+# each on a machine of its own.
 MACHINES = 256
 MACHINES_FOR_A_SAMPLE = 16
 # What moves people, names them, or takes them away: all of these files, and these functions of others.
@@ -193,28 +194,27 @@ def must_stay_caught(caught_by):
 
 
 def choose(every, on_changed_lines, kind, survivors, once_caught, seed):
-    """The mutants to test, and those of them that have to be caught."""
+    """The mutants to test, and those of them that have to be caught. Those that are known to survive are left out,
+    because each would take as long as all tests together and change nothing."""
     key = keys(every)
     candidates = on_changed_lines if kind == "changed" else every
     critical = [name for name in candidates if CRITICAL.search(name)]
     chosen = dict.fromkeys(critical + [name for name in every if key[name] in once_caught])
-    room = MACHINES * SHARE - len(chosen)
-    if room < 0:
-        raise SystemExit(f"{len(chosen)} mutants have to be tested, more than there are machines for.")
     must = [name for name in chosen if key[name] not in survivors]
-    # Each that is known to survive takes the time of another one of the sample as well.
-    room = max(0, room - (len(chosen) - len(must)))
-    if kind == "changed":
-        room = min(room, MACHINES_FOR_A_SAMPLE * SHARE)
-    others = [name for name in candidates if name not in chosen]
-    return [*chosen, *random.Random(seed).sample(others, min(room, len(others)))], must
+    room = MACHINES * SHARE - len(must)
+    if room < 0:
+        raise SystemExit(f"{len(must)} mutants have to be tested, more than there are machines for.")
+    # Each of the sample may survive, which takes the time of another mutant as well.
+    room = min(room // 2, MACHINES_FOR_A_SAMPLE if kind == "changed" else MACHINES)
+    others = [name for name in candidates if name not in chosen and key[name] not in survivors]
+    return [*must, *random.Random(seed).sample(others, min(room, len(others)))], must
 
 
 def share_out(names, is_slow):
     """Which machine tests what. A mutant that nothing catches takes as long as all tests together, so no machine
-    gets more of them than it has to, and one that has them gets less of the others."""
+    gets two that may be one, and one that has such a mutant gets less of the others."""
     slow = {name for name in names if is_slow(name)}
-    shares = [[] for _ in range(min(MACHINES, -(-(len(names) + len(slow)) // SHARE)))]
+    shares = [[] for _ in range(max(len(slow), -(-(len(names) + len(slow)) // SHARE)))]
     for name in sorted(names, key=lambda name: name not in slow):
         with_room = [share for share in shares if len(share) < SHARE]
         min(with_room, key=lambda share: len(share) + len(slow.intersection(share))).append(name)
@@ -227,8 +227,10 @@ def plan(folder, kind, seed, run, survivors, once_caught, listed=listed):
     on_changed_lines = listed(["--in-diff", str(folder / "changes.diff")]) if kind == "changed" else every
     names, must = choose(every, on_changed_lines, kind, survivors, once_caught, seed)
     key = keys(every)
-    shares = share_out(names, lambda name: key[name] in survivors)
-    save(folder / SHARES, {"kind": kind, "must": must, "is_whole": set(on_changed_lines) <= set(names), "keys": {name: key[name] for name in sorted(names)},
+    has_to_be = set(must)
+    shares = share_out(names, lambda name: name not in has_to_be)
+    unknown = {name for name in on_changed_lines if key[name] not in survivors}
+    save(folder / SHARES, {"kind": kind, "must": must, "is_whole": unknown <= set(names), "keys": {name: key[name] for name in sorted(names)},
                            "shares": shares})
     save(folder / "plan.json", {
         "format": 1, **run, "planned_at": now(), "jobs": {},
@@ -316,8 +318,8 @@ def let_through(folder):
 
 
 def has_none_that_compile(folder):
-    """Whether every mutant of the changed lines was tested and none of them is code that compiles. Then there
-    was nothing to catch. When only a sample was tested, others may compile."""
+    """Whether every mutant of the changed lines that isn't known to survive was tested, and none of them is code
+    that compiles. Then there was nothing to catch. When only a sample was tested, others may compile."""
     planned = load(folder / SHARES)
     problems = [problem["kind"] for problem in load(folder / "summary.json")["problems"]]
     return planned["kind"] == "changed" and planned["is_whole"] and problems == ["no usable break"]

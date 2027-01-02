@@ -140,26 +140,27 @@ class Plan(unittest.TestCase):
         self.assertEqual(breaks["may_be_empty"], made["kind"] == "changed" and not names)
 
     @given(runs(least=1))
-    def test_those_that_are_known_to_survive_are_spread_over_the_machines(self, made):
-        with a_run(made) as (_, shares):
-            key = mutants.keys(made["every"])
-            slow = [sum(key[name] in made["survivors"] for name in share) for share in shares]
-        self.assertLessEqual(max(slow, default=0) - min(slow, default=0), 1)
+    def test_no_machine_gets_two_that_may_survive(self, made):
+        with a_run(made) as (folder, shares):
+            must = mutants.load(folder / mutants.SHARES)["must"]
+            slow = [sum(name not in must for name in share) for share in shares]
+        self.assertLessEqual(max(slow, default=0), 1)
         # A machine that has more of them gets less of the others.
         quick = [len(share) - count for share, count in zip(shares, slow)]
         for (one, its), (other, others) in itertools.permutations(zip(slow, quick), 2):
             self.assertTrue(one <= other or its < others or its == 0)
 
     @given(runs(least=1))
-    def test_everything_critical_or_once_caught_is_tested_and_has_to_be_caught_unless_it_is_known(self, made):
+    def test_everything_critical_or_once_caught_has_to_be_caught_unless_it_is_known_to_survive(self, made):
         with a_run(made) as (folder, shares):
             must = set(mutants.load(folder / mutants.SHARES)["must"])
         tested = {name for share in shares for name in share}
         key = mutants.keys(made["every"])
         critical = {name for name in made["changed"] if mutants.CRITICAL.search(name)}
         caught = {name for name in made["every"] if key[name] in made["once_caught"]}
-        self.assertLessEqual(critical | caught, tested)
         self.assertEqual(must, {name for name in critical | caught if key[name] not in made["survivors"]})
+        self.assertLessEqual(must, tested)
+        self.assertFalse({key[name] for name in tested} & made["survivors"])
 
     @given(st.sets(st.sampled_from(mutants.CRITICAL_FUNCTIONS)), st.sampled_from(("replace {} with ()", "delete ! in {}")))
     def test_a_critical_function_that_was_renamed_is_noticed(self, renamed, mutant):
@@ -176,14 +177,18 @@ class Plan(unittest.TestCase):
                  for file, count in (("ranks", critical), ("supply", others)) for line in range(count)]
         key = mutants.keys(every)
         survivors = {key[name] for name in every[:critical][:known]}
-        if critical > MOST:
+        if critical - len(survivors) > MOST:
             with self.assertRaises(SystemExit):
                 mutants.choose(every, every, kind, survivors, set(), seed)
             return
         names, must = mutants.choose(every, every, kind, survivors, set(), seed)
         self.assertEqual(len(must), critical - len(survivors))
-        sample = mutants.MACHINES_FOR_A_SAMPLE * mutants.SHARE if kind == "changed" else MOST
-        self.assertEqual(len(names) - critical, min(others, max(0, MOST - critical - len(survivors)), sample))
+        # Each of the sample may survive, and takes the room of two then.
+        sample = len(names) - len(must)
+        self.assertLessEqual(len(must) + 2 * sample, MOST)
+        most = mutants.MACHINES_FOR_A_SAMPLE if kind == "changed" else mutants.MACHINES
+        self.assertLessEqual(sample, min(others, most))
+        self.assertTrue(sample in (others, most) or len(must) + 2 * sample > MOST - 2)
 
     @given(codes(), st.integers(1, 500))
     def test_a_mutant_keeps_its_key_when_its_lines_move(self, every, by):
@@ -201,6 +206,7 @@ class Plan(unittest.TestCase):
             return subprocess.CompletedProcess(command, code)
 
         with a_run(made) as (folder, shares):
+            assume(shares)
             machine = data.draw(st.integers(0, len(shares) - 1))
             with mock.patch.object(mutants.subprocess, "run", cargo):
                 left = mutants.run(folder, machine, Path("out"))
@@ -331,12 +337,15 @@ class Score(unittest.TestCase):
             tested = {name for share in shares for name in share}
             assume(tested)
             code, _ = judged(folder, record(shares, dict.fromkeys(tested, "Unviable")))
-        self.assertEqual(code == 0, made["kind"] == "changed" and set(made["changed"]) <= tested)
+        key = mutants.keys(made["every"])
+        unknown = {name for name in made["changed"] if key[name] not in made["survivors"]}
+        self.assertEqual(code == 0, made["kind"] == "changed" and unknown <= tested)
 
     @settings(max_examples=60, deadline=None)
     @given(finished_runs(least=1), st.data())
     def test_a_run_that_was_cut_off_anywhere_never_passes(self, made, data):
         plan, outcome = made
+        assume(outcome)
         outcome = dict.fromkeys(outcome, "CaughtMutant")
         with a_run(plan) as (folder, shares):
             lost = data.draw(st.sets(st.sampled_from(sorted(outcome)), min_size=1))
@@ -355,7 +364,7 @@ class Score(unittest.TestCase):
     def test_a_field_that_other_machines_delete_as_well_counts_once(self, made, data):
         plan, outcome = made
         fields = [name for name in plan["every"] if ": delete field " in name]
-        assume(fields)
+        assume(fields and outcome)
         seen = {}
         for repeats in (False, True):
             with a_run(plan) as (folder, shares):
@@ -375,6 +384,7 @@ class Score(unittest.TestCase):
     @given(finished_runs(least=1))
     def test_a_result_that_was_not_planned_is_refused(self, made):
         plan, outcome = made
+        assume(outcome)
         with a_run(plan) as (folder, shares):
             extra = [[*shares[0], "another mutant"], *shares[1:]]
             code, summary = judged(folder, record(extra, {**outcome, "another mutant": "CaughtMutant"}))
