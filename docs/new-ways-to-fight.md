@@ -169,7 +169,7 @@ Andrew added these on 2 January 2027. They go on [special missions](#special-mis
 
 - **Both sides** have them, as with every rule.
 - **Zoom:** a sniper whose rifle has a scope sees [as much as it really magnified](https://www.jaegerplatoon.net/RIFLES7.htm), 4x for the PE and the Zeiss.
-- **Taking the scope off:** every sniper can, and can put it back on. Without it the player still zooms in by a quarter of what the scope adds. A 4x scope adds 3x, so that is 1.75x: a little more than the 1.6x of any rifleman, and less than Häyhä's 2x.
+- **Taking the scope off:** every sniper can, and can put it back on. Without it the player still zooms in 1.5x, as Andrew decided, against Häyhä's 2x.
 - **Why take it off:** a scope [makes him hold his head higher, can fog up and can reflect the sun](https://365.military.com/daily-news/investigations-and-features/2026/01/06/legendary-finnish-sniper-who-killed-over-500-soviet-soldiers-most-confirmed-kills-military-history.html). So with it he sees farther, and is easier to detect. Changing it takes a moment, in which he can't shoot. The AI chooses by distance, light and cold.
 - **Several snipers** near one unit don't add up. Only the strongest one counts, so a group of them can't do more than Häyhä.
 - **The spotter** watches another direction, so the pair notices enemies sooner, and can bring the Report home if the sniper falls. He follows the rules of any other soldier, so a pair is easier to detect than a sniper alone.
@@ -580,6 +580,7 @@ This order, the tables of who commands what and the size of each effect are prop
 
 ## Still open
 
+- Any rifleman already gets about 1.6x over iron sights, which is more than the 1.5x of a sniper without a scope. Claude proposes 1.25x for riflemen.
 - How many snipers each side had in the winter of 1939-40, and in which units.
 - The rooms of Finnish farmhouses and of each kind of bunker, from plans and photos.
 - How the Finns and the Soviets themselves trained to clear a house in 1939.
