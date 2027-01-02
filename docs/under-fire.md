@@ -6,7 +6,7 @@ Bullets and shells that only just miss trouble everyone they pass, on both sides
 
 - **An enemy's bullet** within 4 metres, and the more the closer it is. One right beside a new man takes 30% of his nerve.
 - **A shell** of 76 mm within 30 metres, whoever fired it. Bigger ones reach further. One right beside him takes 80%.
-- **Someone dug in** feels half of it. Seasoned men feel less than new ones.
+- **Someone dug in** feels a quarter of it. Seasoned men feel less than new ones.
 - **It wears off** by half every 3.5 seconds.
 
 ## What it does
@@ -16,10 +16,10 @@ Bullets and shells that only just miss trouble everyone they pass, on both sides
 | The first near miss | He aims up to 60% worse and opens fire up to 40% less far |
 | 15% | He lies down when he stands still in the open, and is hit 40% less often |
 | 15%, with cover close by | He looks for a foxhole, a shell hole, a tree or the corner of a house within 8 metres, on the side away from whoever fired. Nobody runs towards the enemy for it. Only one man hides at each tree. |
-| 60% | He goes no further than that cover, or lies where he is |
+| 82% | He goes no further than that cover, or lies where he is |
 
-- Whoever holds a place runs for cover within 10 metres of it, and stays there until the fight is over.
-- Nobody stops in the barbed wire, right before the enemy, or on his way home.
+- Whoever holds a place runs for cover within 10 metres of it, and stays there until the fight is over. Attackers only stop while they are pinned, and then go on.
+- Nobody stops in the barbed wire, right before the enemy, as a Runner or on his way home, and nobody goes forward for cover once his platoon withdraws.
 - Poor soldiers lie down too. They still don't look for cover while they advance.
 
 ## Foxholes

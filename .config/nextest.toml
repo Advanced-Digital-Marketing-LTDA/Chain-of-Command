@@ -120,7 +120,7 @@ not (
     test(=separating_tanks_from_their_infantry_destroys_tanks_and_saves_men) |
     test(=speed_pauses_and_frame_rate_never_change_the_war) |
     test(=platoons_run_when_their_morale_breaks_and_come_back_once_they_are_calm) |
-    test(=platoons_that_are_attacked_in_the_open_lose_more_than_in_the_woods) |
+    test(=platoons_without_foxholes_lose_more_in_the_open_than_in_the_woods) |
     test(=ranks::tests::nobody_appears_in_a_batch_after_the_player_has_arrived) |
     test(=relations_stay_in_range) |
     test(=runners_die_more_often_in_danger_and_can_be_shaken_by_it) |

@@ -3050,11 +3050,22 @@ impl Battle {
 
     /// Whether he is on his way to the enemy, with his squad.
     fn runs_forward(&self, man: &Fighter) -> bool {
-        let attacks = match man.role {
+        self.is_attacking(man) && man.spot != man.was
+    }
+
+    pub(crate) fn is_attacking(&self, man: &Fighter) -> bool {
+        match man.role {
             Role::Finn(squad) => matches!(self.tasks[squad], Task::Attack(_)),
             _ => man.attacks(),
+        }
+    }
+
+    /// Whether his squad has been told to leave the line.
+    pub(crate) fn is_withdrawing(&self, man: &Fighter) -> bool {
+        let Role::Finn(squad) = man.role else {
+            return false;
         };
-        attacks && man.spot != man.was
+        self.tasks[squad].place().is_some_and(|to| to.z >= REAR)
     }
 
     /// Lets Soviets through the line, turns a beaten wave back, and notices when it is gone.
