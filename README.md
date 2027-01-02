@@ -94,6 +94,7 @@ Still to do before the Winter War is finished: [the balance over whole wars](doc
 - [Winning the war](docs/winning.md): how a war ends, and what it costs to surrender
 - [Balance](docs/balance.md): how the war compares with the real one, and how to check that
 - [Causes and effects](docs/causes.md): how to see what led to anything in the War, and what came of it
+- [A game that runs fast and stays cool](docs/performance.md): what Andrew wants from the game's speed, how it gets there, and what was measured
 - [Models and sounds](docs/assets.md): every asset, with its source and license
 - [Pilot plan](docs/pilot-plan.md): what gets built first, step by step
 - [The full Winter War](docs/winter-war-plan.md): the steps after the pilot, from Summa to the whole war
@@ -108,8 +109,8 @@ Still to do before the Winter War is finished: [the balance over whole wars](doc
 
 | Key | Does |
 | --- | --- |
-| Space | Pause or carry on |
-| `-`, `=` | Slow down or speed up time, from 1× to 960× |
+| Enter, or Space from above | Pause or carry on |
+| `-`, `=` | Slow down or speed up time, from 1× to 480× |
 | F5 | Save |
 | F9 | Load, but not an earlier save of a war in which death is permanent |
 | F6 | Show everything that has happened, and why |
@@ -127,18 +128,20 @@ As the Platoon Leader, from above or in first person, and as the Squad Leader:
 
 | Key | Does |
 | --- | --- |
-| W, A, S, D | Run |
+| W, A, S, D | Jog. Shift sprints and Ctrl walks. |
 | Left click | Shoot, or throw a charge at a tank within 6 m |
 | R | Reload |
 | X | Crouch or stand up |
-| Q | Send the squad where you look or point |
+| Z | Lie down and crawl, or stand up |
+| 7 | Bandage yourself |
+| Period | Send the squad where you look or point. The middle button does it in first person, and Q or the right button from above. |
 | T | Have it attack there |
 | F | Have it follow you |
 | C | Have it keep down, or open fire again |
-| E | Have it hold its fire, or stop holding it |
+| Comma | Have it hold its fire, or stop holding it. From above, E does too. |
 | G | Send two of its men after the nearest tank |
 | N | Send a Report |
-| O | Read the Order |
+| O | Read the Order. In first person it first shows the compass, the clock and the Order for 8 seconds. |
 | M | Open or close the map |
 | H | Show or hide the list of keys |
 | I | Show or hide your squads |
@@ -148,7 +151,9 @@ In first person only:
 
 | Key | Does |
 | --- | --- |
-| Hold the right button | Look over the sights |
+| Hold Q or E | Lean to the left or right |
+| Space | Jump, or climb out of a trench faster. While the game is paused, it goes on. |
+| Hold the right button | Look over the sights. Shift holds your breath. |
 | B | Binoculars |
 
 As the Platoon Leader only:

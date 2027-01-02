@@ -74,14 +74,17 @@ func play() -> void:
 	await _until(func() -> bool: return war.seconds_until_ready() == 0.0)
 
 	await _hold(MOUSE_BUTTON_RIGHT, true)
-	check(eyes.over_the_sights and war.goes_astray(true) < war.goes_astray(false), "the right button brings up the sights, which shoot straighter")
+	check(eyes.over_the_sights and war.sways(true, false) < war.sways(false, false), "the right button brings up the sights, which sway less")
+	await _check_the_aim(war, eyes)
 	await _hold(MOUSE_BUTTON_RIGHT, false)
 	check(not eyes.over_the_sights, "letting go lowers them")
-	var astray := war.goes_astray(true)
+	var sways := war.sways(true, false)
 	await press_key(KEY_X)
 	await frames(10)
-	check(war.crouches() and war.goes_astray(true) < astray, "crouching is steadier")
+	check(war.crouches() and war.sways(true, false) < sways, "crouching is steadier")
 	await press_key(KEY_X)
+	await _check_the_moves(war, eyes)
+	await _check_the_screen(war)
 	await press_key(KEY_B)
 	await frames(60)
 	check(eyes.fov < 15.0, "binoculars bring everything closer")
@@ -95,11 +98,11 @@ func play() -> void:
 	var own := war.own_squad()
 	eyes.pitch = -0.05
 	await frames(2)
-	await press_key(KEY_Q)
+	await press_key(KEY_PERIOD)
 	check(war.squad_transforms(0).size() == others.size(), "the other squads aren't theirs to command")
-	await press_key(KEY_E)
+	await press_key(KEY_COMMA)
 	await _until(func() -> bool: return war.is_holding_fire(own))
-	check(war.is_holding_fire(own), "E has the squad hold its fire")
+	check(war.is_holding_fire(own), "Comma has the squad hold its fire")
 	eyes.pitch = 1.0
 	await frames(2)
 	var places := war.squad_places()
@@ -160,7 +163,11 @@ func play() -> void:
 	war.load(saved)
 	check(war.save() == saved and war.own_squad() == 3, "it can be saved")
 
-	await fast_forward_until(func() -> bool: return _fell_or_over() or not war.enemies_known_here().is_empty())
+	# Nobody may attack this platoon on the first day.
+	await fast_forward_until(func() -> bool:
+		if war.ending():
+			game.start_next_day()
+		return _fell_or_over() or not war.enemies_known_here().is_empty())
 	check(not _fell_or_over(), "the platoon sees Soviets")
 	war.set_paused(true)
 	await press_key(KEY_M)
@@ -179,6 +186,99 @@ func play() -> void:
 	_shoot_at_an_attack_on_others()
 	_creep_up_on_soviets()
 	await _watch_a_runner()
+
+
+## Over the sights, the bullet goes where the front sight is, whatever the barrel does, and a shot leaves the
+## view higher than it was.
+func _check_the_aim(war: WarSession, eyes: FirstPerson) -> void:
+	var is_true := true
+	for _try in 3:
+		await _until(func() -> bool: return war.seconds_until_ready() == 0.0)
+		await frames(30)
+		eyes.pitch = randf_range(0.02, 0.1)
+		# The barrel is furthest from the middle of the view while the player turns.
+		var turns := randf_range(20.0, 60.0) * (1.0 if randf() < 0.5 else -1.0)
+		for _frame in 200:
+			eyes.turn(Vector2(turns, 0.0))
+			await frames(1)
+			if _front_sight(war, eyes).distance_to(-eyes.global_basis.z) > 0.006:
+				break
+		var covers := _front_sight(war, eyes)
+		var looks := -eyes.global_basis.z
+		var before := _own_shots(war)
+		eyes.fire(war)
+		var fired := _own_shots(war).filter(func(shot: Vector3) -> bool: return shot not in before)
+		is_true = is_true and fired.size() == 1 and covers.distance_to(looks) > 0.006
+		is_true = is_true and eyes.global_position.direction_to(fired[0]).distance_to(covers) < 0.002
+	check(is_true, "the front sight covers where the bullet goes")
+	await _until(func() -> bool: return war.seconds_until_ready() == 0.0)
+	eyes.pitch = 0.0
+	await _click(MOUSE_BUTTON_LEFT)
+	await frames(60)
+	check(eyes.pitch > 0.005, "the muzzle stays up after a shot until the player pulls it down")
+	await _until(func() -> bool: return war.seconds_until_ready() == 0.0)
+	await press_key(KEY_SHIFT)
+	await frames(60)
+	check(eyes._handling.is_holding_breath(true) and eyes._handling.air() < 1.0, "Shift holds the breath over the sights")
+	await release_key(KEY_SHIFT)
+
+
+## Which way the front sight is from the player's eye.
+func _front_sight(war: WarSession, eyes: FirstPerson) -> Vector3:
+	return eyes.global_position.direction_to(eyes._rifle.global_transform * Vector3(0.0, 0.0, Rifle.MUZZLES[war.arm()]))
+
+
+## Where the player's shots of this moment go through, as far off as the rear sight is set.
+func _own_shots(war: WarSession) -> Array[Vector3]:
+	var all := war.gunfire(war.player_spot(), 1.0, false)
+	var own: Array[Vector3] = []
+	for shot in range(0, all.size(), 8):
+		if war.player_spot().distance_to(Vector2(all[shot], all[shot + 2])) < 0.1:
+			own.append(Vector3(all[shot + 3], all[shot + 4], all[shot + 5]))
+	return own
+
+
+## Almost nothing stays on the screen, and O brings it back for a while.
+func _check_the_screen(war: WarSession) -> void:
+	var shows_the_order := func() -> bool: return reads(WarText.squad_order(war.order(), war.player_place()))
+	await _until(func() -> bool: return not shows_the_order.call())
+	check(not reads(WarText.clock(war.unix_time())) and shows([war.rounds()], game._eye_level._rifle), "only the rounds stay on the screen")
+	await press_key(KEY_O)
+	await frames(6)
+	check(not war.is_paused() and shows_the_order.call() and reads(WarText.clock(war.unix_time())), "O shows the Order and the clock")
+	await press_key(KEY_O)
+	check(war.is_paused() and game._leader.waits_for_an_answer(), "and a second time lets the player answer")
+	await press_button("Obey")
+
+
+## Whatever the keys do shows in the player's own eyes.
+func _check_the_moves(war: WarSession, eyes: FirstPerson) -> void:
+	await frames(60)
+	var stood := eyes.position
+	await press_key(KEY_Z)
+	await frames(60)
+	check(war.lies() and eyes.position.y < stood.y - 0.5, "Z lies down")
+	await press_key(KEY_Z)
+	await frames(60)
+	check(not war.lies() and absf(eyes.position.y - stood.y) < 0.05, "and gets up")
+	for side: Array in [[KEY_E, 1.0], [KEY_Q, -1.0]]:
+		await press_key(side[0])
+		await frames(40)
+		var right := (eyes.position - stood).dot(Basis(Vector3.UP, eyes.heading).x)
+		check(right * side[1] > 0.2 and eyes.rotation.z * side[1] < 0.0, "%s leans to its side" % OS.get_keycode_string(side[0]))
+		await release_key(side[0])
+		await frames(40)
+	check(eyes.position.distance_to(stood) < 0.05, "only while it is held")
+	await press_key(KEY_SPACE)
+	var highest := 0.0
+	for _frame in 60:
+		await frames(1)
+		highest = maxf(highest, eyes.position.y - stood.y)
+	check(not war.is_paused() and highest > 0.2 and absf(eyes.position.y - stood.y) < 0.05, "Space jumps")
+	await press_key(KEY_ENTER)
+	check(war.is_paused(), "Enter pauses")
+	await press_key(KEY_SPACE)
+	check(not war.is_paused(), "and Space goes on")
 
 
 func _shows_everyone(map: SituationMap) -> bool:
@@ -216,7 +316,7 @@ func _shoot_at_an_attack_on_others() -> void:
 		var fallen: Array[int] = []
 		for pitch: float in [1.2, atan2(up, way.length())]:
 			check(war.load(before).is_empty(), "the moment before the shot can be played again")
-			war.fire(atan2(-way.x, -way.y), pitch, true)
+			war.fire(atan2(-way.x, -way.y), pitch)
 			# The bullet has to get there.
 			war.set_paused(false)
 			war.set_speed(1)

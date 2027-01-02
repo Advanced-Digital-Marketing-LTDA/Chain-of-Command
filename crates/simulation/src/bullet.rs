@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::battle::{Battle, Fighter, Spot};
 use crate::flight::{FURTHEST, Load};
 use crate::footwork::Stance;
+use crate::foxholes::DEEP;
 use crate::heavy_fire::Hard;
 use crate::neighbours::Harm;
 use crate::people::Person;
@@ -217,7 +218,7 @@ impl Line {
     }
 
     /// How far along it is closest to this spot.
-    fn along(&self, spot: Spot) -> f32 {
+    pub(crate) fn along(&self, spot: Spot) -> f32 {
         let (x, z) = (spot.x - self.from.x, spot.z - self.from.z);
         x * self.ahead.x + z * self.ahead.z
     }
@@ -247,6 +248,10 @@ impl Line {
 }
 
 impl Bullet {
+    pub(crate) fn line(&self) -> Line {
+        self.line
+    }
+
     /// How far away it is meant to strike. Only men are in its way before that.
     fn clears(&self) -> f32 {
         match self.aim {
@@ -285,7 +290,10 @@ impl Landing {
 
 impl Battle {
     pub(crate) fn floor(&self, spot: Spot) -> f32 {
-        if self.works.dug_in_at(spot) == Some(Cover::Trench) {
+        let dug = self.works.is_dug_up(spot);
+        if dug > 0.0 {
+            -dug
+        } else if self.works.dug_in_at(spot) == Some(Cover::Trench) {
             IN_A_TRENCH
         } else {
             0.0
@@ -483,7 +491,10 @@ impl Battle {
             .retain(|it| now.saturating_sub(it.at) < SHOWS_FOR);
         for bullet in std::mem::take(&mut self.bullets) {
             let (from, to) = (bullet.gets(now - 1), bullet.gets(now));
-            match self.first_on(&bullet, (from, to)) {
+            let first = self.first_on(&bullet, (from, to));
+            let ends = first.map_or(to, |(_, metres)| metres);
+            self.goes_past(&bullet, (from, ends), first.is_some());
+            match first {
                 Some((struck, metres)) => self.strikes(&bullet, struck, metres, now, random),
                 None if to >= FURTHEST => {}
                 None => self.bullets.push(bullet),
@@ -514,6 +525,8 @@ impl Battle {
                         self.own_hits.push(OwnHit { by, metres });
                     }
                     self.fighters[index].is_hit(part, HitBy::Bullet, random);
+                    let is_killed = self.fighters[index].fallen && !is_his_own;
+                    self.killed_by_hand += u32::from(is_killed && bullet.by.by_hand);
                 }
             }
             Struck::Stranger(at, part) => {
@@ -521,17 +534,25 @@ impl Battle {
                 if !is_meant && !random.chance(it.exposed * STRAYS) {
                     into = Into::Snow;
                 } else {
-                    if it.is_soviet == bullet.by.is_soviet {
+                    let is_his_own = it.is_soviet == bullet.by.is_soviet;
+                    if is_his_own {
                         let by = bullet.by;
                         self.own_hits.push(OwnHit { by, metres });
                     }
-                    self.crossfire.away.push((at, Harm::There(part)));
+                    let harm = if bullet.by.by_hand && !is_his_own {
+                        Harm::ByHand(part)
+                    } else {
+                        Harm::There(part)
+                    };
+                    self.crossfire.away.push((at, harm));
                 }
             }
             Struck::Other(hit) => {
                 if (hit.side == Side::Soviets) == bullet.by.is_soviet {
                     let by = bullet.by;
                     self.own_hits.push(OwnHit { by, metres });
+                } else {
+                    self.killed_by_hand += u32::from(bullet.by.by_hand);
                 }
                 self.hits_away.push(hit);
             }
@@ -585,7 +606,11 @@ impl Battle {
 
     /// How high the feet and the head are of this man of a group.
     fn reaches_in(&self, group: &Formation, man: usize, spot: Spot) -> (f32, f32) {
-        let floor = if group.in_a_trench { IN_A_TRENCH } else { 0.0 };
+        let floor = if group.in_a_trench {
+            IN_A_TRENCH
+        } else {
+            -DEEP * group.digs
+        };
         let feet = self.height_of(spot) + floor;
         (feet, feet + height_in(group.stance_of(man)))
     }
@@ -663,6 +688,22 @@ impl Battle {
         let all = men.chain(strangers).chain(all);
         all.chain(self.stops_at(line, from.max(clears), to))
             .min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
+    /// Whether someone here has the trunk of a tree within so many metres, at most `TREES_APART`.
+    pub(crate) fn is_by_a_trunk(&self, spot: Spot, within: f32) -> bool {
+        let Some(site) = self.works.site() else {
+            return false;
+        };
+        let here = square_of_trees(site.here(spot));
+        let corner = Place {
+            east: here.east - TREES_APART,
+            north: here.north - TREES_APART,
+        };
+        let trees = site.land().ground.trees(corner, 3 * TREES_APART);
+        trees
+            .iter()
+            .any(|tree| site.under(Spot::new(tree.x, tree.z)).distance(spot) <= within)
     }
 
     /// Where a bullet strikes the ground or a tree between these two, if it does.
@@ -752,6 +793,7 @@ mod tests {
             at,
             faces: 0.0,
             in_a_trench: false,
+            digs: 0.0,
             tanks_ahead: 0.0,
             wire: None,
             bunkers: 0,
@@ -1150,6 +1192,22 @@ mod tests {
             prop_assert_eq!(battle.own_hits.len(), if own_side { harmed } else { 0 });
         }
 
+        /// Whoever is only wounded doesn't count yet.
+        #[test]
+        fn every_enemy_whom_the_player_kills_is_counted(
+            metres in 10.0..90.0_f32, is_soviet: bool, by_hand: bool, hits in 0..=2_u32, height in 0.1..1.7_f32, seed: u64,
+        ) {
+            let mut battle = field(&[(is_soviet, metres, 0.0)]);
+            battle.fighters[1].wounds.hits = hits;
+            let line = Line::through(&muzzle(Load::Finnish, false), battle.fighters[1].spot, height);
+            let by = Shooter { by_hand, ..muzzle(Load::Finnish, false).by };
+            battle.flies_along(line, by, 0);
+            let random = &mut SeededRandom::new(seed);
+            (1..200).for_each(|now| battle.bullets_fly(now, random));
+            let is_killed = battle.fighters[1].fallen && is_soviet && by_hand;
+            prop_assert_eq!(battle.killed_by_hand, u32::from(is_killed));
+        }
+
         #[test]
         fn a_bullet_goes_over_whoever_keeps_low_enough(
             metres in 10.0..90.0_f32,
@@ -1213,6 +1271,30 @@ mod tests {
                 );
                 let stopped = battle.first_on(&Bullet { line, ..bullet }, (0.0, FURTHEST));
                 prop_assert!(stopped.unwrap().1 <= metres + 0.5);
+            }
+        }
+
+        #[test]
+        fn a_trunk_is_close_by_exactly_if_a_tree_stands_within_reach(
+            (east, north) in (500..3_500_i32, 500..3_500_i32),
+            (left, up) in (-2.0..2.0_f32, -2.0..2.0_f32),
+            within in 0.5..4.0_f32,
+        ) {
+            let mut battle = field(&[]);
+            let at = Point { east: east as f32, north: north as f32 };
+            battle.works = Works::on(Site::in_the_country(Land::summa(), at, 0.0));
+            let site = *battle.works.site().unwrap();
+            let here = square_of_trees(site.here(FROM));
+            let around = Place { east: here.east - 40, north: here.north - 40 };
+            let trees = site.land().ground.trees(around, 80);
+            let stands = |tree: &crate::Tree| site.under(Spot::new(tree.x, tree.z));
+            // Most places in the woods have no trunk in reach, so look next to one as well.
+            let by_one = trees.first().map(stands).filter(|it| it.distance(FROM) < 20.0);
+            for spot in [Some(FROM), by_one].into_iter().flatten() {
+                let spot = Spot::new(spot.x + left, spot.z + up);
+                let nearest = trees.iter().map(|tree| stands(tree).distance(spot)).fold(f32::MAX, f32::min);
+                prop_assume!((nearest - within).abs() > 0.01);
+                prop_assert_eq!(battle.is_by_a_trunk(spot, within), nearest < within);
             }
         }
 

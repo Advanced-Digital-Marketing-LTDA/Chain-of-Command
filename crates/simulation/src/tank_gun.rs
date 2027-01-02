@@ -700,7 +700,7 @@ mod tests {
             if let Some(group) = fights {
                 platoon.is_attacked_by(group, Attackers::new(50, 1), 2, false, FinnishDrill::default(), &mut SeededRandom::new(1));
                 if is_watched && !by_hand {
-                    platoon.fight.as_mut().unwrap().is_watched(men);
+                    platoon.fight.as_mut().unwrap().is_watched(men, 0.0);
                 }
             }
             let has_a_crew = men > 0 && !flees && crew_away < PART_OF_A_TRENCH;

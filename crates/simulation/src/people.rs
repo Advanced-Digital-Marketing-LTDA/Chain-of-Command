@@ -5,10 +5,9 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde::{Deserialize, Serialize};
 
-use crate::footwork::FASTEST;
+use crate::moving::SPRINTS;
 use crate::tank::DRIVE;
 use crate::terrain::Point;
-use crate::war::War;
 use crate::{Band, Front, Neighbour, Side, TankState, UnitBattle};
 
 /// A man or a tank. No name is ever given twice. Whoever has just come has none yet.
@@ -53,9 +52,9 @@ impl Class {
     pub fn furthest_in_a_step(self) -> f32 {
         /// What is lost in turning a place on a map into one on the ground and back.
         const ROUNDING: f32 = 0.01;
-        // A man goes at most `FASTEST`, and no tank is faster than one that drives over a field.
+        // Nobody is faster than the player who sprints, and no tank faster than one that drives over a field.
         let pace = match self {
-            Self::Man => FASTEST / War::STEPS_PER_SECOND as f32,
+            Self::Man => SPRINTS,
             Self::Tank => DRIVE,
         };
         pace + ROUNDING

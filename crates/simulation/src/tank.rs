@@ -684,6 +684,7 @@ impl Battle {
             weapon: Weapon::Cannon,
             at: now,
             ends_above: Shot::AT_THE_BELT,
+            by_hand: false,
         });
         if random.chance(hits_a_small_target(from.distance(TankGun::SPOT))) {
             self.loses_the_tank_gun(events);
@@ -705,6 +706,7 @@ impl Battle {
             weapon: Weapon::Cannon,
             at: now,
             ends_above: Shot::AT_THE_BELT,
+            by_hand: false,
         });
         if random.chance(hits_a_small_target(from.distance(bunker.spot))) {
             self.lose_a_bunker(index, random, events);
@@ -767,6 +769,7 @@ impl Battle {
             weapon: Weapon::Charge,
             at: now,
             ends_above: Shot::AT_THE_BELT,
+            by_hand: false,
         });
         if random.chance(if placed { PLACED } else { THROWN }) {
             self.tanks[tank].is_stopped();

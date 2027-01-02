@@ -19,7 +19,7 @@ use crate::supply::Rations;
 use crate::trace::{EventId, Thing, Trace, What, Who};
 use crate::wounds::HitBy;
 use crate::{
-    Answer, Battle, Battlefield, Carrier, Claim, Crater, Dispatches, Duty, Ending, Formation,
+    Answer, Battle, Battlefield, Carrier, Claim, Crater, Dispatches, Duty, Ending, Formation, Gait,
     Judgement, Location, Look, News, Officer, Order, Place, Punishment, RadioHelp, Relations,
     Report, SeededRandom, Site, Spot, TankGun, Temperament, Verdict, Works,
 };
@@ -69,6 +69,14 @@ pub enum Command {
     },
     /// Whether the player crouches.
     Crouch(bool),
+    /// Whether the player lies down, and crawls when they move.
+    Lie(bool),
+    /// How fast the player goes from now on.
+    Goes(Gait),
+    /// How far the player leans to the side, from -1 to the left to 1 to the right.
+    Lean(f32),
+    /// Jumps, or climbs faster out of a trench. Whoever crouches or lies gets up.
+    Jump,
     /// Bandages the player's wounds, if they stand still for it.
     Bandage,
     /// Takes the weapon that lies here, with everything else, and leaves the player's own.
@@ -889,6 +897,10 @@ impl War {
                 | Command::Reload
                 | Command::SetSight { .. }
                 | Command::Crouch(_)
+                | Command::Lie(_)
+                | Command::Goes(_)
+                | Command::Lean(_)
+                | Command::Jump
                 | Command::Bandage
                 | Command::TakeWeapon
                 | Command::TakeRounds
@@ -1052,6 +1064,10 @@ impl War {
             Command::Reload => self.battle.reload(self.steps),
             Command::SetSight { further } => self.battle.player_sets_the_sight(further),
             Command::Crouch(crouches) => self.battle.crouch(crouches),
+            Command::Lie(lies) => self.battle.lie_down(lies),
+            Command::Goes(gait) => self.battle.goes_at(gait),
+            Command::Lean(side) => self.battle.lean(side),
+            Command::Jump => self.battle.jump(),
             Command::Bandage => self.battle.player_bandages(self.steps),
             Command::TakeWeapon => self.battle.player_takes(true, self.steps),
             Command::TakeRounds => self.battle.player_takes(false, self.steps),
@@ -2104,8 +2120,15 @@ impl War {
         self.ending
     }
 
+    /// Every crater that has been left so far, the newest last.
     pub fn craters(&self) -> &[Crater] {
         self.shelling.craters()
+    }
+
+    /// It begins on ground where others have fought before, and they measured it from there.
+    pub(crate) fn finds_the_craters_of(&mut self, last: &Self, from: &Site, to: &Site) {
+        self.shelling.has_craters(last.craters().to_vec());
+        self.shelling.is_measured_from(from, to);
     }
 }
 

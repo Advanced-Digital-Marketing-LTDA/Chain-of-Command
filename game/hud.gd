@@ -40,6 +40,8 @@ var _speed_buttons: Dictionary[int, Button] = {}
 var _posts: Dictionary[String, Button] = {}
 var _has_a_war := false
 var _has_a_front := false
+## Whether only the clock is shown, or nothing if that has to be laid out again.
+var _only_the_clock: Variant = null
 ## The Post that the player has now.
 var _post := ""
 var _save := Ui.tagged("Save", "F5", save_pressed.emit)
@@ -48,7 +50,6 @@ var _causes := Ui.tagged("Causes", "F6", causes_pressed.emit)
 var _automation := Ui.tagged("Automation", "F7", automation_pressed.emit)
 var _sound := CheckBox.new()
 var _color_blind := CheckBox.new()
-var _frame_rate := Ui.label("", &"SmallLabel")
 var _longest_wait := Ui.label("", &"SmallLabel")
 var _drop_down: DropDown
 
@@ -58,6 +59,7 @@ var _drop_down: DropDown
 @onready var _time: Label = %Time
 @onready var _weather: Label = %Weather
 @onready var _pace: Label = %Pace
+@onready var _frame_rate: Label = %FrameRate
 @onready var _pause: Button = %Pause
 @onready var _speeds: HBoxContainer = %Speeds
 @onready var _front: Label = %Front
@@ -111,9 +113,6 @@ func _build_the_menu() -> void:
 	rest.add_child(stack)
 	stack.add_child(_sound)
 	stack.add_child(_color_blind)
-	_frame_rate.tooltip_text = "Frames per second, and the lowest in the last 10 seconds"
-	_frame_rate.mouse_filter = Control.MOUSE_FILTER_STOP
-	stack.add_child(_frame_rate)
 	stack.add_child(_longest_wait)
 	_drop_down.stack.add_child(rest)
 
@@ -131,7 +130,8 @@ func _process(_delta: float) -> void:
 	_frame_rates.append(roundi(_frames / seconds))
 	if _frame_rates.size() > FRAME_RATE_SECONDS:
 		_frame_rates.pop_front()
-	_frame_rate.text = "%d / %d fps" % [_frame_rates.back(), _frame_rates.min()]
+	_frame_rate.text = "%d fps" % _frame_rates.back()
+	_frame_rate.tooltip_text = "Frames per second. The lowest in the last %d seconds was %d." % [_frame_rates.size(), _frame_rates.min()]
 	_waits.append(_wait)
 	if _waits.size() > FRAME_RATE_SECONDS:
 		_waits.pop_front()
@@ -164,6 +164,9 @@ func has_a_front(there_are: bool) -> void:
 
 ## While the mouse turns the player's head, there is nothing to press with it. Only the clock stays.
 func show_only_the_clock(only: bool) -> void:
+	if only == _only_the_clock:
+		return
+	_only_the_clock = only
 	_bar.theme_type_variation = &"GlassPanel" if only else &"BarPanel"
 	_bar.anchor_right = 0.0 if only else 1.0
 	_bar.offset_left = Ui.GAP if only else 0
@@ -174,6 +177,10 @@ func show_only_the_clock(only: bool) -> void:
 	for other: Control in [_speeds, _levels]:
 		other.visible = _has_a_war and not only
 	_front.visible = not only
+
+
+func show_the_bar(shows: bool) -> void:
+	_bar.visible = shows
 
 
 func show_clock(unix_time: int, speed: int, paused: bool) -> void:
@@ -195,6 +202,7 @@ func show_weather(weather: Dictionary) -> void:
 ## Without a war there is nothing to save, to explain or to take over.
 func show_a_war(there_is_one: bool) -> void:
 	_has_a_war = there_is_one
+	_only_the_clock = null
 	for button: Button in [_save, _causes, _automation]:
 		button.visible = there_is_one
 	for other: Control in [_speeds, _levels, _clock]:

@@ -94,7 +94,7 @@ proptest! {
         prop_assert_eq!(faults(&order, |_| Vec::new()), []);
     }
 
-    /// Men can't go faster than a man runs, nor tanks faster than one drives over a field.
+    /// Men can't go faster than a man sprints, nor tanks faster than one drives over a field.
     #[test]
     fn only_whoever_is_faster_than_his_kind_can_be_has_jumped(
         class in prop::sample::select(vec![Class::Man, Class::Tank]),
@@ -103,7 +103,7 @@ proptest! {
         steps in 2usize..20,
     ) {
         let fastest = match class {
-            Class::Man => FASTEST / War::STEPS_PER_SECOND as f32,
+            Class::Man => crate::moving::SPRINTS,
             Class::Tank => DRIVE,
         };
         let part = part * fastest / class.furthest_in_a_step();

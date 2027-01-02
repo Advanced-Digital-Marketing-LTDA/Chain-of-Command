@@ -55,36 +55,39 @@ fn each_post_can_only_do_its_own_work() {
 #[test]
 fn an_order_waits_for_the_staff_and_then_goes_by_the_best_link() {
     let (mut by_link, mut on_foot, mut lost) = (0, 0, 0);
-    for seed in 0..30 {
+    for seed in 0..60 {
         let mut war = general(seed);
         play(&mut war, seed % 5 * HOUR);
-        if war.ending().is_some() {
-            continue;
-        }
-        war.command(Command::GiveOrder(Task::HoldUntilDark));
-        let index = war.dispatches().orders().len() - 1;
-        let sent = last_order(&war);
-        assert_eq!(
-            (sent.written_at, sent.carrier, sent.arrives_at),
-            (war.steps(), None, None)
-        );
-        let staff = sent.leaves_at - sent.written_at;
-        assert!((5 * MINUTE..=15 * MINUTE).contains(&staff));
-        if !play_while(&mut war, |war| war.steps() < sent.leaves_at) {
-            continue;
-        }
-        let order = war.dispatches().orders()[index];
-        match order.carrier.unwrap() {
-            Carrier::Runner => {
-                on_foot += 1;
-                lost += usize::from(order.arrives_at.is_none());
-                if let Some(at) = order.arrives_at {
-                    assert_eq!(at, order.leaves_at + 30 * MINUTE);
-                }
+        // Several Orders in each battle, because most Runners get through.
+        for _ in 0..4 {
+            if war.ending().is_some() {
+                break;
             }
-            _ => {
-                by_link += 1;
-                assert_eq!(order.arrives_at, Some(order.leaves_at));
+            war.command(Command::GiveOrder(Task::HoldUntilDark));
+            let index = war.dispatches().orders().len() - 1;
+            let sent = last_order(&war);
+            assert_eq!(
+                (sent.written_at, sent.carrier, sent.arrives_at),
+                (war.steps(), None, None)
+            );
+            let staff = sent.leaves_at - sent.written_at;
+            assert!((5 * MINUTE..=15 * MINUTE).contains(&staff));
+            if !play_while(&mut war, |war| war.steps() < sent.leaves_at) {
+                break;
+            }
+            let order = war.dispatches().orders()[index];
+            match order.carrier.unwrap() {
+                Carrier::Runner => {
+                    on_foot += 1;
+                    lost += usize::from(order.arrives_at.is_none());
+                    if let Some(at) = order.arrives_at {
+                        assert_eq!(at, order.leaves_at + 30 * MINUTE);
+                    }
+                }
+                _ => {
+                    by_link += 1;
+                    assert_eq!(order.arrives_at, Some(order.leaves_at));
+                }
             }
         }
     }

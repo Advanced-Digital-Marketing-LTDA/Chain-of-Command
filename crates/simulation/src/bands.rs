@@ -141,6 +141,7 @@ impl Band {
             was_at: formation.at,
         };
         band.fills_up(formation, (morale, gunners), random);
+        band.battle.has_dug(formation.digs);
         band
     }
 
@@ -167,6 +168,7 @@ impl Band {
             man.spot = band.site.spot(at);
             (man.was, man.goal) = (man.spot, man.spot);
         }
+        band.battle.has_dug(formation.digs);
         band
     }
 
@@ -312,6 +314,7 @@ impl Band {
     /// Everyone goes on by one step.
     fn step(&mut self, now: u64, random: &mut SeededRandom) {
         self.battle.sees_the_clock(now);
+        self.battle.everyone_calms_down();
         self.battle.bullets_fly(now, random);
         self.battle.own_men_were_hit(&mut Vec::new());
         self.battle.shots_fade(now);
@@ -319,6 +322,7 @@ impl Band {
             self.sees_who_is_there(now, random);
         }
         self.battle.a_band_moves(&self.ways, now);
+        self.battle.everyone_digs(now);
         if self.looks_around(now) {
             let battle = &mut self.battle;
             battle.everyone_shoots(now, random);
@@ -414,21 +418,26 @@ impl Battle {
             if !man.can_fight() {
                 continue;
             }
-            let (goal, pace) = match ways.get(index).copied().flatten() {
-                Some((there, _)) if there == man.spot => {
-                    man.stops = gets_down(own(man.rhythm as usize, index));
-                    (there, MARCH)
-                }
-                Some((there, pace)) if pace == ATTACK => {
-                    self.finds_a_way(&mut man, there, pace, now)
-                }
+            let told = ways.get(index).copied().flatten();
+            if told.is_some_and(|(there, _)| there == man.spot) {
+                man.stops = gets_down(own(man.rhythm as usize, index));
+            }
+            let way = match told {
                 Some(way) => way,
                 None if now < man.sets_off_at => (man.spot, MARCH),
                 None => (man.goal, man.strides.clamp(LEAST, pace(FASTEST))),
             };
+            // Under fire he hides, whether he stays, attacks or follows the others.
+            let (goal, pace) = match self.goes_under_fire(&man, way) {
+                Some(hides) => hides,
+                None if told.is_some() && way.1 == ATTACK && way.0 != man.spot => {
+                    self.finds_a_way(&mut man, way.0, way.1, now)
+                }
+                None => way,
+            };
             let runs = pace > TIRES_FROM && goal != man.spot;
             let pace = if runs { man.out_of_breath(pace) } else { pace };
-            man.breathes(runs);
+            man.breathes(f32::from(u8::from(runs)));
             man.move_towards(goal, pace);
             self.fighters[index] = man;
         }
@@ -474,6 +483,7 @@ impl Battle {
                 weapon: Weapon::Rifle,
                 at: now,
                 ends_above: Shot::AT_THE_BELT,
+                by_hand: false,
             });
         }
     }
@@ -770,6 +780,7 @@ mod tests {
     use super::*;
     use crate::day::NOON;
     use crate::footwork::Stance;
+    use crate::foxholes::Foxhole;
     use crate::ground::LINE;
     use crate::people::Person;
     use crate::soviets::Doing;
@@ -944,7 +955,6 @@ mod tests {
         let up = Look {
             heading: 0.0,
             pitch: 1.0,
-            sights: true,
         };
         front.fires(up);
         assert!(is_seen(&mut front));
@@ -1000,7 +1010,6 @@ mod tests {
         let up = Look {
             heading: 0.0,
             pitch: 1.0,
-            sights: true,
         };
         front.fires(up);
         for _ in 0..MINUTE {
@@ -1020,7 +1029,6 @@ mod tests {
             let high = Look {
                 heading: 0.0,
                 pitch: 0.75,
-                sights: false,
             };
             front.war.battle.holds_fire.fill(true);
             front.war.battle.player_throws(high, front.war.steps());
@@ -1371,6 +1379,44 @@ mod tests {
                 prop_assert_eq!(man.breath < before.breath, runs && before.can_fight());
                 prop_assert_eq!(man.breath > before.breath, !runs && before.can_fight());
             }
+        }
+
+        /// Whether they stay, attack or follow the others, and whether they see the enemy or only hear his
+        /// shells. While it is calm, nobody goes there.
+        #[test]
+        fn under_fire_everyone_runs_for_his_cover(
+            seed in 0..1_000_u64,
+            told in prop::option::of(prop::sample::select(vec![0.0, 5.0_f32])),
+            waits: bool,
+            (x, z) in (-6.0..6.0_f32, -6.0..6.0_f32),
+            is_shelled: bool,
+        ) {
+            prop_assume!(x.hypot(z) > 0.5);
+            let goes_there = |is_under_fire: bool| {
+                let mut front = behind_the_lines(seed, 200.0);
+                let battle = &mut front.bands[0].battle;
+                let man = battle.fighters.iter().position(Fighter::can_fight).expect("somebody");
+                battle.works.foxholes.clear();
+                let from = battle.fighters[man].spot;
+                let cover = Spot::new(from.x + x, from.z + z);
+                let fighter = &mut battle.fighters[man];
+                fighter.goal = from;
+                fighter.sets_off_at = if waits { u64::MAX } else { 0 };
+                if is_under_fire {
+                    fighter.cover = Some((cover, Stance::Kneels));
+                    fighter.startled = 1.0;
+                }
+                if is_under_fire && is_shelled {
+                    (fighter.startled, fighter.ducks_for) = (0.0, u64::MAX);
+                    battle.works.foxholes.push(Foxhole { spot: cover, dug: 1.0 });
+                }
+                let mut ways = vec![None; battle.fighters.len()];
+                ways[man] = told.map(|ahead| (Spot::new(from.x, from.z + ahead), MARCH));
+                (0..steps_in(10)).for_each(|now| battle.a_band_moves(&ways, now));
+                battle.fighters[man].spot.distance(cover) < 0.01
+            };
+            prop_assert!(goes_there(true));
+            prop_assert!(!goes_there(false));
         }
 
         /// Each of the fallen lies where he fell and is gone from his own place in the ranks. Everyone else

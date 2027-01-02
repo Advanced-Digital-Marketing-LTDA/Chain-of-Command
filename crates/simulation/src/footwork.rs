@@ -93,7 +93,7 @@ fn seen_along(bearing: f32, from: Point, to: Point) -> (f32, f32) {
     (sin * east + cos * north, cos * east - sin * north)
 }
 
-fn beside(at: Point, bearing: f32, ahead: f32, right: f32) -> Point {
+pub(crate) fn beside(at: Point, bearing: f32, ahead: f32, right: f32) -> Point {
     let (sin, cos) = bearing.sin_cos();
     Point {
         east: at.east + sin * ahead + cos * right,
@@ -266,7 +266,10 @@ pub(crate) fn cover_near(
     who: f32,
 ) -> Option<(Point, Stance)> {
     const IN_A_HOLE: f32 = 0.7;
-    let hole = holes.iter().map(|hole| {
+    let hole = holes
+        .iter()
+        .filter(|hole| hole.distance(at) <= within + IN_A_HOLE);
+    let hole = hole.map(|hole| {
         let place = beside(*hole, who * std::f32::consts::TAU, IN_A_HOLE, 0.0);
         (place, Stance::Lies)
     });

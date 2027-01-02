@@ -39,6 +39,7 @@ mod flight;
 mod footing;
 mod footwork;
 mod forts;
+mod foxholes;
 mod front;
 mod front_line;
 mod gang;
@@ -47,6 +48,7 @@ mod general;
 mod grenades;
 mod ground;
 mod gun_positions;
+mod handling;
 mod heavy_fire;
 mod high_command;
 mod in_charge;
@@ -60,6 +62,7 @@ mod long_war;
 #[cfg(test)]
 mod monitored;
 mod morale;
+mod moving;
 mod neighbours;
 mod nerves;
 mod outcome;
@@ -92,6 +95,7 @@ mod squad;
 mod squad_drill;
 mod superiors;
 mod supply;
+mod suppression;
 mod tactics;
 mod taking;
 mod tank;
@@ -108,7 +112,7 @@ mod weather;
 mod whole_front;
 mod wounds;
 
-pub use aim::Look;
+pub use aim::{Hold, Look};
 pub use air::{
     AirAnswer, AirCover, AirMission, AirOrder, AirOutlook, AirPlan, AirReport, AirRequest,
     Aircraft, CrewsTell, Deeds, Fleet, Flight, FlyingWeather, GUARDS_WITHIN, GunsAt, InBadWeather,
@@ -140,9 +144,11 @@ pub use engineers::{Broken, Harm, Progress, Repair, WaitsFor};
 pub use expected::{Expected, Level, Status, Times, expected, followed, unexpected};
 pub use fieldworks::{Dug, Fieldworks};
 pub use footwork::Stance;
+pub use foxholes::{DEEP, Foxhole};
 pub use front::{Front, Seat};
 pub use general::General;
 pub use ground::{Bunker, Cover, Works};
+pub use handling::{Handling, Turn};
 pub use high_command::Effort;
 pub use isthmus::{
     Extent, Far, Inks, Isthmus, Kind, Name, Paint, Piece, REGIONS, Sheet, Stands, Surface, Walk,
@@ -150,6 +156,7 @@ pub use isthmus::{
 pub use jobs::Trade;
 pub use links::{Carrier, Location, RadioHelp, wire};
 pub use morale::Mood;
+pub use moving::Gait;
 pub use neighbours::Neighbour;
 pub use patrol::Patrol;
 pub use people::{Class, Event, Fault, KEPT, Owner, PIECE, Person, Sample, Seen, Watch};

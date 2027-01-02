@@ -125,12 +125,6 @@ impl Isthmus {
             east: (corner.east + east) as f32 + aside.0,
             north: (corner.north + north) as f32 + aside.1,
         };
-        // One more to the west and to the north.
-        let wide = (side + 1) as usize;
-        let rows = (0..=side).flat_map(|north| (-1..side).map(move |east| (east, north)));
-        let heights: Vec<f32> = rows
-            .map(|(east, north)| self.height(at(east, north, (0.0, 0.0))))
-            .collect();
         let mut picture = Vec::with_capacity((side * side * 3) as usize);
         for north in (0..side).rev() {
             for east in 0..side {
@@ -141,9 +135,7 @@ impl Isthmus {
                     let color = colors[self.exactly(at(east, north, aside)).color()];
                     mixed = std::array::from_fn(|part| mixed[part] + color[part] / 4.0);
                 }
-                let here = north as usize * wide + east as usize + 1;
-                let shade = shade(heights[here], heights[here - 1], heights[here + wide]);
-                picture.extend(bytes(mixed, shade));
+                picture.extend(bytes(mixed, 1.0));
             }
         }
         picture

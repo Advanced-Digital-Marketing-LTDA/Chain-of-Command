@@ -4,7 +4,7 @@ Andrew's decision of 1 January 2027: every command level gets a new screen, beca
 
 ## One layout for every Post
 
-- **Top bar:** the time and weather, pause and speeds, how the front stands, all six Posts, each leader's with the military sign of what they lead, and the Menu. The Menu holds Save, Load, Causes, Automation, sound, colors for color blindness and the frame rate.
+- **Top bar:** the time and weather, pause and speeds, how the front stands, all six Posts, each leader's with the military sign of what they lead, and the Menu. The Menu holds Save, Load, Causes, Automation, sound, and colors for color blindness. The frame rate is always next to the clock.
 - **Top left:** who the player is, their Order, and what others think of them.
 - **Middle:** the map or the battlefield. It gets all the room that is left.
 - **Right:** details.
@@ -19,7 +19,7 @@ Gold marks whoever the next Order goes to, and nothing else on the map or the bu
 - **Corps General:** the Air tab also holds the requests for aircraft, when it is good to fly, and what is planned. A click on the map for an Air Mission opens its plan there: how many go, when, and what they do in bad weather. The tab counts requests and reports that have come in since the player last looked.
 - **Aircraft:** the maps of all three generals show every flight over the front, with its mission and how many aircraft it has. The Air tab lists the Air Missions underway and how many aircraft are left: of every corps for the Army General, and of the own one for the others. Below them, "Back from Air Missions" tells what each one did in the last day, the newest five first.
 - **Platoon Leader:** each squad has a card with its men and Morale. I opens everything about the platoon, and H lists every key. An Order that waits for an answer darkens the rest of the screen.
-- **Squad Leader and Soldier:** only the Order, the compass and the weapon are on the screen. While the mouse turns the player's head, the top bar shrinks to the time, the weather and the speed. Pausing brings it back.
+- **Squad Leader and Soldier:** only the rounds left, and what they have to know at once, such as a wound, are on the screen. O shows the compass, the clock and the Order for 8 seconds, and so does choosing a squad. A second O opens the Order to answer it. What they carry shows for 4 seconds when it changes. Pausing brings everything back.
 
 ## The map
 

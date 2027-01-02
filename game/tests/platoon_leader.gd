@@ -10,7 +10,7 @@ func play() -> void:
 	await press_key(KEY_I)
 	check(reads(WarText.supplies(war.own_supplies())), "the leader knows what the company has")
 	check(reads(WarText.order(war.order())), "the day starts with an Order and its reason")
-	await press_key(KEY_SPACE)
+	await press_key(KEY_ENTER)
 	check(war.is_paused(), "time waits for an answer")
 	await press_button("Obey")
 	check(war.reports()[0].written_claim == "will_obey", "the answer goes back as a Confirmation")
@@ -22,9 +22,10 @@ func play() -> void:
 	await release_key(KEY_W)
 	var ran := war.player_spot() - start
 	check(ran.x < -1.0 and absf(ran.x - ran.y) < 0.01, "W runs up the screen")
+	await frames(30)
 	var stopped := war.player_spot()
 	await frames(30)
-	check(war.player_spot().distance_to(stopped) < 0.2, "letting go stops")
+	check(war.player_spot().distance_to(stopped) < 0.01, "letting go stops")
 
 	var others := war.squad_transforms(0)
 	await press_key(KEY_3)
@@ -201,7 +202,7 @@ func _lies_in_a_report() -> void:
 
 
 ## Plays until this holds. An Order that arrives in between stops time until it is answered.
-func _obeys_until(done: Callable, speed := 960) -> void:
+func _obeys_until(done: Callable, speed := WarSession.speeds()[-1]) -> void:
 	var obeys := func() -> bool:
 		if game.get_node("LeaderScreen").waits_for_an_answer():
 			press_button("Obey")
@@ -230,6 +231,8 @@ func _listen_to_the_fight() -> void:
 	check(flew > 30 and is_silent, "nobody hears single shots while time flies (%d)" % flew)
 	# Between two fights nobody shoots.
 	await _obeys_until(func() -> bool: return _just_fired(game._battlefield.gunfire, 1.0 / 60.0) > 0, 10)
+	# Those already on their way to the player were fired before.
+	sounds._under_way.clear()
 	before = _shots_heard(sounds)
 	game.play_at(1)
 	var fired := 0

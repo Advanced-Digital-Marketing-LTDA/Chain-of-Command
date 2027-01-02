@@ -1,6 +1,6 @@
 # First person, closer to a real shooter
 
-**Plan only.** On 1 January 2027 Andrew asked for first person to look and play as much like a real first-person shooter as possible, such as Arma 3 and Arma Reforger. It may cost no money, little time and little processing power. This is part of phase 4.5, which comes after [phase 4](command-levels.md#when-each-level-comes), together with the [better graphics](graphics.md).
+On 1 January 2027 Andrew asked for first person to look and play as much like a real first-person shooter as possible, such as Arma 3 and Arma Reforger. It may cost no money, little time and little processing power. On 2 January 2027 Andrew moved it up, and answered [24 questions](first-person-answers.md) about it. His answers win where this page differs. Step 1 is built.
 
 [First person](first-person.md) has the rules of today. They stay unless this page changes them.
 
@@ -30,17 +30,17 @@ These are ideas to learn from. Their code isn't used.
 | No crosshair | A crosshair, unless the player aims | 1 |
 | The muzzle stays up after a shot | It comes back by itself in 0.3 seconds | 1 |
 | Breath and a rest steady the aim | Only crouching does | 1 |
-| Near misses are felt | They are heard, and nerves make the aim worse | 2 |
+| Near misses are felt | They [blur and shake the view](under-fire.md), for the AI too. Built. | 2 |
 | Walls and woods change the sound | Only distance does | 2 |
-| Walking, running and sprinting | One pace, 3.5 m a second, at once in every direction | 3 |
-| Lying down, leaning, climbing | Standing and crouching. The AI's men can lie down, the player can't. | 3 |
-| Hands on the weapon | The weapon floats | 4 |
-| A detailed weapon | About 1,400 triangles and no textures | 4 |
+| Walking, running and sprinting | [Three paces, with a moment to start and stop](moving.md). Built. | 3 |
+| Lying down, leaning, climbing | [All of them, and jumping](moving.md). Built, but for fences and windows. | 3 |
+| Hands on the weapon | Hands in mittens hold it, work the bolt and push in the clip. Above 5 °C they are bare. Built. | 4 |
+| A detailed weapon | The M/27 has 13,000 triangles, with photographs of wood and steel. The other five have about 1,000. | 4 |
 | Men who flinch and stumble | 25 poses, most of them for walking and running | 5 |
 
 ## Steps
 
-Each step ends with a build and starts only when Andrew says so. The order is the most feel for the least work first. Work and processing cost are estimates until step 1 of the [graphics plan](graphics.md#1-measure) can measure them.
+Each step ends with a build. The order is the most feel for the least work first. Work and processing cost are estimates until step 1 of the [graphics plan](graphics.md#1-measure) can measure them.
 
 | Step | Work | Processor | Graphics card | New models |
 | --- | --- | --- | --- | --- |
@@ -51,6 +51,8 @@ Each step ends with a build and starts only when Andrew says so. The order is th
 | 5. The men around | Large | None | A little | New poses |
 
 ### 1. The rifle has weight
+
+Built. [First person](first-person.md#what-is-built) has its rules.
 
 - **Sway replaces luck:** the bullet leaves where the barrel points, with only the small spread of a real rifle. The random part of today becomes movement that the player sees and can time. Skill, nerves, wounds and breath decide how large it is, so a poor shot still misses more.
 - **Lag:** the muzzle trails a fast turn, moves a little before the view follows, and settles.

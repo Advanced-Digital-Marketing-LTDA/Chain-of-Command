@@ -303,6 +303,7 @@ What happens to them is noted for that one.
 - `ranks[].formation.at.east`
 - `ranks[].formation.at.north`
 - `ranks[].formation.bunkers`
+- `ranks[].formation.digs`
 - `ranks[].formation.faces`
 - `ranks[].formation.fights`
 - `ranks[].formation.gaps`
@@ -350,6 +351,7 @@ What happens to them is noted for that one.
 - `runaways[].formation.at.east`
 - `runaways[].formation.at.north`
 - `runaways[].formation.bunkers`
+- `runaways[].formation.digs`
 - `runaways[].formation.faces`
 - `runaways[].formation.fights`
 - `runaways[].formation.gaps`
@@ -417,10 +419,13 @@ Who falls, runs or does what he is told is noted for his squad.
 - `war.battle.fighters[].by_hand`
 - `war.battle.fighters[].charges`
 - `war.battle.fighters[].cuts`
+- `war.battle.fighters[].cover`
 - `war.battle.fighters[].delivery`
+- `war.battle.fighters[].down_for`
 - `war.battle.fighters[].drill.places_the_gun`
 - `war.battle.fighters[].drill.spreads_out`
 - `war.battle.fighters[].drill.takes_turns`
+- `war.battle.fighters[].ducks_for`
 - `war.battle.fighters[].errand.back_at`
 - `war.battle.fighters[].errand.gone`
 - `war.battle.fighters[].errand.killed`
@@ -458,6 +463,7 @@ Who falls, runs or does what he is told is noted for his squad.
 - `war.battle.fighters[].sets_off_at`
 - `war.battle.fighters[].spot.x`
 - `war.battle.fighters[].spot.z`
+- `war.battle.fighters[].startled`
 - `war.battle.fighters[].stops`
 - `war.battle.fighters[].strides`
 - `war.battle.fighters[].was.x`
@@ -468,6 +474,7 @@ Who falls, runs or does what he is told is noted for his squad.
 - `war.battle.fighters[].wounds.hits`
 - `war.battle.fighters[].wounds.leg`
 - `war.battle.holds_fire`
+- `war.battle.killed_by_hand`
 - `war.battle.landings[].above`
 - `war.battle.landings[].at`
 - `war.battle.landings[].into`
@@ -476,8 +483,17 @@ Who falls, runs or does what he is told is noted for his squad.
 - `war.battle.landings`
 - `war.battle.leader_down`
 - `war.battle.led`
+- `war.battle.moves.climbs`
+- `war.battle.moves.gait`
+- `war.battle.moves.jumps`
+- `war.battle.moves.leans`
+- `war.battle.moves.lies`
+- `war.battle.moves.speed.x`
+- `war.battle.moves.speed.z`
+- `war.battle.moves.wants_to_lean`
 - `war.battle.serves`
 - `war.battle.shots[].at`
+- `war.battle.shots[].by_hand`
 - `war.battle.shots[].ends_above`
 - `war.battle.shots[].from.x`
 - `war.battle.shots[].from.z`
@@ -609,6 +625,7 @@ Who attacks whom, every loss and the end of it are noted.
 - `war.battle.works.cuts[]`
 - `war.battle.works.dug`
 - `war.battle.works.facing`
+- `war.battle.works.foxholes`
 - `war.battle.works.gaps`
 - `war.battle.works.middle.east`
 - `war.battle.works.middle.north`
@@ -990,6 +1007,7 @@ Every move that is decided is noted.
 - `sector.dead.all`
 - `sector.dead.all[].at.east`
 - `sector.dead.all[].at.north`
+- `sector.dead.all[].nights`
 - `sector.dead.all[].side`
 - `sector.dead.in_the_ranks`
 - `sector.dead.in_the_ranks[][]`

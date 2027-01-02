@@ -56,7 +56,7 @@ The game itself now starts on [the whole border on 30 November 1939](border.md).
 - It is the same battle, with the same days, and an AI Branch General in command.
 - The platoon can go anywhere in the Sector, on its own decision or by Order. The ground is that of the map, one to one: woods, swamps, ice, roads, rivers, villages, hills and one unbroken trench. It loads as the player goes, up to the edge of the map.
 - P switches between the view from above and [first person](first-person.md). From above, the camera is free. The arrow keys or a drag with the middle button move it, the wheel zooms, and V brings it back. Squads go somewhere only when the player sends them.
-- The platoons next to the player's, the Soviets they fight and the dead of both sides are drawn too. Whoever a shell or a bullet killed stays where he fell until midnight.
+- The platoons next to the player's, the Soviets they fight and the dead of both sides are drawn too. Whoever a shell or a bullet killed stays where he fell [for three nights](performance.md#what-is-built). Craters and wrecks stay for good.
 - Shells of the Finnish guns burst where they land, and kill men of both sides.
 - The small map in the corner shows where the platoon is. M opens the big map, and a click there makes the platoon march to that place.
 - Both maps show the Order, where the rest of the company is, as last reported, and the enemies whom the company reported. The Squad Leader's map shows only the rest of the platoon and the enemies it saw. [First person](first-person.md#what-is-built) has the details.
@@ -139,9 +139,9 @@ The ground changes how well men and tanks fight, on both sides. Attack is how mu
 | Hill, on top of the above | 20% less | 1.3 times | 30% less | 23% less |
 | Trench | As the ground | 3 times | As the ground | 1.7 times |
 
-| Dug in, outside a trench | As the ground | 1.7 times, at most as good as a trench | As the ground | As the ground |
+| Foxholes | As the ground | 3 times, the same as a trench | As the ground | As the ground |
 
-Infantry of both sides digs in after two hours in one place, and loses that when it moves or attacks.
+Infantry of both sides [digs foxholes](under-fire.md#foxholes) within two hours in one place, and loses them when it moves or attacks.
 
 A road counts as the ground beside it. The platoon that a player leads fights man by man, where each tree and trench counts by itself.
 

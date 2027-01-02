@@ -71,11 +71,11 @@ fn a_shell_near_the_wire_cuts_it() {
     for seed in 0..20 {
         let mut war = leader(seed);
         while war.ending().is_none() {
-            let (craters, was_whole) = (war.craters().len(), war.wire_cut_at().is_none());
+            let (last, was_whole) = (war.craters().last().copied(), war.wire_cut_at().is_none());
             let alerts = war.step();
             let cut = alerts.contains(&Alert::WireCut);
-            if war.craters().len() > craters && was_whole {
-                let crater = war.craters()[craters];
+            let newest = war.craters().last().copied();
+            if let Some(crater) = newest.filter(|_| newest != last && was_whole) {
                 let hits = (crater.x + 12.0).abs() <= 6.0 && crater.z >= 33.0;
                 assert_eq!(cut, hits);
                 let cut_at = Spot::new(-12.0, crater.z.min(97.0));
@@ -348,9 +348,9 @@ fn runners_die_more_often_in_danger_and_can_be_shaken_by_it() {
         // No shell has landed for a minute, and nobody is attacking.
         let mut quiet_for = 0;
         while war.ending().is_none() && quiet_for < MINUTE {
-            let craters = war.craters().len();
+            let last = war.craters().last().copied();
             war.step();
-            let quiet = !attacked(&war) && war.craters().len() == craters;
+            let quiet = !attacked(&war) && war.craters().last().copied() == last;
             quiet_for = if quiet { quiet_for + 1 } else { 0 };
         }
         let sends = !war.battle().leader().fallen && war.battle().possible_runners() >= 12;
@@ -419,11 +419,12 @@ fn a_runner_forgets_the_tank_he_was_after() {
         for squad in 0..squads {
             war.command(Command::HuntTank(squad));
         }
-        for _ in 0..war.battle().possible_runners() {
+        // The others hold the line, or the battle would be over at once.
+        for _ in 0..war.battle().possible_runners() / 2 {
             write(&mut war, Claim::Holding, 0);
         }
-        // Even from the middle of the field the woods at the back are only a minute away.
-        play(&mut war, 65 * 20);
+        // Even from the other side of the field the woods at the back are not much more than a minute away.
+        play(&mut war, 75 * 20);
         if war.ending().is_some() {
             continue;
         }
@@ -443,7 +444,7 @@ fn a_runner_forgets_the_tank_he_was_after() {
 fn headquarters_sends_a_radio_a_radio_man_or_both() {
     let mut sent = Vec::new();
     // Radios never break without their man, so some of these are broken from the start.
-    let whole = (0..20).map(leader);
+    let whole = (0..40).map(leader);
     let broken = (0..3).map(|seed| leader(seed).without_a_radio());
     for mut war in whole.chain(broken) {
         let is_lost = war.radio_help().is_some() || play_until(&mut war, Alert::RadioLost);
