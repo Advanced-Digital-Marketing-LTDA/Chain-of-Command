@@ -96,7 +96,7 @@ Andrew asked for this on 2 January 2027. Simo Häyhä (Finnish [ˈsimo ˈhæy̯h
 | His own Morale | Whatever lowers it takes half as much, and low Morale makes him aim half as much worse. What raises it counts in full |
 | Being detected | Half as easy, in first person and on the map |
 | Supply | He needs half of what any other soldier needs |
-| His shots, when the AI plays him | Hit 50% more often, and never more than 99% of the time |
+| His shots, when the AI plays him | Hit 50% more often, and never more than 95% of the time |
 | Morale of the enemy within 1 km | Cut in half, but he never brings it below 40 |
 | Zoom | He has no scope, but the player can still zoom in half as far as with one |
 | Missions | He can be sent on [special missions](#special-missions) like the special forces, always alone |
@@ -136,7 +136,7 @@ Enemies near him fight badly, and he is never the reason that they run. Men [beg
 - The player can take him over at any time as a [Soldier](../CONTEXT.md), and gets the same rules except for the better hits. The player aims for themselves.
 - **His zoom is 2x.** The common Soviet scope of the time, the PE, [magnified 4 times](https://www.jaegerplatoon.net/RIFLES7.htm), and so did the Zeiss scopes that the Finnish Civil Guard bought. Anyone who aims over iron sights already gets about 1.6x in the game.
 - **The view stays his own:** he looks over the iron sights, without the black ring of a scope.
-- **When the AI plays him,** the 50% multiplies his usual chance to hit, after everything else has counted. So 40% becomes 60%, and 70% becomes 99%.
+- **When the AI plays him,** the 50% multiplies his usual chance to hit, after everything else has counted. So 40% becomes 60%, and 70% becomes 95%.
 - **He can be hit, wounded and killed** like anyone. Nobody takes his place, and a player who dies as him goes on as an ordinary soldier.
 
 ### What really happened
@@ -149,7 +149,7 @@ Enemies near him fight badly, and he is never the reason that they run. Men [beg
 - On 6 March 1940 a bullet [shattered his jaw](https://en.wikipedia.org/wiki/Simo_H%C3%A4yh%C3%A4). He woke on 13 March, the day of the peace, and lived until 2002. The game doesn't repeat that wound on its date, because the course of the War is open.
 - The name "White Death" [may come from Finnish propaganda](https://en.wikipedia.org/wiki/Simo_H%C3%A4yh%C3%A4) and not from the Soviets.
 
-The halves, the zoom, the 50%, the 99%, the 40, the 1 km and going alone are Andrew's. Everything else in these rules is a proposal.
+The halves, the zoom, the 50%, the 95%, the 40, the 1 km and going alone are Andrew's. Everything else in these rules is a proposal.
 
 **Done when:** the player can send him out alone and take him over, enemies near him fight worse, and none of them runs who wouldn't have run without him.
 
@@ -163,7 +163,7 @@ Andrew added these on 2 January 2027. They go on [special missions](#special-mis
 | His own Morale falls, and makes him worse | 50% less | 25% less |
 | He is detected, in first person and on the map | from 50% less far | from 25% less far |
 | Supply he needs | 50% less | 25% less |
-| His shots hit, when the AI plays him | 50% more often, at most 99% | 25% more often, at most 90% |
+| His shots hit, when the AI plays him | 50% more often, at most 95% | 25% more often, at most 80% |
 | Morale that enemies within 1 km act with | 50% less, not below 40 because of him | 25% less, not below 40 because of him |
 | Goes out | always alone | alone or with a spotter |
 
