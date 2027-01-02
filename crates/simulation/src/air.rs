@@ -428,7 +428,7 @@ struct FinnishAircraft {
 fn sorties_on(day: Day, aircraft: Aircraft, all: Mix) -> usize {
     on_day(
         day,
-        records().finnish_aircraft.sorties_a_day[&aircraft] * all.fit(),
+        records().finnish_aircraft.sorties_a_day[&aircraft] * all.able_to_fly(),
     )
 }
 
