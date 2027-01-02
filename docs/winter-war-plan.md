@@ -120,7 +120,7 @@ The war starts on 30 November 1939 and runs by itself, with AI generals at every
 - **The start:** everyone begins where they really stood on 30 November 1939. The [covering groups](real-forces.md#finnish-smaller-units) stand between the border and the main line, with Orders to delay the Soviets. They answer to the Division General and have no Post of their own, and the player can be any Platoon Leader, Squad Leader or Soldier in them.
 - **Where the player starts:** anywhere. They pick any Finnish character on the map, and switch to any other whenever they like.
 - **Retreat:** nobody is made to retreat on a date. It is a decision of the generals, AI or player. Behind the main line lie [an intermediate line and a rear line](https://fi.wikipedia.org/wiki/Mannerheim-linja), both weaker. The Finns stop at the border when they push the Soviets back, but their guns can fire across it.
-- **Building defenses:** both sides can. Holes take hours and a trench takes days. Concrete bunkers take as long as they really did: before the war, Finland built [two or three a year](https://en.wikipedia.org/wiki/Mannerheim_Line). [Asking for a certain defense](phase-5.md#requesting-defenses) comes in phase 5.
+- **Building defenses:** both sides can. Holes take hours and a trench takes days. Concrete bunkers take as long as they really did: before the war, Finland built [two or three a year](https://en.wikipedia.org/wiki/Mannerheim_Line). [Asking for a certain defense](new-ways-to-fight.md#requesting-defenses) comes in phase 4.
 - **Marching:** a click on the big map sends the player there, as Platoon Leader, Squad Leader or Soldier, and time can be sped up. Those they lead come along. The march stops when the clock slows down for a fight.
 - **Houses can burn**, from shells or because a general orders it before a retreat. A burned house gives no cover and no shelter.
 - **Attacks:** the Soviet generals choose when and where. They pause when they are too weak and wait for more men.
@@ -164,8 +164,8 @@ This is built. [Weather and daylight](weather.md) has the rules, the sources and
 
 Supply starts at national depots and comes by train to railheads, then by truck, horse and sled. Tasks: COC-53, COC-55. Built, and described in [horse sleds](logistics.md#horse-sleds) and [trains to the front](logistics.md#trains-to-the-front).
 
-- What reaches the national depots each day is the historical amount, until the Leader runs the factories in phase 4.
-- Repair crews and raids on supply roads work for both sides. [Captured supplies](phase-5.md#captured-supplies) come in phase 5.
+- What reaches the national depots each day is the historical amount, until the Leader runs the factories in phase 5.
+- Repair crews and raids on supply roads work for both sides. [Captured supplies](new-ways-to-fight.md#captured-supplies) come in phase 4.
 - Every load is counted from the day it comes into the War until it is used, destroyed or lost, and the count adds up over the whole map.
 
 **Done when:** cutting a railway is felt at the front days later, in every division that depended on it, and the Supply Report explains why.
@@ -192,7 +192,7 @@ Air Missions, aerial reconnaissance and anti-aircraft guns, as in [The whole fro
 Task: COC-89.
 
 - **Ladoga Karelia,** where IV Corps fought the 8th Army, and **the north,** where the 9th and 14th Armies attacked.
-- There is no continuous line there. Columns on single roads are cut off and surrounded, so Supply decides these battles. The full [motti tactics](phase-5.md#motti-and-the-wars-other-tactics) come in phase 5.
+- There is no continuous line there. Columns on single roads are cut off and surrounded, so Supply decides these battles. The full [motti tactics](new-ways-to-fight.md#motti-and-the-wars-other-tactics) come in phase 4.
 - **Southern Finland from Viipuri to Helsinki,** because the Soviets win by taking Helsinki.
 - [The whole border](border.md) has what is built.
 
@@ -235,8 +235,8 @@ This is a proposal too: 18 of 24.
 ## Not in phase 2
 
 - Commanders of regiments, battalions and companies who are simulated one by one: phase 3.
-- The Leader, production, imports and peace talks: phase 4.
-- [Stealth, special missions, air command, captured supplies and motti tactics](phase-5.md): phase 5.
-- [Requesting defenses](phase-5.md#requesting-defenses): phase 5.
-- [Better graphics](pilot-plan.md#later-better-graphics-and-battle-effects) and [a more detailed map](pilot-plan.md#later-a-more-detailed-map): after phase 4.
+- The Leader, production, imports and peace talks: phase 5.
+- [Stealth, special missions, air command, captured supplies and motti tactics](new-ways-to-fight.md): phase 4.
+- [Requesting defenses](new-ways-to-fight.md#requesting-defenses): phase 4.
+- [Better graphics](pilot-plan.md#later-better-graphics-and-battle-effects) and [a more detailed map](pilot-plan.md#later-a-more-detailed-map): phase 4.5.
 - A playable Soviet side.

@@ -145,8 +145,10 @@ class Plan(unittest.TestCase):
             must = mutants.load(folder / mutants.SHARES)["must"]
             slow = [sum(name not in must for name in share) for share in shares]
         self.assertLessEqual(max(slow, default=0), 1)
-        # A machine that has more of them gets less of the others.
+        # A machine that has one gets less of the others, and only as many as it has time for.
         quick = [len(share) - count for share, count in zip(shares, slow)]
+        for count, others in zip(slow, quick):
+            self.assertLessEqual(count * mutants.A_SAMPLED_ONE_TAKES + others, mutants.SHARE)
         for (one, its), (other, others) in itertools.permutations(zip(slow, quick), 2):
             self.assertTrue(one <= other or its < others or its == 0)
 
@@ -183,12 +185,12 @@ class Plan(unittest.TestCase):
             return
         names, must = mutants.choose(every, every, kind, survivors, set(), seed)
         self.assertEqual(len(must), critical - len(survivors))
-        # Each of the sample may survive, and takes the room of two then.
-        sample = len(names) - len(must)
-        self.assertLessEqual(len(must) + 2 * sample, MOST)
+        # Each of the sample may survive, and takes the room of several then.
+        sample, each = len(names) - len(must), mutants.A_SAMPLED_ONE_TAKES
+        self.assertLessEqual(len(must) + each * sample, MOST)
         most = mutants.MACHINES_FOR_A_SAMPLE if kind == "changed" else mutants.MACHINES
         self.assertLessEqual(sample, min(others, most))
-        self.assertTrue(sample in (others, most) or len(must) + 2 * sample > MOST - 2)
+        self.assertTrue(sample in (others, most) or len(must) + each * sample > MOST - each)
 
     @given(codes(), st.integers(1, 500))
     def test_a_mutant_keeps_its_key_when_its_lines_move(self, every, by):

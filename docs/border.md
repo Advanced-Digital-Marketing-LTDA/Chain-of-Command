@@ -71,4 +71,4 @@ Once an hour every Soviet group finds out whether a truck or a sled can still ge
 - **It surrenders:** every hour, a group that lacks food, warmth or rounds can give up. Without anything left, and under the worst leaders, the chance is 1.5% an hour. Under the best it is a third of that.
 - **It is free again** as soon as a truck or a sled can get through.
 
-The real war had such columns too. The 168th Division was surrounded at Kitelä in January and [got some of its supplies over the ice of Lake Ladoga](https://talvisota.fi/api/wp/v2/pages/1672). The full [motti tactics](phase-5.md#motti-and-the-wars-other-tactics) come in phase 5.
+The real war had such columns too. The 168th Division was surrounded at Kitelä in January and [got some of its supplies over the ice of Lake Ladoga](https://talvisota.fi/api/wp/v2/pages/1672). The full [motti tactics](new-ways-to-fight.md#motti-and-the-wars-other-tactics) come in phase 4.
