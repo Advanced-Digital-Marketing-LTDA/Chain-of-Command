@@ -626,13 +626,17 @@ impl Front {
 
     /// Whoever and whatever has fallen stays where it is when its fight is over.
     pub(crate) fn leaves_the_fallen(&mut self, battle: &Battle, site: Site) {
+        self.leaves_its_dead(battle, site);
+        self.leaves_wrecks(battle.tanks(), site);
+    }
+
+    pub(crate) fn leaves_its_dead(&mut self, battle: &Battle, site: Site) {
         let fallen = battle.fighters().iter().filter(|man| man.fallen);
         let fallen = fallen.map(|man| {
             let at = site.point(man.spot);
             (man.role.is_soviet(), man.person, at)
         });
         self.sector.lie_where_they_fell(fallen);
-        self.leaves_wrecks(battle.tanks(), site);
     }
 
     /// Whatever is destroyed stays where it is when its fight is over.
@@ -1348,7 +1352,10 @@ mod tests {
                 let spot = Spot::new(x, z);
                 front.war.our_shell_lands(spot);
                 front.war.fight(None, &mut Vec::new());
-                holes.push(front.site.point(spot));
+                // It takes the place of those whose middle lies in it.
+                let (newest, at) = (front.war.craters().last().unwrap().radius, front.site.point(spot));
+                holes.retain(|hole| hole.distance(at) >= newest);
+                holes.push(at);
                 front.everyone_knows_the_holes();
                 prop_assert_eq!(&front.war.battle.holes, &holes);
                 for it in &front.neighbours {

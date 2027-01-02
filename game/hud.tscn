@@ -49,6 +49,13 @@ visible = false
 layout_mode = 2
 theme_type_variation = &"QuietLabel"
 
+[node name="FrameRate" type="Label" parent="Bar/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(52, 0)
+layout_mode = 2
+mouse_filter = 0
+theme_type_variation = &"SmallLabel"
+
 [node name="Speeds" type="HBoxContainer" parent="Bar/Row"]
 unique_name_in_owner = true
 layout_mode = 2

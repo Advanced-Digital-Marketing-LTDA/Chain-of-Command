@@ -990,6 +990,7 @@ Every move that is decided is noted.
 - `sector.dead.all`
 - `sector.dead.all[].at.east`
 - `sector.dead.all[].at.north`
+- `sector.dead.all[].nights`
 - `sector.dead.all[].side`
 - `sector.dead.in_the_ranks`
 - `sector.dead.in_the_ranks[][]`
