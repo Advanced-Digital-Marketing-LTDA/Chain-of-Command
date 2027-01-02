@@ -3202,7 +3202,12 @@ mod tests {
                         prop_assert!(new.aircraft + fleet.in_the_air <= fleet.left);
                         let then = force.fleet(&corps, mission.aircraft(), now);
                         prop_assert_eq!(then.can_fly, left.saturating_sub(new.aircraft));
-                        prop_assert_eq!(then.in_the_air, fleet.in_the_air + new.aircraft);
+                        // Others of the corps may leave at the same time, but only those that were set aside for a plan.
+                        let others = force.flights.iter().filter(|it| it.id >= sent && it.id != new.id);
+                        let others = others.filter(|it| it.division.is_some_and(|it| force.corps[it].as_ref() == Some(&corps)));
+                        let others: usize = others.map(|it| it.of(mission.aircraft())).sum();
+                        prop_assert_eq!(then.in_the_air, fleet.in_the_air + new.aircraft + others);
+                        prop_assert_eq!(then.planned + others, fleet.planned);
                         prop_assert!(sectors.iter().all(|it| it.flights() == force.flights));
                     }
                     Err(Refusal::Lost) => prop_assert_eq!(fleet.left, 0),
