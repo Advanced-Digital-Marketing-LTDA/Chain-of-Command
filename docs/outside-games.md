@@ -2,6 +2,8 @@
 
 **Plan only.** On 2 January 2027 Andrew said that after the Second World War he probably wants the First World War, Korea, Vietnam and modern wars, and asked which games can take our missions (COC-132). It works like [Air Missions in IL-2](il-2.md) and [ship battles in War on the Sea](war-on-the-sea.md). Terms are in the [glossary](../CONTEXT.md).
 
+Nothing here is set up, bought or tested while the Winter War is being built.
+
 Air and sea battles go to outside games. Tanks and infantry stay in our own.
 
 ## Which game for which war
@@ -30,9 +32,8 @@ Air and sea battles go to outside games. Tanks and infantry stay in our own.
 
 Infantry, guns, mines, Supply and Morale decide a tank battle together, and this game simulates all of them. No tank game was found that covers all the wars, takes our missions and gives back a result.
 
-## Steps
+## Steps, after the Winter War
 
-1. **The IL-2 1946 test** (COC-128) shows whether the idea works.
-2. **One DCS test mission,** with the aircraft and maps that come free
-3. **One description of a battle and one of its result,** shared by all outside games. Each game gets its own translator.
-4. **The game of each war,** when that war is built
+1. **One DCS test mission,** with the aircraft and maps that come free
+2. **One description of a battle and one of its result,** shared by all outside games. Each game gets its own translator.
+3. **The game of each war,** when that war is built
