@@ -13,6 +13,24 @@ uniform float seed;
 float chance(vec2 at) {
 	return fract(sin(dot(at, vec2(12.9898, 78.233)) + seed) * 43758.5453);
 }
+// Clumps of snow of any shape, so many across the height, where this share of places stays clear.
+float flakes(vec2 at, float many, float clear) {
+	float covered = 0.0;
+	vec2 place = at * many;
+	for (int near = 0; near < 9; near++) {
+		vec2 tile = floor(place) + vec2(float(near % 3), float(near / 3)) - 1.0;
+		float turned = chance(tile + 7.0) * 6.28;
+		vec2 off = place - tile - vec2(chance(tile + 31.0), chance(tile + 57.0));
+		off = mat2(vec2(cos(turned), sin(turned)), vec2(-sin(turned), cos(turned))) * off;
+		off.y *= 1.0 + chance(tile + 83.0);
+		float wide = 0.2 + 0.4 * chance(tile + 101.0);
+		float heading = atan(off.y, off.x);
+		float rough = 0.16 * sin(heading * 2.0 + turned * 9.0) + 0.1 * sin(heading * 3.0 + turned * 5.0);
+		float one = smoothstep(wide, wide * 0.2, length(off) * (1.0 + rough));
+		covered = max(covered, one * step(clear, chance(tile)));
+	}
+	return covered;
+}
 void fragment() {
 	float edge = length(UV - 0.5) * 1.41;
 	// The middle stays clearer than the edges.
@@ -24,11 +42,9 @@ void fragment() {
 		seen += textureLod(screen, SCREEN_UV + side * off, blurs).rgb * 0.15;
 	}
 	seen *= 1.0 - startled * 0.75 * smoothstep(0.35, 1.0, edge);
-	vec2 flakes = UV * size / size.y * 26.0;
-	vec2 inside = fract(flakes) - 0.5;
-	float big = chance(floor(flakes));
-	float flake = step(0.72, big) * smoothstep(0.45, 0.1, length(inside) / (big * 1.1));
-	COLOR = vec4(mix(seen, vec3(0.93, 0.95, 0.98), flake * snow), 1.0);
+	vec2 at = UV * size / size.y;
+	float lies = max(max(flakes(at, 7.0, 0.85), flakes(at, 19.0, 0.8)), 0.7 * flakes(at, 50.0, 0.8));
+	COLOR = vec4(mix(seen, vec3(0.93, 0.95, 0.98), lies * snow), 1.0);
 }
 "
 ## How long thrown snow stays in the eyes, in seconds.
@@ -40,7 +56,8 @@ var _snow := 0.0
 
 
 func _init() -> void:
-	layer = 0
+	# Over the world, and under everything there is to read.
+	layer = -1
 	_looks.shader = Shader.new()
 	_looks.shader.code = SHADER
 	_view.material = _looks
