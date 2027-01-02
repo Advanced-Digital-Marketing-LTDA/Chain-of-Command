@@ -209,8 +209,8 @@ impl Battle {
     /// Where someone goes under fire, and how fast, who wanted to go there. Whoever has cover close to his
     /// place runs for it, as everyone does for a foxhole while shells fall, and whoever is pinned goes no
     /// further than that. Attackers go on before they are calm again. Nobody leaves a trench for it, goes
-    /// forward for it once his platoon withdraws, or stops in the barbed wire, right before the enemy or on
-    /// his way home.
+    /// forward for it once his platoon withdraws, or stops in the barbed wire, right before the enemy, as
+    /// a Runner or on his way home.
     pub(crate) fn goes_under_fire(
         &self,
         man: &Fighter,
@@ -230,6 +230,7 @@ impl Battle {
         // At the edge of his hole he isn't all the way in.
         let goes_on = pace >= STORM
             || man.goes_home
+            || man.is_a_runner()
             || man.cuts.is_some()
             || self.works.tangles(man.spot)
             || self.works.is_dug_in(man.spot) && !has_a_hole;
@@ -488,6 +489,20 @@ mod tests {
             let goes_there = goes.is_some_and(|(there, _)| there == hole);
             let looks_for_it = !withdraws || ducks_for > 0 || startled >= PINNED;
             prop_assert_eq!(goes_there, looks_for_it && (!withdraws || z >= 0.0));
+        }
+
+        #[test]
+        fn a_runner_goes_on_under_fire(startled in PINNED..=1.0_f32, has_cover: bool, runs: bool) {
+            let mut battle = in_the_country(false, 1_000, 1_000);
+            if runs {
+                battle.send_runners(0, &[false], 100);
+            }
+            let man = &mut battle.fighters[MAN];
+            man.startled = startled;
+            man.cover = has_cover.then_some((Spot::new(3.0, 0.0), Stance::Kneels));
+            let way = (Spot::new(0.0, 90.0), MARCH);
+            let stops = battle.goes_under_fire(&battle.fighters[MAN], way).is_some();
+            prop_assert_eq!(stops, !runs);
         }
 
         /// Only for a while, and only if he has something to hide in.

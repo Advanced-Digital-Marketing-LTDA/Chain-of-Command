@@ -250,8 +250,8 @@ impl Battle {
         }
     }
 
-    /// Where an assistant belongs, while there is a gunner to help. On the way back to his post he waits for
-    /// his gunner instead of going towards the enemy again.
+    /// Where an assistant belongs, while there is a gunner to help. On the way back to his post, and once
+    /// the platoon withdraws, he waits for his gunner instead of going towards the enemy again.
     pub(crate) fn beside_the_gunner(&self, man: &Fighter, post: Spot) -> Option<Spot> {
         let is_his = |it: &&Fighter| {
             it.is_with(man) && it.can_fight() && it.is_here() && it.kit.arm.is_automatic()
@@ -261,7 +261,7 @@ impl Battle {
         }
         let gunner = self.fighters.iter().find(is_his)?;
         let mut there = Spot::new(gunner.spot.x + BESIDE_HIM, gunner.spot.z + BEHIND_HIM);
-        if post.z > man.spot.z + GOES_BACK {
+        if post.z > man.spot.z + GOES_BACK || self.is_withdrawing(man) {
             there.z = there.z.max(man.spot.z);
         }
         Some(self.on_the_ground(there))

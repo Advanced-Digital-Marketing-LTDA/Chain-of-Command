@@ -217,7 +217,7 @@ fn is_night(steps: u64) -> Option<bool> {
 /// How many platoons have started to run in the first two days, and how many came back.
 fn runs_and_returns(trust: i32) -> (usize, usize) {
     let (mut ran, mut back) = (0, 0);
-    for seed in 0..6 {
+    for seed in 0..12 {
         let mut sector = Sector::on(seed, relations(|relations| relations.trust = trust));
         let mut fled = [false; 18];
         for _ in 0..2 {

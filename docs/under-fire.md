@@ -19,7 +19,7 @@ Bullets and shells that only just miss trouble everyone they pass, on both sides
 | 82% | He goes no further than that cover, or lies where he is |
 
 - Whoever holds a place runs for cover within 10 metres of it, and stays there until the fight is over. Attackers only stop while they are pinned, and then go on.
-- Nobody stops in the barbed wire, right before the enemy, or on his way home, and nobody goes forward for cover once his platoon withdraws.
+- Nobody stops in the barbed wire, right before the enemy, as a Runner or on his way home, and nobody goes forward for cover once his platoon withdraws.
 - Poor soldiers lie down too. They still don't look for cover while they advance.
 
 ## Foxholes
