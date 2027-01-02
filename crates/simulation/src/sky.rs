@@ -36,7 +36,7 @@ pub(crate) struct Sky {
     /// What the Finnish flights in the air have done here so far, by their numbers.
     deeds: Vec<(u32, Deeds)>,
     /// Enemies whom the crews have seen in the last hour.
-    seen: Vec<Sighting>,
+    pub seen: Vec<Sighting>,
     pub flak: Vec<Flak>,
     /// Where the Soviets have bombed last, and when.
     pub bombed: Option<(Place, u64)>,

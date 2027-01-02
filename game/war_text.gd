@@ -813,6 +813,42 @@ static func enemies_in_short(enemies: Dictionary) -> String:
 	return tanks if enemies.men == 0 else "%s, %s" % [men(enemies.men), tanks]
 
 
+## Everything that is known of an enemy unit as `WarSession.enemies_as()` describes it. Only the Division General
+## hears which companies found it.
+static func enemy_unit(unit: Dictionary, names_companies := false) -> String:
+	var title := "A Soviet %s" % unit.size
+	if unit.size in ["division", "corps", "army"] and unit.name:
+		title = "The Soviet %s" % unit.name
+	elif unit.name:
+		title += " of the %s" % unit.name
+	if unit.under:
+		title += ", under the %s" % unit.under
+	if unit.parts:
+		title += ", with the " + _in_a_row(unit.parts)
+	var strength := "About %s, give or take %d%%" % [enemies_in_short(unit), unit.off_by]
+	return "%s. %s. Last seen at %s, and found by %s." % [title, strength, clock(unit.seen_at), _finders(unit, names_companies)]
+
+
+static func _finders(unit: Dictionary, names_companies: bool) -> String:
+	var finders: PackedStringArray = []
+	if unit.by_aircraft:
+		finders.append("aircraft")
+	for its: Dictionary in unit.found_by:
+		if names_companies:
+			for company: int in its.companies:
+				finders.append("the %s" % units[company])
+			for company: int in its.patrols:
+				finders.append("a Patrol of the %s" % units[company])
+			continue
+		var who: PackedStringArray = []
+		if its.companies:
+			who.append("a company" if its.companies.size() == 1 else "%d companies" % its.companies.size())
+		if its.patrols:
+			who.append("a Patrol" if its.patrols.size() == 1 else "%d Patrols" % its.patrols.size())
+		finders.append("%s of the %s" % [_in_a_row(who), its.division])
+	return _in_a_row(finders)
+
+
 ## An event as `WarSession.event()` describes it, such as "16:23  5th Company: gets supplies".
 static func event(told: Dictionary) -> String:
 	var what: String = told.what

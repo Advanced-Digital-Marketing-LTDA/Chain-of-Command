@@ -780,6 +780,12 @@ What it counts is noted itself.
 - `sector.army.toll`
 - `sector.army.waits`
 - `sector.asks_for_relief`
+- `sector.contacts`
+- `sector.contacts[].at.east`
+- `sector.contacts[].at.north`
+- `sector.contacts[].by_a_patrol`
+- `sector.contacts[].met_at`
+- `sector.contacts[].unit`
 - `sector.convoys.books`
 - `sector.convoys.came`
 - `sector.convoys.cut_by_raiders`

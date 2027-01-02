@@ -95,6 +95,7 @@ func play() -> void:
 	check(reads(WarText.unit_news(report.read_claim, report.read_losses, report.read_enemies)), "the General sees what the Report says")
 	check(not game._sounds.heard.has("telephone"), "and nothing rings for it")
 	await fast_forward_until(func() -> bool: return not war.known_enemies().is_empty())
+	await _check_the_enemy(war)
 	await fast_forward_until(func() -> bool: return not war.supply_report().is_empty())
 	await frames(2)
 	check(reads(WarText.supply_report(war.supply_report())), "the Staff writes a Supply Report")
@@ -190,6 +191,21 @@ func _check_levels(war: WarSession) -> void:
 	check(order.task == "send_platoon" and order.platoon == 4, "an Order can be for one platoon")
 	check(_lists_the_order("send_platoon"), "and is shown with it")
 	await press_button("Companies")
+
+
+## The enemy is shown in units of the size that the general's own are shown in, and platoon by platoon at the end.
+func _check_the_enemy(war: WarSession) -> void:
+	var map: SituationMap = game._general._map
+	war.set_paused(true)
+	game._general._desk.show_tab(Desk.ORDERS)
+	for level: Array in [["Regiment", "regiment"], ["Battalions", "battalion"], ["Companies", "company"]]:
+		await press_button(level[0])
+		check(map._enemy_units == MapSigns.by_size(war.enemies_as(level[1])) and not map._enemy_units.is_empty(), "the enemy is on the map in units of up to a %s" % level[1])
+	await press_button("Platoons")
+	check(map._enemy_units.is_empty() and map._enemies == war.known_enemies(), "and as they were seen")
+	await press_button("Companies")
+	check_enemy_signs(map, map.show_enemy_units, map._ground.place)
+	game._general._desk.show_tab(Desk.REPORTS)
 
 
 func _men_of(war: WarSession, from: int, to: int) -> int:

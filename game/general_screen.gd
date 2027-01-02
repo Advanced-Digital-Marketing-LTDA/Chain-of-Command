@@ -16,6 +16,7 @@ const PLACE_TASKS: Array[String] = ["defend", "attack", "withdraw_to"]
 ## What the player chooses and gives Orders to, from the biggest to the smallest.
 enum Level { REGIMENT, BATTALION, COMPANY, PLATOON }
 const LEVELS: Array[String] = ["Regiment", "Battalions", "Companies", "Platoons"]
+const ENEMIES: Array[String] = ["regiment", "battalion", "company", "platoon"]
 const LEVEL_SIGNS: Array[String] = ["III", "II", "I", "•••"]
 const GUNS := "guns"
 const FORT := "fort"
@@ -582,6 +583,9 @@ func show_war() -> void:
 	var guns := _war.guns()
 	_map.show_cut_roads(_war.cut_roads())
 	_map.show_sector(_marks(units), _war.known_enemies(), _war.strategic_points(), guns, _war.unix_time())
+	# The enemy is shown in units of the same size as the player's own. Platoons are as they were seen.
+	var none: Array[Dictionary] = []
+	_map.show_enemy_units(none if _level == Level.PLATOON else _war.enemies_as(ENEMIES[_level]))
 	_map.show_tank_guns(_war.known_tank_guns())
 	_flights.show_flights(_war.flights_in_the_air())
 	if WarText.is_the_isthmus:

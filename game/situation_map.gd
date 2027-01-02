@@ -94,6 +94,9 @@ var _marks: Array[Dictionary] = []
 ## Strategic Points, with who held them at the last midnight.
 var _points: Array[Dictionary] = []
 var _enemies: Array[Dictionary] = []
+## The units that the enemies add up to, as `WarSession.enemies_as()` describes them, the large ones last. Without
+## any, everyone is drawn the way they were seen.
+var _enemy_units: Array[Dictionary] = []
 var _guns: Dictionary = {"missions": [], "positions": []}
 ## Where the trucks and the sleds of the division are on their way, and the depots that they come from.
 var _trucks: Array[Vector2i] = []
@@ -224,6 +227,13 @@ func show_sector(marks: Array[Dictionary], enemies: Array[Dictionary], points: A
 	_guns = guns
 	_now = now
 	queue_redraw()
+
+
+func show_enemy_units(units: Array[Dictionary]) -> void:
+	var sorted := MapSigns.by_size(units)
+	if sorted != _enemy_units:
+		_enemy_units = sorted
+		queue_redraw()
 
 
 func show_lines(lines: Array[Dictionary]) -> void:
@@ -374,8 +384,11 @@ func _draw() -> void:
 		_draw_depot(depot)
 	for mission: Dictionary in _guns.missions:
 		_draw_mission(mission)
+	for unit in _enemy_units:
+		_draw_enemy_unit(unit)
 	for enemies in _enemies:
-		_draw_enemies(enemies)
+		if enemies.is_surrounded or _enemy_units.is_empty():
+			_draw_enemies(enemies)
 	for gun in _tank_guns:
 		_draw_tank_gun(spot(gun))
 	for at: Vector2i in _guns.positions:
@@ -535,6 +548,9 @@ func _get_tooltip(at: Vector2) -> String:
 	for fort in _forts:
 		if _around(_fort(fort), FORT).has_point(at):
 			return "The coastal fort %s has naval guns: %s, which reach %d km" % [fort.name, fort.guns, roundi(fort.reach / 1000.0)]
+	var unit := MapSigns.enemy_unit_at(_enemy_units, at, spot)
+	if unit:
+		return WarText.enemy_unit(unit, true)
 	for depot in _depots:
 		if _around(spot(depot) + DEPOT, DEPOT_SIZE).has_point(at):
 			return "The supply depot of the division, with its ammunition, shells, food and fuel"
@@ -623,6 +639,12 @@ func _draw_enemies(enemies: Dictionary) -> void:
 	_write_below(at + Vector2(0.0, below), "%s, %s" % [WarText.clock(enemies.seen_at), WarText.enemies_in_short(enemies)], Color(SOVIET, left))
 
 
+func _draw_enemy_unit(unit: Dictionary) -> void:
+	var around := 0.0 if unit.size == "platoon" else _ground.pixels(unit.reach)
+	MapSigns.enemy_unit(self, spot(unit.at), around, unit, MapSigns.left_of(unit, _now))
+	_written.append(MapSigns.box_of_an_enemy_unit(spot(unit.at), unit))
+
+
 ## The gun's sign, with a line to its place, because a platoon stands there too.
 func _draw_tank_gun(at: Vector2) -> void:
 	draw_line(at, at + GUN, INK, 1.5)
@@ -707,6 +729,8 @@ func _key_lines() -> Array[Dictionary]:
 		lines.append(MapSigns.line("Hill", func(at: Vector2) -> void: draw_arc(at, 9.0, 0.0, TAU, 24, GroundMap.CONTOUR, 1.5, true)))
 	for type in _types_shown():
 		lines.append(MapSigns.line(TYPES[type], func(at: Vector2) -> void: _draw_box(type, _around(at, ENEMY), INK)))
+	if _enemy_units:
+		lines.append_array(MapSigns.lines_of_the_enemy(self, ["platoon", "company", "battalion", "regiment"]))
 	if _lines:
 		lines.append(MapSigns.line("Line to go to", func(at: Vector2) -> void: MapSigns.trench(self, [at - ASIDE, at + ASIDE], 2.5, false)))
 	if _depots:
