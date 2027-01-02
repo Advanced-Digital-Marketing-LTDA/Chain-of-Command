@@ -59,6 +59,7 @@ In the steps of [The full Winter War](winter-war-plan.md). Steps 2 to 5 are fini
 | --- | --- |
 | [What helps and hurts a unit:](effects.md) a box at the mouse tells what a place does to attack, defense and speed, and a tab tells it for the chosen unit, from corps to squad | COC-118 |
 | [Strategic bombing](air-and-reconnaissance.md#kinds-of-air-mission) for the Supreme Commander | COC-119 |
+| [Flying an Air Mission](il-2.md) in IL-2 Sturmovik: 1946, with its result counted in the War | COC-128 |
 | [Bombed stations, bridges and roads](repairs.md#not-built-yet) that crews repair, and engineers who are lent to other divisions | COC-124 |
 
 ## Phase 4: the country
