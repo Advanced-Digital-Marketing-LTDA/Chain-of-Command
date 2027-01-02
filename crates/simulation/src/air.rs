@@ -1304,7 +1304,13 @@ impl AirForce {
             }
             let mut allies = open.iter().copied();
             let ally = allies.find(|it| self.corps[*it].as_ref() == Some(corps));
-            ally.or((!is_open).then_some(another))
+            if ally.is_some() {
+                return ally;
+            }
+            // If its divisions have all gone to other corps, the first of them keeps everything.
+            let mut apart = open.iter().copied();
+            let first = apart.find(|it| before.get(*it).and_then(Option::as_ref) == Some(corps));
+            first.or(Some(another)).filter(|it| *it != division)
         };
         // Divisions can change places with each other, so all of them go at once.
         let heirs: Vec<Option<usize>> = (0..self.corps.len()).map(heir).collect();
