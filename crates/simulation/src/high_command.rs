@@ -294,7 +294,7 @@ impl FromTheTop {
         }
     }
 
-    /// The charge that this division has something to do for now, and what. To take a place comes before a line.
+    /// What this division does at the moment, and for which charge. To take a place comes before a line.
     fn asks(&self, division: usize, sector: &Sector) -> Option<(usize, Goal)> {
         let all = self.charges.iter().enumerate();
         let begun = all.filter(|(_, it)| it.has_begun);
