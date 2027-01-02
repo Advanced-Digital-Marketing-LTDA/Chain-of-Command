@@ -266,7 +266,10 @@ pub(crate) fn cover_near(
     who: f32,
 ) -> Option<(Point, Stance)> {
     const IN_A_HOLE: f32 = 0.7;
-    let hole = holes.iter().map(|hole| {
+    let hole = holes
+        .iter()
+        .filter(|hole| hole.distance(at) <= within + IN_A_HOLE);
+    let hole = hole.map(|hole| {
         let place = beside(*hole, who * std::f32::consts::TAU, IN_A_HOLE, 0.0);
         (place, Stance::Lies)
     });

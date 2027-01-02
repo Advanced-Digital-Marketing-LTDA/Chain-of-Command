@@ -67,7 +67,7 @@ not (
     test(=both_methods_give_the_same_winner_and_losses) |
     test(=changing_command_changes_nothing_else) |
     test(=coming_back_to_the_line_in_time_is_not_leaving_it) |
-    test(=craters_stay_on_the_battlefield_for_a_day) |
+    test(=a_crater_stays_until_another_shell_lands_around_its_middle) |
     test(=front::tests::a_lost_attack_teaches_the_leader_too) |
     test(=front::tests::whoever_the_platoon_has_killed_stays_dead_when_its_leader_leaves_a_fight) |
     test(=the_ai_general_acts_on_reports) |
