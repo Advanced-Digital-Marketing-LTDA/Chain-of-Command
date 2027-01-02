@@ -171,14 +171,14 @@ Andrew added these on 2 January 2027. They go on [special missions](#special-mis
 - **Zoom:** a sniper whose rifle has a scope sees [as much as it really magnified](https://www.jaegerplatoon.net/RIFLES7.htm), 4x for the PE and the Zeiss.
 - **Taking the scope off:** every sniper can, and can put it back on. Without it the player still zooms in 1.5x, as Andrew decided, against Häyhä's 2x.
 - **Why take it off:** a scope [makes him hold his head higher, can fog up and can reflect the sun](https://365.military.com/daily-news/investigations-and-features/2026/01/06/legendary-finnish-sniper-who-killed-over-500-soviet-soldiers-most-confirmed-kills-military-history.html). So with it he sees farther, and is easier to detect. Changing it takes a moment, in which he can't shoot. The AI chooses by distance, light and cold.
-- **Several snipers** near one unit don't add up. Only the strongest one counts, so a group of them can't do more than Häyhä.
+- **Several snipers** within 1 km of a unit lower its Morale only as much as one would, as Andrew decided. If Häyhä is one of them, his half counts and theirs doesn't.
 - **The spotter** watches another direction, so the pair notices enemies sooner, and can bring the Report home if the sniper falls. He follows the rules of any other soldier, so a pair is easier to detect than a sniper alone.
 - **Who sends them:** any general, from those in their own divisions. Without an Order, they shoot from their company's line.
 - **How many** each side gets comes from sources. A lost sniper is gone, and a new one needs time to train.
 
 [An assessment of both sides' snipers](https://www.americanrifleman.org/content/snipers-below-freezing-an-assessment-of-finnish-soviet-sniping-in-the-winter-war/) says that Soviet ones worked in pairs, one watching while the other fired, with 3 to 5 of them in a rifle company and before that only 2. They went for officers, machine gunners and whoever directed the guns. A photo from the Kollaa shows [a Finnish sniper with his spotter](https://www.jaegerplatoon.net/RIFLES7.htm), although Finnish sniping was unofficial and few men did it. The Finnish army's own scoped rifle came too late: only a few prototypes were ready during the War.
 
-**Done when:** a general can send a sniper out alone or with a spotter, and each of these effects is there and weaker than Häyhä's.
+**Done when:** a general can send a sniper out alone or with a spotter, each of these effects is there and weaker than Häyhä's, and a second sniper near a unit changes nothing about its Morale.
 
 ## Going into buildings and bunkers
 
